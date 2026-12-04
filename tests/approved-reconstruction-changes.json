@@ -10,8 +10,8 @@
       "reason": "Solicitud del usuario 01/11/2026: adaptar la presentación fiscal a emisor IVA exento; C según configuración verificada, receptor sin A/B fijas y revisión de fechas anteriores. No cambia cobros, saldos, billeteras ni cierres."
     },
     "initializeTourismSelector": {
-      "hash": "a18b9d560e5b607893c23e4b28a1f78df772eca6cb0a37f4c65e25362ff4b9a9",
-      "reason": "Cobro más ágil: catálogo local al instante, debounce Google 150ms, caché de búsquedas y km precalculados del catálogo sin hop a Cloud Function."
+      "hash": "3b9829c1c7319e40eb5bf117fa279c0e37834b58dc01b13e9a84c8740e1d284a",
+      "reason": "La caja del chofer y el formulario anterior usan el mismo selector, catálogo, orden de resultados y consultas a Google. La caja muestra llegada al confirmar salida y conserva los kilómetros originales."
     },
     "validateChargeStep": {
       "hash": "8510a84e9a4d77d63483a4f5997cbbd8736d91f4ceabcbd2289711bf732cf835",
@@ -106,16 +106,16 @@
       "reason": "Tarjetas por chofer aprobadas el 07/10/2026: conservar el UID bloqueado de cada formulario durante snapshots para impedir cambiar el destinatario de una acción."
     },
     "unsubscribeAdminDashboard": {
-      "hash": "d38630df2b5b3d4d4d86720925e9f32b29448672e09b3ffec63e7f5081537d4b",
-      "reason": "La nueva carga Uber exclusiva admin se cierra e invalida al abandonar la sesión; no cambia los movimientos, cierres ni saldos existentes."
+      "hash": "7ac819d01537df9d186bb8e5334faf2caad5b2452bc2afc086e1cb06c847c67d",
+      "reason": "Al salir de administración se quitan también las suscripciones a la caja 50/50 y a sus cierres para aislar las sesiones."
     },
     "renderAdminDashboardUpdates": {
       "hash": "3c5b4e6ae39b2d56cc8a0510327edc1a1d8a85a62e377c63913eed8cc1dfb9bc",
       "reason": "Solicitud del usuario 07/10/2026: mayor fluidez al abrir comprobantes y dashboard; evita doble render de la misma vista por snapshot. Sin cambios en cálculos, saldos ni permisos."
     },
     "subscribeAdminDashboard": {
-      "hash": "b630e8d214bd34e2bb3c86e0b91280e1560f1d383a3a91768c2d1beeda9fc6c3",
-      "reason": "Menú administrativo solicitado: refresca documentos del equipo ante cambios de movimientos o facturas recibidas."
+      "hash": "1c0aecd550d26e9fa5f5c813fb438483309490174131f81fc38a19993b9e7d6d",
+      "reason": "La administración consulta la caja y los cierres por chofer, incluidos los reintegros de David, junto al historial anterior."
     },
     "startSplash": {
       "hash": "32da713c180bf09a7e82c6119ce411ecbaec70a9c9a403d12dfd2174fcb6d4ef",
@@ -200,6 +200,10 @@
     "confirmCommittedOperation": {
       "hash": "d3a6ba79fa123768a2c484e6efdba3fb41dc9788a16a19995acf72e4576b20f2",
       "reason": "El usuario pide resolver la demora del guardado: acotar reintentos y confirmaciones del servidor sin anunciar éxito para escrituras no confirmadas ni cambiar identificadores."
+    },
+    "normalizePaymentRecord": {
+      "hash": "209e9565f8e5081af8f117a63a4b6104dfcec1d600c1091bed351dab8848e21d",
+      "reason": "Los servicios cobrados íntegramente por el chofer se identifican con su propio medio de registro y quedan fuera de las billeteras históricas."
     }
   },
   "handlers": {
@@ -218,24 +222,24 @@
   },
   "protectedFiles": {
     "firestore.rules": {
-      "hash": "7bb39005c3aa53733bdb0abb74d94ac21ce50e30c6077b9bf0715ec0e5c555c7",
-      "reason": "Sin comprobante administrativo autorizado el 07/10/2026: exigir rol admin, UID del actor y fecha de servidor para la excepción; impedir a choferes falsificar o quitar esa auditoría. Ver pruebas de emulador."
+      "hash": "2d9ed4212873e92482929984d07aa9e3cc10bf4d2381ed1624b89cc31bc9f762",
+      "reason": "El chofer activo puede observar únicamente el saldo de su propia caja. Administración puede listar las cajas. Las escrituras y los cierres siguen protegidos en el servidor."
     },
     "functions/expense-policy.js": {
       "hash": "5bc6204a6212ca7c39e549e4a905b04c0031f1c859d3092e2f35d318026420ab",
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "88c6c2c2154558a4f768870a7c4198400ba7805482752fd6454c07d31eb0e076",
-      "reason": "Solicitud del usuario 01/11/2026: preparar nuevos borradores fiscales con arca_settings/current, sin asumir monotributo desde variables históricas. Conserva el emisor de borradores previos; configuración ausente/fallida nunca fabrica una condición fiscal. Se prueba el handler real sin cambios en finanzas ni altas de choferes."
+      "hash": "2b3c1a5849d3c8681b44e902c882d014409645748061254e33fb692c4e383796",
+      "reason": "Expone la caja transaccional con PIN de cierre privado en el servidor, protege cobros del 50/50 de acciones históricas y remite avisos por el bruto cobrado por el chofer."
     },
     "functions/telegram-billing-balance.js": {
-      "hash": "3077e8d40d0fbcc23478a4a1010545b8312d4c6c1c9b1879ed223ba6a6f96e5d",
-      "reason": "David autorizó Uber efectivo/digital netos con reglas de billetera vigentes: nuevo marcador y centavos compartidos, conservando todas las fórmulas y registros históricos."
+      "hash": "851a35f7991f72d904af87ee352d86234744a0df2f64833628a206f88970951b",
+      "reason": "Los cobros del modelo 50/50 se contabilizan únicamente en su propia caja y no producen una segunda deuda en el cálculo de saldos anteriores."
     },
     "functions/telegram-compact.js": {
-      "hash": "b65a0c3adf63a51fef32c08244d5dfc2f4108f792a00633f146ae0ceb53747cc",
-      "reason": "Solicitud expresa del 07/10/2026: permitir Sin comprobante en deuda individual 100% chofer sólo para administración, con actor/hora auditados, Telegram y aceptación del chofer; conserva importe, grupo y fórmulas."
+      "hash": "a964663514c6febe3793cf61d9cf50bcd3dc03fe983392a536fdb01938fa7893",
+      "reason": "Los avisos identifican el importe cobrado por el chofer y el reparto vigente sin inventar un medio de pago ni solicitar comprobante digital."
     },
     "functions/tests/telegram-trip-delivery.test.js": {
       "hash": "0c6561d07d685184a784a09051167cbb554ac841004c8d2ead426dbd252e3043",
@@ -250,8 +254,8 @@
       "reason": "La carga semanal futura queda exclusivamente en admin por pedido de David; el callable anterior rechaza nuevas cargas y sólo permite repetir lectura del registro ya aplicado."
     },
     "package.json": {
-      "hash": "3d05e66747461400240bfd713527eaf7e032addd70920a445a8a63380032ac61",
-      "reason": "Versión 2.5.7 para la adaptación del facturador a IVA exento solicitada el 01/11/2026. Sin cambios en dependencias, scripts, motores ni reglas financieras."
+      "hash": "8a9eecc19671167ae607dd04d0ebeaf581334741d778e02478aff0b2f85f58de",
+      "reason": "La versión 2.6.1 recupera el buscador de la app anterior y adapta la caja y la visualización del teclado a las pantallas móviles."
     },
     "storage.rules": {
       "hash": "bf42ee53ccd3cfe85a6c0e261df8641e0ab67d35a2bca6df1820dc5efd7657ca",
@@ -266,8 +270,8 @@
       "reason": "Publicación autorizada: exigir revalidación de JavaScript y CSS para evitar mezclar archivos financieros y visuales de versiones distintas en navegadores con caché."
     },
     "functions/tests/team-realtime-contract.test.js": {
-      "hash": "77fae4216906ee8ebef15fdd598b18779d4e32c88c53b5841a25c79019a9f8b5",
-      "reason": "Adaptar el harness al estado mensual derivado solicitado el 07/10/2026: usar los helpers reales y seguir comprobando íntegros los saldos de cada chofer, agregando comprobación de los dos recordatorios."
+      "hash": "d49042e631169d73b606a86a7a7651c2a0f902bdad9f7d9e52799c2ab135f144",
+      "reason": "La prueba de administración incluye los nuevos datos de caja y cierres en el entorno simulado para seguir comprobando los saldos de todo el equipo."
     },
     "functions/arca-client.js": {
       "hash": "07365952e0411b849a47827a4ae12f10180c8aedaae44e1cecc619feda5c576d",
@@ -278,16 +282,16 @@
       "reason": "Solicitud expresa del 01/10/2026: factura A según receptor, habilitación fiscal pendiente visible y series independientes; se conservan cobros, saldos y cierres."
     },
     "functions/arca-invoice.js": {
-      "hash": "db9102ac73b49cfdef329b7a5a8612dbdd689327246b59a169f182b4c1a0e5ad",
-      "reason": "Solicitud expresa del 01/11/2026: emisor IVA exento emite C con subtotal WSFE, condición real del receptor y snapshot fiscal inmutable. Fecha efectiva separada de activación; servicios anteriores quedan en revisión y conciliación C verifica condición IVA. No modifica cobros, saldos ni cierres."
+      "hash": "3de6221c21323ce57a7968bf90dd1dff4528029eb0d24225e282863efb5cd196",
+      "reason": "Cada servicio 50/50 requiere C de emisor IVA exento por el bruto, con receptor opcional y sin salto a las series A/B ni al régimen anterior. Persisten los controles fiscales de alcance y registro."
     },
     "functions/arca-pdf.js": {
-      "hash": "384ad76c2e488b74b49980bd1c7cad47c81c7ecfe224328fbeba10dd1e31993e",
-      "reason": "Solicitud del usuario 01/11/2026: PDF C con IVA Exento según snapshot inmutable. Conserva Monotributo en C históricas y Responsable Inscripto en A/B; rechaza combinaciones contradictorias. Pruebas del texto real del PDF y QR."
+      "hash": "0b77aac70d45e0d48dab6798c0649756a27edd8b4e19373db16db44d646b2f7a",
+      "reason": "El comprobante de un servicio cobrado por el chofer indica contado sin atribuirle un canal efectivo o digital que no se pidió al registrar."
     },
     "functions/arca-worker.js": {
-      "hash": "1eb3de1839044a52819f1035687740d245cca8c5e2cdb0b337f62c19db795511",
-      "reason": "Solicitud expresa del 01/11/2026: activación C de IVA exento con verificación registral y homologación propias. Conserva snapshots, series, incertidumbres y autorización una sola vez; rechaza reutilizar solicitudes de otro régimen. Ninguna escritura de saldos, cobros o cierres."
+      "hash": "d422075b49509d7c26dfe1fe956986c094ee7c458cc90dcd48fd45a4d6835c14",
+      "reason": "La caja 50/50 exige factura C bajo IVA exento antes de encolar y de enviar a ARCA. Un cambio de régimen deja el viaje registrado y evita emitir bajo la configuración anterior."
     },
     "functions/arca-invoice-draft.js": {
       "hash": "075f5623ba3e213af32b2ac73e203b6420cb18a8cd2da3ec72bef3fd4c587c32",

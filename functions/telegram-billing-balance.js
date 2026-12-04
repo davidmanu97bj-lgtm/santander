@@ -335,6 +335,7 @@ function debtRemainingAmount(data = {}) {
 }
 
 function calculateOpenBillingBalance({ records = [], closures = [], uberWeeks = [], expenses = [], debts = [] } = {}) {
+  records=records.filter(row=>row?.settlementModel!=='driver_net_half_v1');
   // La facturaciÃ³n nunca se corta por un cierre: efectivo y digital son histÃ³ricos
   // acumulados. Los pagos de cierre quedan como ajustes y son los que llevan el
   // saldo a cero sin borrar la facturaciÃ³n.
@@ -565,6 +566,7 @@ function teamSettlementDeltaSince(cutoffMs, records = [], uberWeeks = [], expens
 // cÃ¡lculo histÃ³rico de Telegram, respeta la base heredada de Santander y las
 // fotografÃ­as de compensaciÃ³n usadas durante la migraciÃ³n.
 function calculateTeamRealtimeSettlementBalance({ records = [], closures = [], uberWeeks = [], expenses = [], debts = [] } = {}) {
+  records=records.filter(row=>row?.settlementModel!=='driver_net_half_v1');
   const baseline = latestBillingCutoffMs(closures);
   const openRecords = records
     .filter(item => item && !movementIsDeleted(item) && !isSimulated(item))

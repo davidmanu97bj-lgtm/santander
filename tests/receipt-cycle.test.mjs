@@ -100,3 +100,9 @@ test('render del chofer aplica período actual, paginación e historial sin modi
   assert.equal(node('receiptCount').textContent,0);assert.match(node('receiptList').innerHTML,/Período nuevo iniciado/);
   assert.match(node('recentActivities').innerHTML,/PERIODO NUEVO INICIADO/);
 });
+test('el servicio de caja 50/50 se muestra como ingreso sin asumir el medio de cobro',()=>{
+  const row=receipt('viaje',cut,{method:'driver_collected',settlementModel:'driver_net_half_v1',service:'Servicio cobrado por el chofer'});
+  const html=recentActivitiesMarkup([row],{money:n=>'$'+n,timestamp:r=>r.createdAtMs});
+  assert.match(html,/class="income">\+ \$100/);
+  assert.doesNotMatch(html,/Cobro en efectivo|Cobro digital/);
+});

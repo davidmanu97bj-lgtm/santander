@@ -322,6 +322,9 @@ service cloud.firestore {
     // =========================================================
 
     match /billing_records/{recordId} {
+      function isDriverCashbox(d) {
+        return d.get('settlementModel','') == 'driver_net_half_v1' || d.get('method','') == 'driver_collected';
+      }
       function validDriverCharge(d) {
         return isActiveTeamViewer() && d.driverUid == uid()
           && d.uid == uid() && d.choferUid == uid() && d.ownerUid == uid() && d.driverId == uid() && d.operatorUid == uid()
@@ -342,8 +345,8 @@ service cloud.firestore {
       // Reading a missing operation is needed by the idempotent create transaction.
       allow get: if signedIn() && (!exists(/databases/$(database)/documents/billing_records/$(recordId)) || isAdmin() || owns(resource.data));
       allow list: if isAdmin() || (signedIn() && owns(resource.data));
-      allow create: if financialReceiptCreateAllowed() && (isAdmin() || (signedIn() && owns(request.resource.data) && validDriverCharge(request.resource.data)));
-      allow update: if financialReceiptUpdateAllowed() && ((!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1") && (isAdmin() || (
+      allow create: if financialReceiptCreateAllowed() && !isDriverCashbox(request.resource.data) && (isAdmin() || (signedIn() && owns(request.resource.data) && validDriverCharge(request.resource.data)));
+      allow update: if financialReceiptUpdateAllowed() && !isDriverCashbox(resource.data) && !isDriverCashbox(request.resource.data) && ((!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1") && (isAdmin() || (
         signedIn()
         && owns(resource.data)
         && owns(request.resource.data)
@@ -351,7 +354,28 @@ service cloud.firestore {
         && adminFieldsUnchanged()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdAt'])
       )));
-      allow delete: if isAdmin() && (!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1");
+      allow delete: if isAdmin() && !isDriverCashbox(resource.data) && (!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1");
+    }
+
+    match /driver_cashboxes/{driverUid} {
+      function activeOwner() {
+        let profileId = resource.data.get('driverProfileId', driverUid);
+        let profile = get(/databases/$(database)/documents/choferes/$(profileId)).data;
+        return profile.get('active', true) != false && profile.get('activo', true) != false
+          && profile.get('deleted', false) != true && profile.get('isDeleted', false) != true
+          && profile.get('eliminado', false) != true
+          && !profile.get('status', '').lower().matches('.*(inactiv|disabled|deshabil|eliminad|deleted).*')
+          && !profile.get('estado', '').lower().matches('.*(inactiv|disabled|deshabil|eliminad|deleted).*');
+      }
+      allow get: if isAdmin() || (signedIn() && uid() == driverUid
+        && resource.data.driverUid == driverUid && activeOwner());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /driver_cashbox_closures/{closureId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /facturaciones/{recordId} {

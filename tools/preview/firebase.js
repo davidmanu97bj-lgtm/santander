@@ -1,7 +1,9 @@
 // Served ONLY by preview.mjs. All traffic stays on the local preview origin.
 const listeners = new Set(), authListeners = new Set();
 const user = {uid:'preview-driver',email:'prueba@explora.local',displayName:'Chofer de prueba',getIdToken:async()=> 'local-only'};
-const auth = {currentUser:sessionStorage.getItem('explora-preview-signed-out') ? null : user,authStateReady:async()=>{}};
+const autoLogin=true;
+const restored=!sessionStorage.getItem('explora-preview-signed-out') && (autoLogin || sessionStorage.getItem('explora-preview-authenticated')==='yes');
+const auth = {currentUser:restored ? user : null,authStateReady:async()=>{}};
 export const browserLocalPersistence={},indexedDBLocalPersistence={},browserSessionPersistence={},inMemoryPersistence={};
 export const initializeApp = () => ({name:'LOCAL_PREVIEW'});
 export const initializeAuth = () => auth;
@@ -10,7 +12,7 @@ export const getStorage = () => ({}), getFunctions = () => ({});
 export const onAuthStateChanged = (_,callback) => { authListeners.add(callback); queueMicrotask(()=>callback(auth.currentUser)); return ()=>authListeners.delete(callback); };
 export async function signInWithEmailAndPassword(_,email,password) {
   if (email !== 'prueba@explora.local' || password !== 'explora-prueba') throw new Error('UsÃ¡ prueba / explora-prueba en esta vista local.');
-  sessionStorage.removeItem('explora-preview-signed-out'); auth.currentUser=user;
+  sessionStorage.removeItem('explora-preview-signed-out'); sessionStorage.setItem('explora-preview-authenticated','yes'); auth.currentUser=user;
   for(const callback of authListeners) await callback(user);
   return {user};
 }
@@ -27,7 +29,7 @@ export const deleteField = () => null;
 async function local(action,input={}) {
   const response=await fetch('/__preview__/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...input})});
   const body=await response.json();
-  if (!response.ok) throw Object.assign(new Error(body.error),{code:body.code});
+  if (!response.ok) throw Object.assign(new Error(body.error),{code:body.code,details:body.details});
   return body;
 }
 function snapshot(path,data) { return {id:path.split('/').at(-1),ref:{path},exists:()=> data !== null,data:()=>data,metadata:{fromCache:false,hasPendingWrites:false}}; }
@@ -45,6 +47,8 @@ export function onSnapshot(target,...args) {
   listeners.add(update);update();return()=>{active=false;listeners.delete(update);};
 }
 export const onSnapshotsInSync = () => () => {};
+const cashboxChanges = new BroadcastChannel('explora-preview-cashbox');
+cashboxChanges.onmessage = () => notify();
 async function notify(){await Promise.all([...listeners].map(callback=>callback()));}
 export async function setDoc(target,data,options) { await local('set',{target,data,options}); await notify(); }
 export async function addDoc(target,data) { const reference=doc(target);await setDoc(reference,data);return reference; }
@@ -84,4 +88,4 @@ export function uploadBytesResumable(reference,file) {
   return task;
 }
 export async function getDownloadURL() { return new URL('/__preview__/proof.svg', window.location.origin).href; }
-export const httpsCallable = (_,name) => async input => {const data=await local('call',{name,input});if(['confirmPeriodClosure','adminRegisterUberWeeklyClosure','driverConfirmAdminUberWeeklyClosure'].includes(name))await notify();return {data};};
+export const httpsCallable = (_,name) => async input => {const data=await local('call',{name,input});if(name==='driverCashbox' && input.action!=='get') {cashboxChanges.postMessage('changed');void notify();}if(['confirmPeriodClosure','adminRegisterUberWeeklyClosure','driverConfirmAdminUberWeeklyClosure'].includes(name))await notify();return {data};};

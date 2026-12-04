@@ -4,11 +4,13 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {ROOT,HOSTING_FILES} from './project.mjs';
 import {MemoryStore} from './preview/memory-store.mjs';
+import {demoMapsResponse} from './preview/cashbox-routes.mjs';
 const require=createRequire(import.meta.url);
 const mapsSecretPath=path.join(ROOT,'.env.maps.local');
 if(fs.existsSync(mapsSecretPath))process.loadEnvFile(mapsSecretPath);
 const port=Number(process.env.PORT || 8080);
 const previewAdmin=process.env.PREVIEW_ROLE==='admin';
+const demoRoutes=process.env.PREVIEW_ROUTE_FIXTURES==='1';
 const uid=previewAdmin?'preview-admin':'preview-driver', now=Date.now();
 const profile={uid,driverUid:uid,username:'prueba',displayName:previewAdmin?'Admin de prueba':'Chofer de prueba',nombre:previewAdmin?'Admin de prueba':'Chofer de prueba',role:previewAdmin?'admin':'driver',active:true,createdAtMs:now};
 const seed={['usuarios/'+uid]:profile,['choferes/'+uid]:profile};
@@ -32,6 +34,10 @@ async function api(body) {
   if(action==='inspect')return {records:Object.fromEntries(db.data),uploads:[...uploads.keys()]};
   if(action==='reset'){db.data=new Map(Object.entries(structuredClone(seed)));uploads.clear();return {};}
   if(action==='call') {
+    if(body.name==='driverCashbox') {
+      const {driverCashbox}=require('../functions/driver-cashbox.js');
+      return driverCashbox({db,request:{auth:{uid,token:{}},data:body.input},closePin:process.env.DRIVER_CASHBOX_CLOSE_PIN,isEligibleDriver:()=>!previewAdmin});
+    }
     if(body.name==='driverConfirmAdminUberWeeklyClosure') {
       if(previewAdmin)throw Object.assign(new Error('El chofer debe aceptar desde su cuenta de prueba.'),{code:'permission-denied'});
       const {confirmAdminUberWeek,adminUberConfirmationTelegramText}=require('../functions/admin-uber-weekly');
@@ -51,6 +57,7 @@ async function api(body) {
     if(body.name==='adminMonthlyDocuments'&&previewAdmin)return require('../functions/admin-monthly-documents')({db,assertAdmin:async()=>uid}).adminMonthlyDocuments.run({data:body.input});
     if(body.name==='exploraRoute') {
       const {queryGoogleRoute}=require('../functions/google-route-service.js');
+      if(demoRoutes)return queryGoogleRoute(body.input,'demo',demoMapsResponse);
       return queryGoogleRoute(body.input,process.env.GOOGLE_MAPS_API_KEY);
     }
     if(body.name==='driverMonthlyReport') {
@@ -109,10 +116,12 @@ export const server=http.createServer(async(req,res)=>{
     if(/\.(js|html)$/.test(file)) {
       let source=bytes.toString().replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^"']+\.js/g,'/__preview__/firebase.js');
       if(previewAdmin&&file==='__preview__/firebase.js')source=source.replaceAll('preview-driver','preview-admin').replaceAll('Chofer de prueba','Admin de prueba');
+      if(process.env.PREVIEW_REQUIRE_LOGIN==='1'&&file==='__preview__/firebase.js')source=source.replace('const autoLogin=true;','const autoLogin=false;');
       if(file==='index.html')source=source.replace(/<link[^>]+rel="preconnect"[^>]*>/g,'').replace('<body>','<body><div style="background:#183758;color:white;text-align:center;font:11px sans-serif;padding:5px" role="note">VISTA LOCAL · Datos de prueba · Sin conexión a producción</div>');
+      if(file==='index.html'&&demoRoutes)source=source.replace('Sin conexión a producción','Recorrido de prueba: Aeropuerto → Hotel El Libertador · 21 km de ejemplo');
       bytes=source;
     }
     res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(bytes);
-  } catch(error){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:error.message,code:error.code||'preview-error'}));}
+  } catch(error){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:error.message,code:error.code||'preview-error',details:error.details}));}
 });
 if(process.argv[1]===new URL(import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/,'').replace(/\//g,path.sep))server.listen(port,'127.0.0.1',()=>console.log(`Vista local segura: http://localhost:${port}\nUsuario: prueba · Clave: explora-prueba\nLos datos desaparecen al detener este servidor.`));

@@ -18,7 +18,7 @@ module.exports=async function monthlyPdf(report){
   doc.font('Helvetica-Bold').fontSize(27).fillColor('#155945').text(money(report.totals.participation),60,boxY+12,{width:475});
   doc.font('Helvetica').fontSize(10).text(`${money(report.totals.gross)} de bruto x ${report.totals.rate||40}% de participación`,60,boxY+49,{width:475});
   doc.x=44;doc.y=boxY+86;
-  const lines=[[report.fiscalComplete===false?'Efectivo con bruto fiscal disponible':'Cobros en efectivo (incluye Uber aceptado)',report.totals.cash],['Cobros digitales',report.totals.digital],[report.fiscalComplete===false?'Bruto conocido del mes':'Bruto del mes',report.totals.gross]];
+  const lines=[[report.fiscalComplete===false?'Efectivo con bruto fiscal disponible':'Cobros en efectivo (incluye Uber aceptado)',report.totals.cash],['Cobros digitales',report.totals.digital],...(report.totals.driverCollected?[['Servicios cobrados por el chofer (caja 50/50)',report.totals.driverCollected]]:[]),[report.fiscalComplete===false?'Bruto conocido del mes':'Bruto del mes',report.totals.gross]];
   for(const [label,value] of lines){const y=doc.y;doc.font('Helvetica').fontSize(10).fillColor('#344e5c').text(label,44,y,{width:350});doc.font('Helvetica-Bold').text(money(value),394,y,{width:157,align:'right'});doc.y=y+22;doc.x=44;}
   heading('Datos para la factura');
   text(`Receptor: ${report.recipient.legalName}`);text(`CUIT: ${report.recipient.cuit||'Por confirmar'}`);

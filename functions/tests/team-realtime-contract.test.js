@@ -27,7 +27,7 @@ test("el nuevo panel conserva los saldos en tiempo real de todo el equipo", asyn
     adminDrivers:[{id:"driver-one",name:"Chofer uno",active:true},{id:"driver-two",name:"Chofer dos",active:true},{id:"inactive",active:false},{id:"admin",role:"admin",active:true}],
     adminDriverIsAdministrator:driver=>driver.role==="admin",adminDriverIsActive:driver=>driver.active,
     adminDriverLabel:driver=>driver.name,adminBillingBalanceForDriver:driver=>{calls.push(driver.id);return driver.id==="driver-one"?25000:-10000;},
-    adminPayments:[],adminExpenses:[],adminDebts:[],adminDebtPayments:[],adminUberClosures:[],adminAllClosures:[]};
+    adminPayments:[],adminExpenses:[],adminDebts:[],adminDebtPayments:[],adminUberClosures:[],adminAllClosures:[],adminDriverCashboxes:[],adminDriverCashboxClosures:[]};
   const start=app.indexOf("function adminWorkspaceState()"),end=app.indexOf("\n}",start)+2;
   vm.runInNewContext(app.slice(start,end)+"\nresult=adminWorkspaceState();",context);
   assert.deepEqual(calls,["driver-one","driver-two"]);

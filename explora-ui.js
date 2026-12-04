@@ -100,9 +100,9 @@ export function recentActivitiesMarkup(receipts, {money, timestamp, now = new Da
 }
 export function activityRowContent(item,{money,timestamp,now=new Date()}) {
     const kind = activityKind(item);
-    const incoming = kind === 'cash' || kind === 'digital' || item.adjustmentDirection === 'explora_to_driver';
     const closure = /settlement|closure|cierre/.test(item.type || '') || Boolean(item.periodClosureId);
-    const charge = !closure && ['billing','payment'].includes(item.type) && ['cash','digital'].includes(item.method);
+    const charge = !closure && ['billing','payment'].includes(item.type) && (['cash','digital'].includes(item.method)||item.settlementModel==='driver_net_half_v1');
+    const incoming = charge || kind === 'cash' || kind === 'digital' || item.adjustmentDirection === 'explora_to_driver';
     const amountTone = closure ? 'closure' : charge ? 'income' : 'outgoing';
     const title = item.service || item.expenseLabel || ({cash:'Cobro en efectivo',digital:'Cobro digital',expense:'Gasto',debt:'Deuda',management:'Gestión'}[kind]);
     const date = new Date(timestamp(item));

@@ -14,7 +14,8 @@ function billingSummary({data,driverName,amount,cash}) {
   const route = data.invoiceRequest?.origin && data.invoiceRequest?.destination
     ? `${clean(summarizeAddress(data.invoiceRequest.origin),300)} → ${clean(summarizeAddress(data.invoiceRequest.destination),300)}`
     : clean(data.detail || data.notes || data.serviceDescription);
-  return [`${clean(driverName)} cobro ${cash ? 'efectivo' : 'digital'}`,
+  const title=data.settlementModel==='driver_net_half_v1'?`${clean(driverName)} cobró un servicio · Caja 50/50`:`${clean(driverName)} cobro ${cash ? 'efectivo' : 'digital'}`;
+  return [title,
     `Detalle: ${route || 'Sin ubicación registrada'}`,`Total cargado del cobro: ${money(amount)}`].join('\n');
 }
 function expenseSummary({driverName,amount,detail,data={},dateLines=[]}) {

@@ -55,6 +55,17 @@ test('IVA exento emits C for every supported recipient without inheriting A/B ac
   }
 });
 
+test('un viaje de la caja del chofer conserva el bruto para facturar y no inventa el medio de pago',()=>{
+  const p={...payment('driver_collected'),settlementModel:'driver_net_half_v1'};
+  const invoice=buildInvoice(p,config,new Date(NOW));
+  assert.ok(invoice);
+  assert.equal(invoice.detail.ImpTotal,32500);
+  assert.equal(invoice.paymentMethod,'driver_collected');
+  assert.deepEqual(invoice.issues,[]);
+  assert.equal(buildInvoice({...p,settlementModel:undefined},config,new Date(NOW)),null);
+  assert.equal(buildInvoice({...p,type:'expense'},config,new Date(NOW)),null);
+});
+
 test('IVA exento has independent registration and homologation gates',()=>{
   const production={...config,environment:'production',registrationVerified:true,ivaExemptHomologationPassed:true};
   assert.equal(enabled(production,NOW),true);
@@ -67,6 +78,27 @@ test('IVA exento has independent registration and homologation gates',()=>{
     assert.equal(enabled({...production,homologationPassed:true,generalHomologationPassed:true,...patch},NOW),false,JSON.stringify(patch));
   }
   assert.equal(enabled({...production,regimeEffectiveFrom:'2026-11-02T00:00:00-03:00',activeFrom:'2026-11-02T00:00:00-03:00'},NOW),false);
+});
+
+test('la nueva caja requiere C exenta aun con receptor identificado o configuración fiscal anterior', async()=>{
+  for(const regime of ['iva_exento','monotributo','general','sin_configurar']){
+    const c={...config,regime,invoiceType:regime==='general'?6:11,invoiceAEnabled:true};
+    const p={...payment('driver_collected'),settlementModel:'driver_net_half_v1'};
+    p.invoiceRequest.customer={requested:true,name:'Cliente de prueba',vatCondition:'registered',documentType:'CUIT',documentNumber:'20123456786'};
+    const db=memoryDb(),client=api();
+    db.data.set('billing_records/trip',p);
+    await enqueueInvoice(db,'trip',c,NOW);
+    const job=db.data.get('arca_invoices/trip');
+    assert.equal(job.invoiceType,11,regime);
+    assert.equal(job.detail.ImpTotal,p.amount);
+    assert.equal(job.detail.ImpIVA,0);
+    assert.equal(job.requiredIssuerRegime,'iva_exento');
+    assert.equal(job.status,regime==='iva_exento'?'queued':'review',regime);
+    if(regime!=='iva_exento')assert.ok(job.issues.includes('cashbox_requires_iva_exento'));
+    await processInvoice({db,id:'trip',config:c,client,now:()=>NOW});
+    assert.equal(client.calls,regime==='iva_exento'?1:0,regime);
+    if(regime==='iva_exento')assert.equal(job.issuer.vatCondition,'IVA Exento');
+  }
 });
 
 test('October service uploaded in November remains review; cutoff uses Argentina midnight',async()=>{
