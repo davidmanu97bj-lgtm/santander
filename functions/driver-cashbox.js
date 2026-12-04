@@ -4,6 +4,7 @@ const {Timestamp} = require('firebase-admin/firestore');
 const {HttpsError} = require('firebase-functions/v2/https');
 const {localDate} = require('./arca-invoice');
 const {withinArea} = require('./google-route-service');
+const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
 const {isIgrDeparture,remisNumbers} = require('./driver-cashbox-airport');
 
 const MODEL = 'driver_net_half_v1';
@@ -26,7 +27,13 @@ function requiredText(value, maxLength, message) {
   return value.trim();
 }
 
-function googlePlace(place) {
+function servicePlace(place) {
+  if (place?.source === 'catalog') {
+    const item = tourismCatalog.places.find(entry => entry.id === place.id);
+    if (!item) invalid('El lugar ya no está en el catálogo. Elegilo de nuevo.');
+    return {id:item.id,label:item.city ? item.name+' · '+item.city : item.name,
+      coordinates:item.coordinates,country:countryCodes.get(item.country),source:'catalog'};
+  }
   if (place?.source !== 'google' || !withinArea(place.coordinates)) invalid('Elegí una dirección de Google dentro de la zona de servicio.');
   const country = countryCodes.get(place.country) || '';
   return {
@@ -68,13 +75,14 @@ function normalize(data) {
   if (action === 'close') return command;
   const amountCents = amountInCents(data.amount,action === 'service');
   if (action === 'expenses') return {...command,amountCents};
-  const origin = googlePlace(data.origin), destination = googlePlace(data.destination);
-  if (origin.id === destination.id) invalid('Elegí dos lugares diferentes.');
-  const distanceKm = data.distanceKm;
+  const origin = servicePlace(data.origin), destination = servicePlace(data.destination);
+  if (origin.source === destination.source && origin.id === destination.id) invalid('Elegí dos lugares diferentes.');
+  const local = origin.source==='catalog' && destination.source==='catalog' && tourismRoute(origin.id,destination.id);
+  const distanceKm = local ? local.distance : data.distanceKm;
   if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 20000) invalid('Los kilómetros del recorrido no son válidos.');
   const customer = invoiceCustomer(data.customer);
   if (amountCents >= 1000000000 && !customer.requested) invalid('Para cobrar $10.000.000 o más, identificá al pasajero.');
-  return {...command,amountCents,origin,destination,distanceKm,customer,
+  return {...command,amountCents,origin,destination,distanceKm,customer,...(local ? {distanceSource:'catalog'} : {}),
     ...classifyDeparture(origin,data.remisNumber,data.viajePrivado)};
 }
 
@@ -115,7 +123,8 @@ function billingRecord({uid,name,command,now,businessId,before,after}) {
     driverUid:uid, choferUid:uid, uid, ownerUid:uid, driverId:uid, operatorUid:uid, driverName:name, operatorName:name,
     type:'billing', method:'driver_collected', paymentMethod:'driver_collected', moneyHolder:'driver',
     amount, monto:amount, valor:amount, finalPrice:amount, grossAmount:amount, currency:'ARS',
-    service, serviceDescription:service, detail:service, origin, destination, distanceKm, distanceSource:'google',
+    service, serviceDescription:service, detail:service, origin, destination, distanceKm,
+    distanceSource:command.distanceSource || 'google',
     ...(Object.hasOwn(command,'remisNumber') ? {remisNumber:command.remisNumber,viajePrivado:command.viajePrivado,isPrivateTrip:command.isPrivateTrip} : {}),
     invoiceRequest:{version:'arca_c_v1', serviceDate, origin:origin.label, destination:destination.label, distanceKm,
       scope:fiscalScope(origin,destination), paymentChannel:'driver_collected', customer},

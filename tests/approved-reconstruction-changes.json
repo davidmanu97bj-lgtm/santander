@@ -10,8 +10,8 @@
       "reason": "Solicitud del usuario 01/11/2026: adaptar la presentación fiscal a emisor IVA exento; C según configuración verificada, receptor sin A/B fijas y revisión de fechas anteriores. No cambia cobros, saldos, billeteras ni cierres."
     },
     "initializeTourismSelector": {
-      "hash": "a18b9d560e5b607893c23e4b28a1f78df772eca6cb0a37f4c65e25362ff4b9a9",
-      "reason": "Cobro más ágil: catálogo local al instante, debounce Google 150ms, caché de búsquedas y km precalculados del catálogo sin hop a Cloud Function."
+      "hash": "3b9829c1c7319e40eb5bf117fa279c0e37834b58dc01b13e9a84c8740e1d284a",
+      "reason": "La caja del chofer y el formulario anterior usan el mismo selector, catálogo, orden de resultados y consultas a Google. La caja muestra llegada al confirmar salida y conserva los kilómetros originales."
     },
     "validateChargeStep": {
       "hash": "8510a84e9a4d77d63483a4f5997cbbd8736d91f4ceabcbd2289711bf732cf835",
@@ -254,8 +254,8 @@
       "reason": "La carga semanal futura queda exclusivamente en admin por pedido de David; el callable anterior rechaza nuevas cargas y sólo permite repetir lectura del registro ya aplicado."
     },
     "package.json": {
-      "hash": "9388bba945b24f6c08193756d6979d2304354260c131913d32dd08a913ae9e21",
-      "reason": "La versión 2.6.0 incorpora la pantalla única del chofer y el cierre que reparte el resultado del período por mitades."
+      "hash": "1939a3eeee1364da58b0b2a1d5876e1aff36c636df2f0f3ca1d0cba00a07ce97",
+      "reason": "La versión 2.6.1 recupera el buscador de la app anterior y adapta la caja y la visualización del teclado a las pantallas móviles."
     },
     "storage.rules": {
       "hash": "bf42ee53ccd3cfe85a6c0e261df8641e0ab67d35a2bca6df1820dc5efd7657ca",

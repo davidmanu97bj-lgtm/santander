@@ -10,7 +10,7 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261204-caja-chofer";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-caja-chofer";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-ruta-progresiva";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
 import { buildAdminDigitalExpense } from "./admin-digital-expense.js?v=20261007-admin-receipts";
 import {monthlyChargeMonth,monthlyChargeConcept,monthlyChargeType,monthlyChargeId,monthlyChargesForDriver,commitMonthlyExpense} from './admin-monthly-charges.js?v=20261007-monthly';
@@ -95,8 +95,8 @@ let adminWorkspace = null;
 let driverCashboxView = null;
 function openDriverCashbox(user, isCurrent) {
   return mountDriverCashbox({
-    root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, remisNumbers:REMIS_NUMBERS, newId:randomOperationToken,
-    isIgrDeparture:origin => globalThis.ExploraCashboxAirport?.isIgrDeparture(origin) === true,
+    root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, newId:randomOperationToken,
+    mountPicker:initializeTourismSelector, tourismRoute,
     call:async input => (await driverCashboxCallable(input)).data,
     maps:async input => (await exploraRouteCallable(input)).data,
     logout:() => $("logoutBtn").click()
@@ -6840,40 +6840,62 @@ function tourismPlaceLabel(place) {
 function normalizePlaceKey(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
-function initializeTourismSelector(part) {
-  const input=$("tourism"+part+"Search"), matches=$("tourism"+part+"Matches");
-  const selected=$("tourism"+part), clear=$("tourism"+part+"Clear");
+function initializeTourismSelector(part, view) {
+  const input=view?.input || $("tourism"+part+"Search"), matches=view?.matches || $("tourism"+part+"Matches");
+  const selected=view ? {value:""} : $("tourism"+part), clear=view?.clear || $("tourism"+part+"Clear");
+  const changed=place=>view ? view.onChange(place) : selectTourismRoute();
+  const listen=(el,type,handler)=>el.addEventListener(type,handler,view?.signal ? {signal:view.signal} : undefined);
   let searchTimer=0, request=0;
+  let renderedQuery='';
+  const renderedOptions=new Set();
   const closeMatches=()=>{
+    clearTimeout(searchTimer);request++;
     matches.replaceChildren();
+    renderedQuery='';
+    renderedOptions.clear();
     input.setAttribute("aria-expanded","false");
   };
   const renderOption=(place,source)=>{
     const option=document.createElement('button');option.type='button';option.className='route-result';option.setAttribute('role','option');
     option.textContent=tourismPlaceLabel(place)+(source==="catalog"?" · catálogo":"");
     option.onclick=()=>{
+      if (input.disabled || view?.signal.aborted) return;
       const id=source==="catalog"?place.id:('google:'+place.id);
       const stored=source==="catalog"
         ?{id:place.id,label:tourismPlaceLabel(place),coordinates:place.coordinates,country:place.country,source:"catalog"}
         :{...place,source:"google"};
-      googleTourismPlaces.set(id,stored);selected.value=id;input.value=stored.label;clear.hidden=false;closeMatches();selectTourismRoute();
-      if(part==='Destination')$("saveChargeBtn")?.scrollIntoView?.({behavior:'smooth',block:'center'});
+      if(!view)googleTourismPlaces.set(id,stored);
+      selected.value=id;input.value=stored.label;clear.hidden=false;closeMatches();changed(stored);
+      if(!view && part==='Destination')$("saveChargeBtn")?.scrollIntoView?.({behavior:'smooth',block:'center'});
     };
     return option;
   };
   const paintMatches=(catalogPlaces,googlePlaces,statusText)=>{
-    matches.replaceChildren();
+    // A Google response can arrive between pointerdown and click on a local result.
+    // Keep existing options in place while appending results for the same search.
+    const query=input.value.trim();
+    if(renderedQuery!==query || !matches.children.length){
+      renderedQuery=query;
+      renderedOptions.clear();
+      matches.replaceChildren();
+    }
+    const append=(place,source)=>{
+      const id=source+':'+place.id;
+      if(renderedOptions.has(id))return;
+      renderedOptions.add(id);
+      matches.append(renderOption(place,source));
+    };
     const seen=new Set();
     for(const place of catalogPlaces||[]){
       const key=normalizePlaceKey(place.name||place.label);
       if(key)seen.add(key);
-      matches.append(renderOption(place,"catalog"));
+      append(place,"catalog");
     }
     for(const place of googlePlaces||[]){
       const key=normalizePlaceKey(place.label);
       if(key&&seen.has(key))continue;
       if(key)seen.add(key);
-      matches.append(renderOption(place,"google"));
+      append(place,"google");
     }
     if(!matches.children.length){
       matches.textContent=statusText||'No encontramos ese lugar dentro de los 100 km de Puerto Iguazú.';
@@ -6882,7 +6904,7 @@ function initializeTourismSelector(part) {
   };
   const searchPlaces=()=>{
     clearTimeout(searchTimer);const query=input.value.trim();
-    if(selected.value){closeMatches();return;}
+    if(selected.value || input.disabled || view?.signal.aborted){closeMatches();return;}
     if(query.length<2){closeMatches();return;}
     const catalog=searchTourismPlaces(query);
     if(catalog.length)paintMatches(catalog,[],null);
@@ -6899,7 +6921,7 @@ function initializeTourismSelector(part) {
       if(!catalog.length){matches.textContent="Buscando en Google Maps…";input.setAttribute("aria-expanded","true");}
       try{
         const {data}=await exploraRouteCallable({action:'search',query});
-        if(token!==request||input.value.trim()!==query||selected.value)return;
+        if(token!==request||input.value.trim()!==query||selected.value||input.disabled||view?.signal.aborted)return;
         const places=data.places||[];
         googlePlaceSearchCache.set(cacheKey,places);
         if(googlePlaceSearchCache.size>40)googlePlaceSearchCache.delete(googlePlaceSearchCache.keys().next().value);
@@ -6907,45 +6929,45 @@ function initializeTourismSelector(part) {
       }catch(error){
         if(token===request&&input.value.trim()===query){
           if(catalog.length)paintMatches(catalog,[],null);
-          else{matches.textContent=routeFailureMessage(error);input.setAttribute('aria-expanded','true');}
+          else{matches.textContent=view ? "No pudimos consultar Google Maps. Volvé a buscar." : routeFailureMessage(error);input.setAttribute('aria-expanded','true');}
         }
       }
     },TOURISM_GOOGLE_DEBOUNCE_MS);
   };
   const clearSelection=()=>{
     input.value="";
-    googleTourismPlaces.delete(selected.value);
+    if(!view)googleTourismPlaces.delete(selected.value);
     selected.value="";
     clear.hidden=true;
-    selectTourismRoute();
+    changed(null);
   };
-  clear.addEventListener("click",()=>{
+  listen(clear,"click",()=>{
     clearSelection();
     input.focus();
     searchPlaces();
   });
-  input.addEventListener("beforeinput",()=>{
+  listen(input,"beforeinput",()=>{
     // Conserva la nueva tecla, pegado o composición: solo borra la selección previa.
     if(selected.value)clearSelection();
   });
-  input.addEventListener("input",()=>{
+  listen(input,"input",()=>{
     selected.value="";
     clear.hidden=!input.value;
-    selectTourismRoute();
+    changed(null);
     searchPlaces();
   });
-  input.addEventListener("focus",searchPlaces);
-  const field=input.closest(".tourism-location-field");
+  listen(input,"focus",searchPlaces);
+  const field=view?.field || input.closest(".tourism-location-field");
   const closeWhenOutside=event=>{if(!field.contains(event.target))closeMatches();};
   // Un desenfoque táctil puede llegar antes del click y sin relatedTarget.
   // Cerrar por la interacción exterior conserva la opción hasta seleccionarla.
-  document.addEventListener("pointerdown",closeWhenOutside);
-  document.addEventListener("focusin",closeWhenOutside);
-  input.addEventListener("keydown",event=>{
+  listen(document,"pointerdown",closeWhenOutside);
+  listen(document,"focusin",closeWhenOutside);
+  listen(input,"keydown",event=>{
     if(event.key==="ArrowDown"&&matches.querySelector("button")){event.preventDefault();matches.querySelector("button").focus();}
     if(event.key==="Escape")closeMatches();
   });
-  matches.addEventListener("keydown",event=>{
+  listen(matches,"keydown",event=>{
     const options=[...matches.querySelectorAll("button")];
     const index=options.indexOf(event.target);
     if(index<0)return;
@@ -6957,6 +6979,15 @@ function initializeTourismSelector(part) {
       event.preventDefault();input.focus();closeMatches();
     }
   });
+  if (view) {
+    view.signal.addEventListener('abort',closeMatches,{once:true});
+    return {select(place) {
+      closeMatches();
+      selected.value=place ? (place.source==='catalog' ? place.id : 'google:'+place.id) : '';
+      input.value=place?.label || '';
+      clear.hidden=!place;
+    }};
+  }
 }
 for(const part of ["Origin","Destination"])initializeTourismSelector(part);
 

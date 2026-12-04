@@ -1,6 +1,6 @@
 #app #driverDashboard[hidden], #driverCashbox[hidden], #driverCashbox [hidden] { display:none !important; }
 #app.driver-view { min-height:100vh; min-height:100dvh; background:#f5f7f5; }
-#app.driver-view > .main { max-width:460px; margin:auto; padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); }
+#app.driver-view > .main { --cb-gutter:max(clamp(12px,4vw,18px),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)); box-sizing:border-box; width:100%; max-width:460px; margin-inline:auto; padding:env(safe-area-inset-top,0px) var(--cb-gutter) calc(max(16px,env(safe-area-inset-bottom,0px)) + var(--explora-keyboard-inset,0px)); }
 #driverCashbox { color:#182820; font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:normal; }
 #driverCashbox * { box-sizing:border-box; }
 #driverCashbox svg { width:18px; height:18px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
@@ -30,7 +30,8 @@
 #driverCashbox .cb-place input { display:block; width:100%; height:auto; min-height:24px; padding:0; background:none; border:0; border-radius:2px; box-shadow:none; color:#203c2b; font-size:16px; }
 #driverCashbox .cb-place input::placeholder { color:#64756b; opacity:1; }
 #driverCashbox .cb-search, #driverCashbox .cb-secondary { min-height:34px; border:1px solid #b9cdbf; border-radius:8px; padding:4px 8px; background:#f5f9f6; color:#244c38; font-size:12px; font-weight:600; }
-#driverCashbox .cb-matches { max-height:min(248px,38dvh); overflow:auto; overscroll-behavior:contain; border-top:1px solid #e4e9e6; padding:4px 8px; font-size:13px; color:#485d50; }
+#driverCashbox .cb-matches:empty { display:none; }
+#driverCashbox .cb-matches { max-height:248px; max-height:min(248px,calc(var(--explora-visible-height,100dvh) * .38)); overflow:auto; border-top:1px solid #e4e9e6; padding:4px 8px; font-size:13px; color:#485d50; }
 #driverCashbox .cb-matches button { display:block; width:100%; min-height:42px; text-align:left; border:0; background:#fff; padding:8px 6px; color:#203c2b; }
 #driverCashbox .cb-matches button + button { border-top:1px solid #e4e9e6; }
 #driverCashbox .cb-matches button:focus, #driverCashbox .cb-matches button:hover { background:#edf5ef; }
@@ -44,8 +45,6 @@
 #driverCashbox .cb-money-field input { width:9ch; min-height:24px; padding:0; outline-offset:0; text-align:right; border:0; background:none; color:#182820; font-size:16px; box-shadow:none; }
 #driverCashbox .cb-invoice { display:flex; align-items:center; gap:7px; min-height:32px; width:fit-content; margin:2px 0 5px; font-size:12px; font-weight:500; }
 #driverCashbox .cb-invoice input { width:15px; height:15px; min-height:15px; margin:0; accent-color:#16593e; }
-#driverCashbox .cb-remis { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:0 0 8px; }
-#driverCashbox .cb-remis select { width:auto; min-width:0; min-height:36px; padding:5px; border:1px solid #c8d5cc; border-radius:7px; color:#284c36; background:#fbfcfb; font-size:16px; }
 #driverCashbox .cb-field-note { margin:2px 0 8px; font-size:12px; color:#485d50; }
 #driverCashbox fieldset, #driverCashbox .cb-expenses-form { margin:3px 0 10px; padding:10px; border:1px solid #d9e2dc; border-radius:10px; }
 #driverCashbox fieldset label + label { margin-top:6px; }
@@ -62,7 +61,14 @@
 #driverCashbox .cb-close-form > div { display:flex; justify-content:flex-end; gap:10px; }
 #driverCashbox .cb-subtotal { border-top:1px solid #dbe4dd; margin-top:8px; padding:7px 0 4px; font-weight:600; }
 #driverCashbox .cb-balance { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 11px; margin-top:4px; background:#eff2f0; border-radius:10px; color:#465e4e; }
-#driverCashbox .cb-balance[data-direction="pay"] { background:#eaf4ee; color:#174d36; }
+#driverCashbox .cb-balance[data-direction="pay"] { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 8px; padding-block:8px; background:#eaf4ee; color:#174d36; }
+#driverCashbox .cb-balance[data-direction="pay"] strong { grid-area:1/2/3/3; align-self:center; }
+#driverCashbox .cb-alias { grid-column:1; justify-self:start; display:inline-flex; flex-wrap:wrap; align-items:center; gap:5px; margin-left:26px; padding:0; border:0; background:transparent; color:#225c42; font-size:12px; }
+#driverCashbox .cb-alias::after { content:""; position:absolute; inset:0; border-radius:10px; }
+#driverCashbox .cb-alias:focus-visible::after { outline:2px solid #18754f; outline-offset:2px; }
+#driverCashbox .cb-alias svg { width:13px; height:13px; }
+#driverCashbox .cb-alias[data-manual]::after { pointer-events:none; }
+#driverCashbox .cb-alias[data-manual] span { user-select:text; -webkit-user-select:text; }
 #driverCashbox .cb-balance[data-direction="collect"] { background:#f6efe4; color:#694d24; }
 #driverCashbox .cb-balance > span { display:flex; gap:8px; align-items:center; font-weight:600; }
 #driverCashbox .cb-balance strong { text-align:right; font-size:clamp(17px,5.8vw,23px); line-height:1.1; letter-spacing:-.6px; overflow-wrap:anywhere; }
@@ -76,6 +82,17 @@
 #driverCashbox .cb-notice small { font-size:12px; }
 #driverCashbox .cb-notice .cb-text { margin-left:auto; color:inherit; font-size:12px; }
 @media (max-width:359px) {
-  #app.driver-view > .main { padding-left:max(9px,env(safe-area-inset-left)); padding-right:max(9px,env(safe-area-inset-right)); }
   #driverCashbox .cb-card { padding:14px 12px; }
+}
+
+#driverCashbox .cb-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+#driverCashbox .cb-row > :last-child { justify-self:end; text-align:right; }
+#driverCashbox :is(.cb-edit,.cb-search,.cb-secondary,.cb-expenses-form .cb-text,.cb-close-form .cb-text,.cb-matches button,.cb-invoice) { min-height:44px; }
+#driverCashbox :is(fieldset,.cb-close-form,.cb-expenses-form,.cb-doc > *, .cb-fare label) { min-width:0; }
+#driverCashbox :is(input,select) { scroll-margin-block:14px; }
+#driverCashbox .cb-money-field { min-height:44px; }
+#driverCashbox .cb-close-form > div,#driverCashbox .cb-expenses-form > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (pointer:coarse), (max-width:850px) {
+  #loginScreen { top:var(--explora-viewport-top,0px); bottom:auto; height:var(--explora-visible-height,100dvh); }
+  #loginScreen :is(#user,#pass) { font-size:16px; scroll-margin-block:14px; }
 }

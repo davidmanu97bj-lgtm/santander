@@ -116,6 +116,7 @@ export const server=http.createServer(async(req,res)=>{
     if(/\.(js|html)$/.test(file)) {
       let source=bytes.toString().replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^"']+\.js/g,'/__preview__/firebase.js');
       if(previewAdmin&&file==='__preview__/firebase.js')source=source.replaceAll('preview-driver','preview-admin').replaceAll('Chofer de prueba','Admin de prueba');
+      if(process.env.PREVIEW_REQUIRE_LOGIN==='1'&&file==='__preview__/firebase.js')source=source.replace('const autoLogin=true;','const autoLogin=false;');
       if(file==='index.html')source=source.replace(/<link[^>]+rel="preconnect"[^>]*>/g,'').replace('<body>','<body><div style="background:#183758;color:white;text-align:center;font:11px sans-serif;padding:5px" role="note">VISTA LOCAL · Datos de prueba · Sin conexión a producción</div>');
       if(file==='index.html'&&demoRoutes)source=source.replace('Sin conexión a producción','Recorrido de prueba: Aeropuerto → Hotel El Libertador · 21 km de ejemplo');
       bytes=source;

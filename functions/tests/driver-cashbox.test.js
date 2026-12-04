@@ -23,6 +23,24 @@ function setup() {
   return {db, call, rows, next, closePin};
 }
 
+test('el recorrido del catálogo conserva los kilómetros de la app anterior al registrar y facturar', async()=>{
+  const {call,next,rows}=setup();
+  const box=await call({action:'get'});
+  const airport={id:'place-0',source:'catalog'}, terminal={id:'place-1',source:'catalog'};
+  await call(next(box,'catalog-route',{...trip,origin:airport,destination:terminal,distanceKm:999}));
+  const [record]=rows('billing_records');
+  assert.equal(record.distanceSource,'catalog');
+  assert.equal(record.distanceKm,20.2);
+  assert.equal(record.invoiceRequest.distanceKm,20.2);
+  assert.equal(record.invoiceRequest.scope,'national');
+  assert.equal(record.remisNumber,undefined);
+  await assert.rejects(call(next(box,'unknown-place',{...trip,origin:{...airport,id:'inexistente'}})),errorCode('invalid-argument'));
+  await call(next(box,'mixed',{...trip,origin:airport}));
+  const mixed=rows('billing_records').find(r=>r.distanceSource==='google');
+  assert.equal(mixed.distanceKm,18.4);
+  assert.equal(mixed.invoiceRequest.scope,'international');
+});
+
 test('dos servicios concurrentes suman una vez cada uno y conservan el trámite fiscal', async () => {
   const {call,rows,next,db} = setup();
   const start = await call({action:'get'});

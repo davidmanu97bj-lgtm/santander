@@ -1,7 +1,9 @@
 // Served ONLY by preview.mjs. All traffic stays on the local preview origin.
 const listeners = new Set(), authListeners = new Set();
 const user = {uid:'preview-driver',email:'prueba@explora.local',displayName:'Chofer de prueba',getIdToken:async()=> 'local-only'};
-const auth = {currentUser:sessionStorage.getItem('explora-preview-signed-out') ? null : user,authStateReady:async()=>{}};
+const autoLogin=true;
+const restored=!sessionStorage.getItem('explora-preview-signed-out') && (autoLogin || sessionStorage.getItem('explora-preview-authenticated')==='yes');
+const auth = {currentUser:restored ? user : null,authStateReady:async()=>{}};
 export const browserLocalPersistence={},indexedDBLocalPersistence={},browserSessionPersistence={},inMemoryPersistence={};
 export const initializeApp = () => ({name:'LOCAL_PREVIEW'});
 export const initializeAuth = () => auth;
@@ -10,7 +12,7 @@ export const getStorage = () => ({}), getFunctions = () => ({});
 export const onAuthStateChanged = (_,callback) => { authListeners.add(callback); queueMicrotask(()=>callback(auth.currentUser)); return ()=>authListeners.delete(callback); };
 export async function signInWithEmailAndPassword(_,email,password) {
   if (email !== 'prueba@explora.local' || password !== 'explora-prueba') throw new Error('UsÃ¡ prueba / explora-prueba en esta vista local.');
-  sessionStorage.removeItem('explora-preview-signed-out'); auth.currentUser=user;
+  sessionStorage.removeItem('explora-preview-signed-out'); sessionStorage.setItem('explora-preview-authenticated','yes'); auth.currentUser=user;
   for(const callback of authListeners) await callback(user);
   return {user};
 }

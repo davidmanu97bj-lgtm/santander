@@ -58,7 +58,9 @@ test('el catálogo local aparece al instante mientras Google todavía puede comp
   input.value='cataratas argentina';input.fire('input');
   assert.ok(matches.children.length,'Debe mostrar opciones locales sin esperar la red');
   assert.ok(matches.children[0].textContent.includes('catálogo'));
+  const firstOption=matches.children[0];
   await settleSearch();
+  assert.equal(matches.children[0],firstOption,'Una respuesta de Google mantiene el botón que el chofer está tocando');
   assert.deepEqual(searches,['cataratas argentina']);
   assert.ok(matches.children.some(child=>child.textContent.includes('Google Maps'))||matches.children.length>=1);
 });

@@ -153,96 +153,32 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
   };
 }
 
-function mountPlace({input, field, matches, search, maps, signal, onSelect, onEdit}) {
-  let timer, generation = 0, selected = false;
-  const bind = (node, type, handler) => node.addEventListener(type,handler,{signal});
-  function hide() {
-    clearTimeout(timer);
-    generation++;
-    matches.replaceChildren();
-    matches.hidden = true;
-    input.setAttribute('aria-expanded','false');
+// Keep the cursor anchored to digits when a thousands separator appears to its left.
+function formatTypedPesos(input,event) {
+  if (event.isComposing) return;
+  const original=input.value;
+  let raw=original.trim().replace(/^\$\s*/, '').replace(/\s/g,'');
+  if ((event.inputType==='insertFromPaste' || event.data?.length>1) && /^\d+\.\d{1,2}$/.test(raw)) {
+    raw=raw.replace('.',',');
   }
-  function select(place) {
-    hide();
-    selected = Boolean(place);
-    input.value = place?.label || '';
-    search.hidden = true;
+  if (!/^[\d.]*(?:,\d{0,2})?$/.test(raw)) return;
+  const [integer,fraction]=raw.replaceAll('.','').split(',');
+  const grouped=integer.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  const next=fraction===undefined ? grouped : (grouped || '0')+','+fraction;
+  if (next===original) return;
+  const end=input.selectionStart ?? original.length;
+  const atEnd=end===original.length;
+  const count=original.slice(0,end).replace(/[^\d,]/g,'').length;
+  input.value=next;
+  let cursor=0,seen=0;
+  while(cursor<next.length && seen<count) {
+    if (next[cursor]!=='.') seen++;
+    cursor++;
   }
-  function status(text) {
-    matches.textContent = text;
-    matches.hidden = false;
-    input.setAttribute('aria-expanded','true');
-  }
-  async function find() {
-    hide();
-    const query = input.value.trim();
-    if (query.length < 3 || selected || input.disabled) return;
-    const token = generation;
-    status('Buscando en Google Maps…');
-    try {
-      const {places} = await maps({action:'search',query});
-      if (signal.aborted || token !== generation || input.disabled) return;
-      const results = (places || []).filter(p => p.id && p.label && p.source === 'google' &&
-        Array.isArray(p.coordinates) && p.coordinates.length === 2 && p.coordinates.every(Number.isFinite));
-      if (!results.length) { status('No encontramos ese lugar. Probá con otra dirección.'); return; }
-      matches.replaceChildren();
-      const credits = new Set(['Google Maps']);
-      for (const p of results) {
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.setAttribute('role','option');
-        option.textContent = p.label;
-        option.addEventListener('click',() => {
-          const place = {id:p.id,label:p.label,coordinates:p.coordinates,country:p.country,source:'google'};
-          select(place);
-          onSelect(place);
-          input.focus();
-        });
-        matches.append(option);
-        for (const credit of p.attributions || []) if (credit.provider) credits.add(credit.provider);
-      }
-      const credit = document.createElement('small');
-      credit.textContent = [...credits].join(' · ');
-      matches.append(credit);
-    } catch {
-      if (!signal.aborted && token === generation) status('No pudimos consultar Google Maps. Tocá Buscar para reintentar.');
-    }
-  }
-  bind(input,'input',() => {
-    hide();
-    selected = false;
-    onEdit();
-    search.hidden = input.value.trim().length < 3;
-    if (!search.hidden) timer = setTimeout(find,220);
-  });
-  bind(input,'focus',() => { if (!selected && input.value.trim().length >= 3) timer = setTimeout(find,220); });
-  bind(search,'click',find);
-  bind(input,'keydown',e => {
-    if (e.key === 'Escape') hide();
-    if (e.key === 'ArrowDown' && matches.querySelector('button')) {
-      e.preventDefault(); matches.querySelector('button').focus();
-    }
-    if (e.key === 'Enter') { e.preventDefault(); if (!selected) find(); }
-  });
-  bind(matches,'keydown',e => {
-    const options = [...matches.querySelectorAll('button')];
-    const index = options.indexOf(e.target);
-    if (index < 0) return;
-    if (e.key === 'Escape') { input.focus(); hide(); }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      options[(index + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length].focus();
-    }
-  });
-  for (const event of ['focusin','pointerdown']) {
-    bind(document,event,e => { if (!field.contains(e.target)) hide(); });
-  }
-  signal.addEventListener('abort',hide,{once:true});
-  return {select,hide};
+  input.setSelectionRange(atEnd ? next.length : cursor,atEnd ? next.length : cursor);
 }
 
-export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,remisNumbers,isIgrDeparture,newId}) {
+export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismRoute,logout,isCurrent,newId}) {
   const refs = Object.fromEntries([...root.querySelectorAll('[data-cb]')].map(el => [el.dataset.cb,el]));
   const listeners = new AbortController();
   const active = () => !listeners.signal.aborted && isCurrent();
@@ -252,11 +188,7 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
   let distance = null, routeVersion = 0, statedRouteError = false, editingExpense = false;
   let enteringPin = false;
   let lastFeedback;
-  for (const number of remisNumbers) {
-    if (![...refs.remis.options].some(option => option.value === String(number))) {
-      refs.remis.add(new Option('Nº remis ' + number, String(number)));
-    }
-  }
+  let noticeTimer, aliasTimer;
   const session = createCashboxSession({uid,call,newId,isCurrent:active,onChange:paint,onRestore:restore,onCommit:committed});
   function routeStatus(text,failed=false) {
     refs.km.textContent = text;
@@ -273,7 +205,14 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
     clearRoute();
     const {origin,destination} = selected;
     if (!origin || !destination) return;
-    if (origin.id === destination.id) { routeStatus('Elegí dos lugares diferentes.'); return; }
+    if (origin.source === destination.source && origin.id === destination.id) { routeStatus('Elegí dos lugares diferentes.'); return; }
+    const local=origin.source==='catalog' && destination.source==='catalog' && tourismRoute(origin.id,destination.id);
+    if (local) {
+      distance=local.distance;
+      routeStatus(pesos.format(distance)+' km · Catálogo local');
+      paint(session.state);
+      return;
+    }
     const token = routeVersion;
     routeStatus('Calculando distancia…');
     try {
@@ -289,10 +228,16 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
     paint(session.state);
   }
   for (const part of ['origin','destination']) {
-    pickers[part] = mountPlace({
-      input:refs[part],field:refs[part+'Field'],matches:refs[part+'Matches'],search:refs[part+'Search'],
-      maps,signal:listeners.signal,onSelect:place=>{selected[part]=place; calculate();},
-      onEdit:()=>{selected[part]=null; if (part === 'origin') refs.remis.value=''; clearRoute();}
+    pickers[part] = mountPicker(part==='origin' ? 'Origin' : 'Destination',{
+      input:refs[part],field:refs[part+'Field'],matches:refs[part+'Matches'],clear:refs[part+'Clear'],
+      signal:listeners.signal,onChange:place=>{
+        selected[part]=place;
+        if (part==='origin' && !place) {
+          selected.destination=null;
+          pickers.destination.select(null);
+        }
+        calculate();
+      }
     });
   }
   function resetService() {
@@ -305,7 +250,8 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
       for (const part of ['origin','destination']) { selected[part]=op[part]; pickers[part].select(op[part]); }
       routeVersion++;
       distance = op.distanceKm;
-      routeStatus(pesos.format(distance) + ' km · Google Maps');
+      const local=op.origin.source==='catalog' && op.destination.source==='catalog' && tourismRoute(op.origin.id,op.destination.id);
+      routeStatus(pesos.format(distance)+(local ? ' km · Catálogo local' : ' km · Google Maps'));
       refs.amount.value = pesos.format(op.amount);
       const c = op.customer;
       refs.named.checked = Boolean(c?.requested);
@@ -313,7 +259,6 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
       refs.docType.value = c?.documentType || 'DNI';
       refs.docNumber.value = c?.documentNumber || '';
       refs.vat.value = c?.vatCondition || '';
-      refs.remis.value = op.viajePrivado ? 'private' : String(op.remisNumber || '');
     }
     if (op.action === 'expenses') {
       editingExpense = true;
@@ -331,7 +276,7 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
   function customer() {
     if (!refs.named.checked) return null;
     return {requested:true,name:refs.customerName.value.trim(),documentType:refs.docType.value,
-      documentNumber:refs.docNumber.value.trim(),vatCondition:refs.vat.value};
+      documentNumber:refs.docType.value==='DNI' ? refs.docNumber.value.replaceAll('.','').trim() : refs.docNumber.value.trim(),vatCondition:refs.vat.value};
   }
   function validCustomer(c) {
     if (!c) return true;
@@ -342,6 +287,7 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
   }
   function notice(state) {
     if (lastFeedback === state.feedback) return;
+    clearTimeout(noticeTimer);
     lastFeedback = state.feedback;
     refs.serviceNotice.hidden = refs.cashNotice.hidden = true;
     if (!state.feedback) return;
@@ -368,6 +314,7 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
       panel.append(retry);
     }
     panel.hidden = false;
+    if (kind === 'success') noticeTimer=setTimeout(()=>{panel.hidden=true;},3000);
   }
   function paint(state) {
     const {snapshot,pending,busy} = state;
@@ -388,8 +335,9 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
     refs.named.setAttribute('aria-expanded',String(named));
     refs.customerFields.hidden = !named;
     refs.customerFields.disabled = !named || locked;
-    refs.remisField.hidden = !selected.origin || !isIgrDeparture(selected.origin);
-    refs.remis.disabled = locked || refs.remisField.hidden;
+    refs.destinationField.hidden = !selected.origin;
+    refs.destination.disabled = locked || !selected.origin;
+    refs.serviceDetails.hidden = !(selected.origin && selected.destination);
     refs.charge.disabled = locked || !snapshot || !distance || !amount || amount > 100000000 || editingExpense || enteringPin || !validCustomer(customer());
     setText(refs.charge, busy && pending?.action === 'service' ? 'Guardando cobro…' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
@@ -398,6 +346,12 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
     const direction = snapshot?.toDavid > 0 ? 'pay' : snapshot?.toDavid < 0 ? 'collect' : 'zero';
     refs.balance.dataset.direction = direction;
+    refs.copyAlias.hidden = direction !== 'pay';
+    if(refs.copyAlias.hidden) {
+      clearTimeout(aliasTimer);
+      setText(refs.aliasFeedback,'');
+      delete refs.copyAlias.dataset.manual;
+    }
     refs.directionIcon.setAttribute('href','#cb-' + (direction === 'zero' ? 'check' : direction));
     setText(refs.direction, !snapshot ? 'Consultando caja…' : direction === 'zero' ? 'Caja en cero' :
       direction === 'pay' ? 'Pagá a David' : 'Cobrale a David');
@@ -417,18 +371,46 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
     notice(state);
   }
+  for(const input of [refs.amount,refs.expenseAmount]) {
+    bind(input,'input',event=>formatTypedPesos(input,event));
+  }
+  bind(refs.docNumber,'input',event=>{
+    if (refs.docType.value==='DNI' && /^[\d.]+$/.test(refs.docNumber.value))
+      formatTypedPesos(refs.docNumber,{isComposing:event.isComposing});
+  });
   bind(refs.serviceForm,'input',()=>paint(session.state));
   bind(refs.serviceForm,'change',()=>paint(session.state));
   bind(refs.routeRetry,'click',calculate);
   bind(refs.logout,'click',logout);
+  bind(refs.copyAlias,'click',async()=>{
+    if (refs.copyAlias.hidden) return;
+    const label=refs.bankAlias, alias=label.textContent.trim();
+    let copied=false;
+    try {
+      await navigator.clipboard.writeText(alias);
+      copied=true;
+    } catch {
+      const selection=window.getSelection();
+      if (selection) {
+        const range=document.createRange();
+        range.selectNodeContents(label);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try { copied=document.execCommand('copy'); } catch { /* Manual selection remains available. */ }
+        if (copied) selection.removeAllRanges();
+      }
+    }
+    if (!active() || refs.copyAlias.hidden) return;
+    clearTimeout(aliasTimer);
+    refs.copyAlias.toggleAttribute('data-manual',!copied);
+    setText(refs.aliasFeedback,copied ? 'Copiado' : 'Copiá el texto');
+    if (copied) aliasTimer=setTimeout(()=>setText(refs.aliasFeedback,''),2000);
+  });
   bind(refs.serviceForm,'submit',e => {
     e.preventDefault();
     if (refs.charge.disabled) return;
     const receiver = customer();
-    const classification = refs.remis.disabled ? '' : refs.remis.value;
     const trip = {...selected,distanceKm:distance,amount:readPesos(refs.amount.value)};
-    if (classification === 'private') trip.viajePrivado = true;
-    else if (classification) trip.remisNumber = Number(classification);
     if (receiver) trip.customer = receiver;
     session.submit('service',trip);
   });
@@ -469,6 +451,8 @@ export function mountDriverCashbox({root,uid,name,call,maps,logout,isCurrent,rem
   paint(session.state);
   session.load();
   return {dispose() {
+    clearTimeout(noticeTimer);
+    clearTimeout(aliasTimer);
     listeners.abort();
     root.hidden = true;
     refs.serviceForm.reset(); refs.expenseForm.reset(); refs.closeForm.reset();
