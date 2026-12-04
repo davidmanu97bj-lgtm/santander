@@ -22,7 +22,8 @@ async function enqueueInvoice(db,id,config,now=Date.now()) {
     const created=payment.createdAt?.toMillis?.();
     const cutoff=Date.parse(config.activeFrom||'');
     const active=enabled(config,now)&&Number.isFinite(created)&&Number.isFinite(cutoff)&&created>=cutoff;
-    const status=!active?'disabled':invoice.issues.length?'review':'queued';
+    const cashboxNeedsReview=invoice.issues.includes('cashbox_requires_iva_exento');
+    const status=cashboxNeedsReview?'review':!active?'disabled':invoice.issues.length?'review':'queued';
     tx.create(jobRef,{...invoice,paymentId:id,driverUid:String(payment.driverUid||''),status,createdAtMs:now,updatedAtMs:now,number:null,cae:null,caeExpires:null,seriesKey:seriesKey(config,invoice.invoiceType),leaseUntil:0});
   });
 }
@@ -42,6 +43,9 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
     // Legacy jobs may predate simulation guards. Check their original payment too,
     // before any ARCA call; preserve an occupied series if its outcome is uncertain.
     if(isSimulatedFiscalSource(j)||(source.exists&&isSimulatedFiscalSource(source.data())))return null;
+    const requiresExempt=j.requiredIssuerRegime==='iva_exento'||source.data()?.settlementModel==='driver_net_half_v1';
+    if(requiresExempt && (type!==11 || j.issuerRegime!=='iva_exento' || !ivaExemptActive(config,now()) ||
+      j.issuer?.vatCondition!=='IVA Exento' || j.detail?.ImpIVA!==0 || j.issues?.length))return null;
     if(!['queued','reserved','sent','uncertain'].includes(j.status)||j.seriesKey!==series.id||j.environment!==config.environment||j.leaseUntil>now())return null;
     if(invoiceTypeOf(j)!==type||Number(j.issuer?.pointOfSale)!==Number(config.pointOfSale)||String(j.issuer?.cuit)!==String(config.cuit))return null;
     if(type===1&&(![1,6].includes(Number(j.detail?.CondicionIVAReceptorId))||Number(j.detail?.DocTipo)!==80))return null;

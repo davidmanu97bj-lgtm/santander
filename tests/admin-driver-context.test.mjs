@@ -34,7 +34,7 @@ function fixture(drivers=profiles()) {
     $:id=>controls.get(id),serverTimestamp:()=>({serverTimestamp:true}),
     dashboardLoad:{complete:()=>true,errors:new Set()},
     adminPayments:[],adminExpenses:[],adminDebts:[],adminDebtPayments:[],
-    adminUberClosures:[],adminAllClosures:[],
+    adminUberClosures:[],adminAllClosures:[],adminDriverCashboxes:[],adminDriverCashboxClosures:[],
     movementIsDeleted:r=>Boolean(r.deleted),isSettlementAdjustment:r=>r.type==='settlement_adjustment',
     isReimbursementCompensation:()=>false,recordTimestampMs:r=>r.createdAtMs||0,
     recordProofUrl:r=>r.proofUrl||'',recordProofPath:r=>r.proofPath||'',recordDayKey:r=>r.dayKey||'2026-10-07',
@@ -235,7 +235,7 @@ test('la vista reutiliza el historial entre clics y se actualiza con cada snapsh
   c.adminBillingBalanceForDriver=()=>{calculations++;return 50;};
   const first=c.adminWorkspaceState();assert.equal(calculations,2);
   assert.equal(c.adminWorkspaceState(),first);assert.equal(calculations,2);
-  for(const key of ['adminDrivers','adminPayments','adminExpenses','adminDebts','adminDebtPayments','adminUberClosures','adminAllClosures']){
+  for(const key of ['adminDrivers','adminPayments','adminExpenses','adminDebts','adminDebtPayments','adminUberClosures','adminAllClosures','adminDriverCashboxes','adminDriverCashboxClosures']){
     const before=c.adminWorkspaceState();c[key]=[...c[key]];
     assert.notEqual(c.adminWorkspaceState(),before,key+' invalidates cached view');
   }
@@ -255,4 +255,17 @@ test('la vista descarta caché al cambiar mes, sesión, permisos o sincronizaci�
   c.dashboardLoad.complete=()=>true;assert.notEqual(c.adminWorkspaceState(),previous);
   previous=c.adminWorkspaceState();c.currentProfile={role:'admin',active:true};
   assert.notEqual(c.adminWorkspaceState(),previous);
+});
+test('la cuenta seleccionada muestra sus cobros y repartos sin mezclar cierres anteriores',()=>{
+  const {context:c}=fixture();
+  c.adminDriverCashboxes=[{driverUid:'auth-a',toDavid:-1000}];
+  c.adminDriverCashboxClosures=[{id:'a',driverUid:'auth-a',closedAtMs:3000,toDavid:500}];
+  c.adminPayments=[{id:'viaje',driverUid:'auth-a',settlementModel:'driver_net_half_v1',method:'driver_collected',amount:300}];
+  const view=c.adminWorkspaceState();
+  assert.equal(view.accounts.find(d=>d.uid==='profile-a').cashbox.toDavid,-1000);
+  assert.equal(view.accounts.find(d=>d.uid==='profile-b').cashbox,undefined);
+  assert.equal(view.movements[0].kind,'driver_collected');
+  assert.equal(view.cashboxClosures[0].driverUid,'profile-a');
+  assert.equal(view.cashboxClosures[0].time,3000);
+  assert.equal(view.closures.length,0);
 });

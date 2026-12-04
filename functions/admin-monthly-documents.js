@@ -6,10 +6,11 @@ function belongs(row,uid){return (!row.driverUid||row.driverUid===uid)&&owners.s
 function buildOverview({profiles,input,invoices,month,now=Date.now()}){
   return profiles.filter(p=>!['admin','administrador','owner','superadmin'].includes(String(p.role||p.rol||'').toLowerCase())&&p.id!=='2LziyTTdFcZzSOhK3hLbAKs2U4s2')
     .map(profile=>{
-      const owned=Object.fromEntries(Object.entries(input).map(([source,rows])=>[source,rows.filter(row=>belongs(row,profile.id))]));
+      const authUid=profile.authUid||profile.uid||profile.id;
+      const owned=Object.fromEntries(Object.entries(input).map(([source,rows])=>[source,rows.filter(row=>source==='cobros'&&row.settlementModel==='driver_net_half_v1'?row.driverUid===authUid:belongs(row,profile.id))]));
       const report=buildMonthlyReport({uid:profile.id,profile,month,input:owned,now});
       const attached=invoices.filter(i=>i.driverUid===profile.id&&i.month===month).sort((a,b)=>Number(b.uploadedAtMs||0)-Number(a.uploadedAtMs||0));
-      return {uid:profile.id,name:report.driverName,active:profile.active!==false&&profile.activo!==false&&!profile.deleted&&!profile.isDeleted&&!profile.eliminado&&!/inactiv|disabled|eliminad|deleted/.test(String(profile.status||profile.estado||'').toLowerCase()),totals:report.totals,issues:report.issues,closedMonth:report.closedMonth,invoices:attached,hasActivity:report.rows.length>0,...(report.fiscalComplete===false?{fiscalComplete:false,uberNetTotals:report.uberNetTotals}:{})};
+      return {uid:profile.id,name:report.driverName,active:profile.active!==false&&profile.activo!==false&&!profile.deleted&&!profile.isDeleted&&!profile.eliminado&&!/inactiv|disabled|eliminad|deleted/.test(String(profile.status||profile.estado||'').toLowerCase()),totals:report.totals,issues:report.issues,closedMonth:report.closedMonth,invoices:attached,hasActivity:report.rows.length>0,...(report.fiscalComplete===false?{fiscalComplete:false}:{}),...(report.uberNetTotals?{uberNetTotals:report.uberNetTotals}:{})};
     }).filter(row=>row.active||row.hasActivity||row.invoices.length).sort((a,b)=>a.name.localeCompare(b.name,'es'));
 }
 module.exports=({db,assertAdmin})=>{
@@ -22,7 +23,7 @@ module.exports=({db,assertAdmin})=>{
     if(uid){
       if(!/^[\w-]{1,128}$/.test(uid))throw new HttpsError('invalid-argument','Chofer inválido.');
       if(request.data?.overviewOnly!==true){
-        const report=await loadMonthlyReport(db,uid,month);
+        const report=await loadMonthlyReport(db,uid,month,Date.now(),{adminDriverProfile:true});
         return {pdf:{base64:(await monthlyPdf(report)).toString('base64'),filename:`Explora-${report.driverName.replace(/[^a-zA-Z0-9_-]/g,'_')}-${month}.pdf`}};
       }
     }

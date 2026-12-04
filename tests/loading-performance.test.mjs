@@ -77,10 +77,11 @@ test('el listener procesa modificaciones y bajas; ignora metadatos y respuestas 
 });
 
 function authHarness(profile) {
-  const counts={driver:0,closures:0,admin:0,signOut:0,shown:[]};
+  const counts={driver:0,closures:0,admin:0,cashbox:0,signOut:0,shown:[]};
   const noop=()=>{};
   const ctx=vm.createContext({authGeneration:0,auth:{currentUser:{uid:'a',email:'a@demo.local'}},dashboardLoad:null,
     adminWorkspace:{reset:noop},uberFleetWorkspace:{reset:noop},tripCalendar:{reset:noop},lockAdminDriverSelection:noop,
+    driverCashboxView:null,openDriverCashbox:()=>{counts.cashbox++;return {dispose:noop};},
     $:()=>({reset:noop,classList:{add:noop},textContent:'',className:''}),RECENT_RECEIPTS_LIMIT:10,visibleReceiptCount:10,
     ROOT_COLLECTIONS:{payments:'payments'},ADMIN_REQUIRED_SNAPSHOT_KEYS:new Set(['drivers']),
     fallbackProfile:()=>({displayName:'A',role:'chofer'}),loadProfile:()=>profile,
@@ -98,20 +99,20 @@ function authHarness(profile) {
   vm.runInContext(source.slice(start,source.indexOf('\ndocument.querySelectorAll("[data-mode]")',start)),ctx);
   return {ctx,counts};
 }
-test('cargar el perfil no reinicia las suscripciones del mismo rol', async () => {
+test('el chofer abre una sola caja sin suscribirse a los movimientos de la billetera anterior', async () => {
   const {ctx,counts}=authHarness(Promise.resolve({role:'chofer',displayName:'A'}));
   await ctx.callback(ctx.auth.currentUser);
-  assert.equal(counts.driver,1);assert.equal(counts.closures,1);assert.equal(counts.admin,0);
+  assert.equal(counts.cashbox,1);assert.equal(counts.driver,0);assert.equal(counts.closures,0);assert.equal(counts.admin,0);
   assert.deepEqual(counts.shown,['app']);
 });
 
-test('un historial lento no bloquea el ingreso; conserva el saldo sin confirmar y difiere la carga del equipo', async () => {
+test('el chofer ingresa sin leer datos del equipo ni iniciar el cálculo del saldo anterior', async () => {
   const {ctx,counts}=authHarness(Promise.resolve({role:'chofer',displayName:'A'}));
   let team=0;
   ctx.subscribeTeamRealtimeDashboard=()=>{assert.deepEqual(counts.shown,['app']);team++;};
   await ctx.callback(ctx.auth.currentUser);
-  assert.deepEqual(counts.shown,['app']);assert.equal(team,1);
-  assert.equal(ctx.dashboardLoad.complete(),false,'no convierte una colección que falta en saldo cero');
+  assert.deepEqual(counts.shown,['app']);assert.equal(team,0);
+  assert.equal(ctx.dashboardLoad,null);
 });
 test('un perfil tardío no reabre la app ni cambia al usuario que cerró sesión', async () => {
   const profile=deferred();const {ctx,counts}=authHarness(profile.promise);
@@ -123,7 +124,7 @@ test('un perfil tardío no reabre la app ni cambia al usuario que cerró sesión
 });
 test('un cambio real de rol inicia el panel correcto y conserva la desactivación', async () => {
   const admin=authHarness(Promise.resolve({role:'admin'}));await admin.ctx.callback(admin.ctx.auth.currentUser);
-  assert.equal(admin.counts.driver,1);assert.equal(admin.counts.admin,1);
+  assert.equal(admin.counts.cashbox,0);assert.equal(admin.counts.driver,0);assert.equal(admin.counts.admin,1);
   const inactive=authHarness(Promise.resolve({role:'chofer',active:false}));await inactive.ctx.callback(inactive.ctx.auth.currentUser);
   assert.equal(inactive.counts.signOut,1);assert.deepEqual(inactive.counts.shown,[]);
 });

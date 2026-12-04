@@ -18,7 +18,7 @@ const formatCuit=value=>{const digits=String(value||'').replace(/\D/g,'');return
 function buildMonthlyReport({uid,profile={},month,input,now=Date.now(),explora={}}) {
   if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw new Error('Elegí un mes válido.');
   const current=localDate(now).slice(0,7);if(month>current)throw new Error('El mes todavía no comenzó.');
-  const rows=[],issues=[];let cash=0,digital=0,cashbox=0;
+  const rows=[],issues=[];let cash=0,digital=0,cashbox=0,driverCollected=0;
   const uberNetTotals={cash:0,digital:0,total:0,cashbox:0,recordCount:0};
   const add=(group,r,date,extra={})=>rows.push({group,id:r.id,date,dateRegistered:localDate(stamp(r)),amount:round(amount(r)),detail:clean(r.detail||r.notes||r.reason||r.description||r.service||r.expenseLabel||r.expenseType||group),status:clean(r.status||r.reviewStatus||'sin estado'),proof:proof(r),...extra});
   const acceptedClosures=new Set((input.cierres||[]).filter(r=>!inactive(r)&&['completed','paid','approved'].includes(r.status)).map(r=>r.id));
@@ -29,11 +29,17 @@ function buildMonthlyReport({uid,profile={},month,input,now=Date.now(),explora={
     if(String(date).slice(0,7)!==month)continue;
     if(charge) {
       const included=!inactive(r)&&['completed','paid','approved'].includes(r.status)&&amount(r)>0;
-      const box=included&&!r.excludeFromCashbox&&!r.cashboxExcluded&&!r.cajaChicaEliminada&&!r.noCashbox&&(method(r)==='Efectivo'||periodPolicy.isNew(r)||r.settlementRuleVersion==='gross_cash_digital_cashbox_5_v1')?round(amount(r)*periodPolicy.cashboxRate(r)):0;
-      if(included){if(method(r)==='Efectivo')cash+=amount(r);else digital+=amount(r);cashbox+=box;}
+      const inDriverCashbox=r.settlementModel==='driver_net_half_v1';
+      const box=included&&!inDriverCashbox&&!r.excludeFromCashbox&&!r.cashboxExcluded&&!r.cajaChicaEliminada&&!r.noCashbox&&(method(r)==='Efectivo'||periodPolicy.isNew(r)||r.settlementRuleVersion==='gross_cash_digital_cashbox_5_v1')?round(amount(r)*periodPolicy.cashboxRate(r)):0;
+      if(included){
+        if(inDriverCashbox)driverCollected+=amount(r);
+        else if(method(r)==='Efectivo')cash+=amount(r);
+        else digital+=amount(r);
+        cashbox+=box;
+      }
       else if(!inactive(r))issues.push(`Cobro ${r.id}: pendiente o importe inválido; no incluido en el bruto.`);
       const route=r.invoiceRequest?.origin&&r.invoiceRequest?.destination?`${r.invoiceRequest.origin} - ${r.invoiceRequest.destination}`:r.service||r.detail;
-      add('Cobros de viajes',r,date,{included,cashbox:box,method:method(r),detail:clean(route),fiscalReference:clean(r.invoiceId||r.arcaInvoiceId||''),dateBasis:r.invoiceRequest?.serviceDate||r.serviceDate?'Fecha del servicio':'Fecha de registro (sin fecha de servicio)'});
+      add('Cobros de viajes',r,date,{included,cashbox:box,method:inDriverCashbox?'Cobrado por el chofer':method(r),detail:clean(route),fiscalReference:clean(r.invoiceId||r.arcaInvoiceId||''),dateBasis:r.invoiceRequest?.serviceDate||r.serviceDate?'Fecha del servicio':'Fecha de registro (sin fecha de servicio)'});
     } else if(source==='uber'&&uberWeeklyPolicy.isNew(r)) {
       const settled=!inactive(r)&&!r.isSimulated&&!r.createdBySimulation&&r.verificationMode!=='simulation'&&uberWeeklyPolicy.confirmed(r);
       const net=uberWeeklyPolicy.calculate(r);
@@ -57,22 +63,30 @@ function buildMonthlyReport({uid,profile={},month,input,now=Date.now(),explora={
     else if(source==='adelantos')add('Adelantos y préstamos',r,date,{remaining:Number(r.remainingAmount??r.totalDebt??0)});
   }
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
-  const gross=round(cash+digital),participation=round(gross*.4);
+  const gross=round(cash+digital+driverCollected),participation=round(gross*.4);
   const recipient={legalName:clean(explora.legalName||'Explora Iguazú Viajes y Servicios'),cuit:formatCuit(explora.cuit||'20-40411688-7'),address:clean(explora.address||'')};
   const invoiceDetail=`Servicios de conducción y participación comercial - ${month}. Participación del 40% sobre la facturación bruta generada para Explora.`;
   const report={version:'monthly_gross_40_v1',uid,driverName:clean(profile.displayName||profile.nombre||profile.username||'Chofer'),driverCuit:clean(profile.cuit||''),month,closedMonth:month<current,generatedAtMs:now,totals:{cash:round(cash),digital:round(digital),gross,cashbox:round(cashbox),rate:40,participation},recipient,invoiceDetail,issues,rows,
     explanation:'Según la participación comercial indicada por Explora, el chofer factura el 40% de la facturación bruta de sus viajes del mes. Gastos, caja chica, multas, deudas, préstamos y transferencias se informan para conciliar movimientos, pero no reducen esta base ni se suman como nuevos cobros. El resumen no es una factura fiscal ni acredita su emisión.',
     criteria:'Viajes por fecha de servicio; cuando falta, por fecha de registro, identificado en el detalle. Cierres, pagos y gastos por fecha de registro. Cada cierre se informa completo aunque incluya operaciones de otro mes; no se usa como base del 40%. Los ajustes vinculados a un cierre son su contrapartida, no otro pago. Saldos de deuda mostrados al generar el informe, no reconstruidos al último día del mes.'};
   if(uberNetTotals.recordCount){report.fiscalComplete=false;report.uberNetTotals=uberNetTotals;}
+  if(driverCollected>0)report.totals.driverCollected=round(driverCollected);
   report.revision=createHash('sha256').update(JSON.stringify({...report,generatedAtMs:0})).digest('hex');return report;
 }
-async function loadMonthlyReport(db,uid,month,now=Date.now()) {
+async function loadMonthlyReport(db,uid,month,now=Date.now(),{adminDriverProfile=false}={}) {
   return db.runTransaction(async tx=>{
   const input={};
+  const driver=adminDriverProfile?(await tx.get(db.collection('choferes').doc(uid))).data():null;
+  const authUid=driver?.authUid||driver?.uid||uid;
   for(const [key,collection] of Object.entries(collections)) {
-    const rows=new Map();for(const field of owners){const snap=await tx.get(db.collection(collection).where(field,'==',uid));for(const row of snap.docs){const data=row.data();if(data.driverUid&&data.driverUid!==uid)continue;rows.set(row.id,{...data,id:row.id});}}input[key]=[...rows.values()];
+    const rows=new Map();for(const field of owners){const snap=await tx.get(db.collection(collection).where(field,'==',uid));for(const row of snap.docs){const data=row.data();if(data.driverUid&&data.driverUid!==uid)continue;rows.set(row.id,{...data,id:row.id});}}
+    if(key==='cobros'&&authUid!==uid){
+      const snap=await tx.get(db.collection(collection).where('driverUid','==',authUid));
+      for(const row of snap.docs){const data=row.data();if(data.settlementModel==='driver_net_half_v1')rows.set(row.id,{...data,id:row.id});}
+    }
+    input[key]=[...rows.values()];
   }
-  const profile=(await tx.get(db.collection('usuarios').doc(uid))).data()||(await tx.get(db.collection('choferes').doc(uid))).data()||{};
+  const profile=(await tx.get(db.collection('usuarios').doc(uid))).data()||driver||(await tx.get(db.collection('choferes').doc(uid))).data()||{};
   const fiscal=(await tx.get(db.collection('arca_settings').doc('current'))).data()||{};
   return buildMonthlyReport({uid,profile,month,input,now,explora:{legalName:fiscal.legalName||process.env.ARCA_ISSUER_LEGAL_NAME,address:fiscal.address||process.env.ARCA_ISSUER_ADDRESS,cuit:fiscal.cuit||process.env.ARCA_ISSUER_CUIT}});
   });

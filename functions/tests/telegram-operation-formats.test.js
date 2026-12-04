@@ -94,3 +94,12 @@ test('digital y efectivo muestran ubicación e importe completos',()=>{
     assert.match(text,/Detalle: Aeropuerto → Centro\nTotal cargado del cobro:.*70\.000/);
   }
 });
+test('un servicio cobrado por el chofer indica la caja 50/50 sin inventar medio de pago',async()=>{
+  const data={driverName:'Rosa',type:'billing',status:'completed',method:'driver_collected',settlementModel:'driver_net_half_v1',amount:90000,invoiceRequest:{version:'arca_c_v1',origin:'Terminal',destination:'Hotel'}};
+  const text=compact.billingSummary({data,driverName:'Rosa',amount:90000});
+  assert.match(text,/Rosa cobró un servicio · Caja 50\/50/);
+  assert.match(text,/Terminal → Hotel/);assert.doesNotMatch(text,/digital|efectivo/i);
+  const h=handler('notifyBillingRecordV2',{telegramInternalBillingMovement:()=>false,telegramPaymentMethod:()=>({key:'driver_collected'}),
+    isDriverBillingSettlementPayment:()=>false,telegramTripCaption:async()=>text,telegramDeliverInvoicedTrip:async(row,id,caption)=>({id,caption})});
+  assert.equal((await h.run(event(data))).caption,text);
+});

@@ -35,7 +35,8 @@ async function invoicePdf(invoice) {
   if(d.DocTipo!==99)doc.text(`${{80:'CUIT',96:'DNI',94:'Pasaporte'}[d.DocTipo]||'Documento'}: ${d.DocNro}`);
   doc.moveDown().text(`Servicio desde ${date(d.FchServDesde)} hasta ${date(d.FchServHasta)}`);
   doc.text(`Vencimiento de pago: ${date(d.FchVtoPago)}`);
-  doc.text(`Condición de venta: contado · ${invoice.paymentMethod==='cash'?'Efectivo':'Digital'}`);
+  const collectedByDriver=invoice.paymentMethod==='driver_collected';
+  doc.text(collectedByDriver ? 'Condición de venta: contado' : `Condición de venta: contado · ${invoice.paymentMethod==='cash'?'Efectivo':'Digital'}`);
   doc.moveDown(2).font('Helvetica-Bold').text('DETALLE DEL SERVICIO');
   doc.font('Helvetica').text(invoice.description.replace('→','a'),{width:500});
   doc.moveDown().text('Cantidad: 1');

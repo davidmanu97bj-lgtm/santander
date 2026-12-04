@@ -61,6 +61,14 @@ const ADMIN_AUDIT_COLLECTION = "admin_audit";
 const TEAM_REALTIME_BALANCES_COLLECTION = "team_realtime_balances";
 const PAGE_SIZE = 180;
 
+const DRIVER_CASHBOX_CLOSE_PIN = defineSecret("DRIVER_CASHBOX_CLOSE_PIN");
+exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",secrets:[DRIVER_CASHBOX_CLOSE_PIN]}, request =>
+  require("./driver-cashbox").driverCashbox({db,request,businessId:PROJECT_ID,
+    closePin:request.data?.action === "close" ? DRIVER_CASHBOX_CLOSE_PIN.value() : undefined,
+    isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
+  })
+);
+
 const GOOGLE_MAPS_API_KEY = defineSecret("GOOGLE_MAPS_API_KEY");
 exports.exploraRoute = onCall({region:"southamerica-east1", secrets:[GOOGLE_MAPS_API_KEY], timeoutSeconds:30, maxInstances:3}, async request => {
   const uid = await assertTeamRealtimeViewer(request);
@@ -234,6 +242,7 @@ function telegramAmount(data = {}) {
 }
 
 function telegramPaymentMethod(data = {}) {
+  if (data.settlementModel === "driver_net_half_v1") return { key:"driver_collected", label:"Cobrado por el chofer" };
   const raw = telegramSafeText(
     data.paymentMethod || data.metodoPago || data.financialCategory ||
     data.receiptPaymentMethod || data.paymentProvider || data.method || data.tipoPago
@@ -2339,6 +2348,7 @@ exports.adminDeleteFinancialMovement = onCall({ region:"southamerica-east1", tim
   const receiptIndexes = type === "caja_chica" ? [] : await financialReceiptIndexDocuments(documentId, type);
   if (!snap.exists && !receiptIndexes.length) throw new HttpsError("not-found", "El movimiento ya no existe en Firestore.");
   const data = snap.exists ? (snap.data() || {}) : ({ id:documentId, ...(receiptIndexes[0]?.data() || {}) });
+  if(data.settlementModel === 'driver_net_half_v1') throw new HttpsError("failed-precondition", "El servicio forma parte de la caja del chofer y no puede eliminarse desde movimientos anteriores.");
   if(type !== "gasto" && data.invoiceRequest?.version === "arca_c_v1") throw new HttpsError("failed-precondition", "Este cobro tiene un trámite fiscal. Su corrección requiere revisión y, si fue autorizado, una nota de crédito.");
   const requestedMatches = requestedDriverUid ? await financialBelongsToDriver(data, requestedDriverUid) : false;
   const driverUid = requestedMatches ? requestedDriverUid : (financialDriverValues(data)[0] || requestedDriverUid);
@@ -2504,6 +2514,7 @@ exports.adminModifyBillingAmount = onCall({ region:"southamerica-east1", timeout
   const initialSnapshot = await paymentRef.get();
   if (!initialSnapshot.exists) throw new HttpsError("not-found", "El cobro original ya no existe en Firestore.");
   const initialData = initialSnapshot.data() || {};
+  if(initialData.settlementModel === 'driver_net_half_v1') throw new HttpsError("failed-precondition", "El servicio forma parte de la caja del chofer y su importe no puede editarse desde movimientos anteriores.");
   if(initialData.invoiceRequest?.version === "arca_c_v1") throw new HttpsError("failed-precondition", "El importe está vinculado a una solicitud fiscal y no se puede modificar.");
   if (financialIsBillingSettlementPayment(initialData) || normalized(initialData.type) === "settlement_adjustment" || normalized(initialData.type).includes("compensation")) {
     throw new HttpsError("failed-precondition", "Este movimiento es un ajuste interno y no se puede editar desde Cobros/Gastos.");
@@ -2532,6 +2543,7 @@ exports.adminModifyBillingAmount = onCall({ region:"southamerica-east1", timeout
     for (const item of closureDocuments) closureSnapshots.push({ id:item.id, ref:item.ref, snapshot:await transaction.get(item.ref) });
 
     const paymentData = paymentSnapshot.data() || {};
+    if(paymentData.settlementModel === 'driver_net_half_v1') throw new HttpsError("failed-precondition", "Este servicio ya está incluido en la caja del chofer.");
     previousAmount = Math.max(0, Math.round(financialAmountOf(paymentData)));
     if (!(previousAmount > 0)) throw new HttpsError("failed-precondition", "El cobro anterior no tiene un importe válido.");
     if (previousAmount === newAmount) return;
@@ -2999,7 +3011,7 @@ async function telegramDeliverInvoicedTrip(data, docId, caption) {
   const ref = db.collection(TELEGRAM_NOTIFICATIONS_COLLECTION).doc(
     telegramNotificationDocId("billing",telegramOperationNotificationKey(data,docId)));
   return deliverTripNotification({db,ref,paymentId:docId,chatId,api:telegramApi,invoicePdf,
-    caption:caption || await telegramTripCaption(data,docId),photo:telegramPaymentMethod(data).key === "cash" ? "" : await telegramResolvePhotoUrl("billing",docId,data)});
+    caption:caption || await telegramTripCaption(data,docId),photo:["cash","driver_collected"].includes(telegramPaymentMethod(data).key) ? "" : await telegramResolvePhotoUrl("billing",docId,data)});
 }
 
 exports.notifyArcaInvoiceTelegramV1 = onDocumentWritten({
@@ -3078,7 +3090,7 @@ exports.notifyBillingRecordV2 = onDocumentCreated({
   }
   const isDigital = new Set(["card", "qr", "transfer", "digital"]).has(method.key);
   const isCash = method.key === "cash";
-  if (!isDigital && !isCash) {
+  if (!isDigital && !isCash && method.key !== "driver_collected") {
     return { skipped: true, reason: "unsupported-payment-method", method: method.key };
   }
 

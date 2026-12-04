@@ -8,14 +8,15 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261002-retiro-disponibilidad";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261015-choferes-comprobantes";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261204-caja-chofer";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-caja-chofer";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
 import { buildAdminDigitalExpense } from "./admin-digital-expense.js?v=20261007-admin-receipts";
 import {monthlyChargeMonth,monthlyChargeConcept,monthlyChargeType,monthlyChargeId,monthlyChargesForDriver,commitMonthlyExpense} from './admin-monthly-charges.js?v=20261007-monthly';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
-import { mountMonthlyManagement } from "./monthly-management.js?v=20261002-uber-net";
-import { exploraIcon, activityKind, activityRowContent, recentActivitiesMarkup, receiptCycle, currentCycleReceipts, receiptRecordedAtMs } from "./explora-ui.js?v=20261015-choferes-comprobantes";
+import { mountMonthlyManagement } from "./monthly-management.js?v=20261204-caja-chofer";
+import { exploraIcon, activityKind, activityRowContent, recentActivitiesMarkup, receiptCycle, currentCycleReceipts, receiptRecordedAtMs } from "./explora-ui.js?v=20261204-caja-chofer";
 import { app, auth, authReady } from "./auth-session.js?v=20260914-web-only-1";
 import { movementColor } from "./movement-colors.js?v=20260914-web-only-1";
 import { searchTourismPlaces, tourismRoute } from "./tourism-catalog.js?v=20260922-maps-faster-iguazu";
@@ -56,6 +57,7 @@ const chargeReceiptCache = createReceiptUploadCache({
 const chargeReceiptHashes = new WeakMap();
 const functions = getFunctions(app, "southamerica-east1");
 const exploraRouteCallable = httpsCallable(functions, "exploraRoute");
+const driverCashboxCallable = httpsCallable(functions, "driverCashbox");
 const adminCreateDriverCallable = httpsCallable(functions, "adminCreateDriver");
 const adminUpdateDriverCallable = httpsCallable(functions, "adminUpdateDriver");
 const ensureTeamRealtimeBalancesCallable = httpsCallable(functions, "ensureTeamRealtimeBalances");
@@ -90,6 +92,16 @@ const monthlyManagement=mountMonthlyManagement({
 
 const $ = id => document.getElementById(id);
 let adminWorkspace = null;
+let driverCashboxView = null;
+function openDriverCashbox(user, isCurrent) {
+  return mountDriverCashbox({
+    root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, remisNumbers:REMIS_NUMBERS, newId:randomOperationToken,
+    isIgrDeparture:origin => globalThis.ExploraCashboxAirport?.isIgrDeparture(origin) === true,
+    call:async input => (await driverCashboxCallable(input)).data,
+    maps:async input => (await exploraRouteCallable(input)).data,
+    logout:() => $("logoutBtn").click()
+  });
+}
 let uberFleetWorkspace = null;
 let adminUberLiquidationWorkspace = null;
 
@@ -249,6 +261,8 @@ let adminPayments = [];
 let adminExpenses = [];
 let adminUberClosures = [];
 let adminAllClosures = [];
+let adminDriverCashboxes = [];
+let adminDriverCashboxClosures = [];
 let adminDebts = [];
 let adminDebtPayments = [];
 let adminAdvances = [];
@@ -295,6 +309,8 @@ const ROOT_COLLECTIONS = Object.freeze({
 });
 const ADMIN_REQUIRED_SNAPSHOT_KEYS = new Set([
   "choferes",
+  "driver_cashboxes",
+  "driver_cashbox_closures",
   ROOT_COLLECTIONS.payments,
   ROOT_COLLECTIONS.expenses,
   ROOT_COLLECTIONS.uber,
@@ -598,7 +614,7 @@ function recordProofPath(item = {}) {
 
 function normalizePaymentRecord(id, item = {}) {
   const rawMethod = String(item.method || item.paymentMethod || item.metodoPago || item.financialCategory || "").toLowerCase();
-  const method = /cash|efectivo/.test(rawMethod) ? "cash" : "digital";
+  const method = item.settlementModel === "driver_net_half_v1" ? "driver_collected" : /cash|efectivo/.test(rawMethod) ? "cash" : "digital";
   const originalType = String(item.type || item.operationType || "");
   const sourceModule = String(item.sourceModule || item.category || item.module || "").toLowerCase();
   let adjustmentDirection = String(item.adjustmentDirection || item.settlementDirection || item.paymentDirection || "").toLowerCase();
@@ -619,7 +635,7 @@ function normalizePaymentRecord(id, item = {}) {
     method,
     type,
     adjustmentDirection,
-    service: item.service || item.serviceDescription || item.categoryLabel || (method === "cash" ? "Cobro en efectivo" : "Cobro digital"),
+    service: item.service || item.serviceDescription || item.categoryLabel || (method === "driver_collected" ? "Servicio cobrado por el chofer" : method === "cash" ? "Cobro en efectivo" : "Cobro digital"),
     detail: item.detail || item.notes || item.detalle || item.descripcion || "Servicio registrado",
     proofUrl: recordProofUrl(item),
     proofPath: recordProofPath(item),
@@ -3420,6 +3436,8 @@ function unsubscribeAdminDashboard() {
     try { unsubscribe?.(); } catch (_) {}
   });
   adminUnsubscribers = [];
+  adminDriverCashboxes = [];
+  adminDriverCashboxClosures = [];
   adminSnapshotReady.clear();
 }
 
@@ -3477,6 +3495,8 @@ function subscribeAdminDashboard() {
   };
 
   listen("choferes", null, rows => { adminDrivers = rows; });
+  listen("driver_cashboxes", null, rows => { adminDriverCashboxes = rows; });
+  listen("driver_cashbox_closures", null, rows => { adminDriverCashboxClosures = rows; });
   listen(ROOT_COLLECTIONS.payments, normalizePaymentRecord, rows => { adminPayments = rows; });
   listen(ROOT_COLLECTIONS.expenses, normalizeExpenseRecord, rows => { adminExpenses = rows; });
   listen(ROOT_COLLECTIONS.uber, normalizeUberRecord, rows => { adminUberClosures = rows; });
@@ -4473,6 +4493,8 @@ $("adminManageClosuresBtn")?.addEventListener("click", () => {
 });
 
 onAuthStateChanged(auth, async user => {
+  driverCashboxView?.dispose();
+  driverCashboxView = null;
   tripCalendar.reset();
   adminWorkspace?.reset();
   uberFleetWorkspace?.reset();
@@ -4531,17 +4553,15 @@ onAuthStateChanged(auth, async user => {
   currentProfile = fallbackProfile(user);
   const initialAdmin = isAdminProfile();
   const profileTask = loadProfile(user);
-  const subscribeDashboard = () => {
-    dashboardLoad = createDashboardLoad(isAdminProfile()
-      ? [...ADMIN_REQUIRED_SNAPSHOT_KEYS] : Object.values(ROOT_COLLECTIONS));
-    if (isAdminProfile()) subscribeAdminDashboard();
-    else { renderDriverLoadState(); subscribeToday(user); subscribeClosures(user); }
+  const startAdminDashboard = () => {
+    dashboardLoad = createDashboardLoad([...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
+    subscribeAdminDashboard();
   };
   $("operatorName").textContent = `Hola ${currentProfile.displayName || currentProfile.username || user.email?.split("@")[0] || "Chofer"}`;
   if ($("homeDriverGreeting")) $("homeDriverGreeting").textContent = `Hola, ${currentProfile.displayName || currentProfile.username || user.email?.split("@")[0] || "Chofer"}`;
   applyRoleUI();
   subscribeOwnProfileDashboard(user);
-  subscribeDashboard();
+  if (initialAdmin) startAdminDashboard();
   try {
     const profile = await profileTask;
     if (!isCurrent()) return;
@@ -4557,24 +4577,21 @@ onAuthStateChanged(auth, async user => {
     applyRoleUI();
     if (isAdminProfile() !== initialAdmin) {
       cancelDashboardRender();
-      [unsubscribePayments, unsubscribeExpenses, unsubscribeUber, unsubscribeDebts,
-        unsubscribeDebtPayments, unsubscribeAdvances, unsubscribeClosures].forEach(stop => stop?.());
-      unsubscribeAdminDashboard();
-      subscribeDashboard();
+      if (isAdminProfile()) startAdminDashboard();
+      else { unsubscribeAdminDashboard(); dashboardLoad = null; }
     }
   } catch (err) {
     if (!isCurrent()) return;
     console.warn("Se inició sesión usando el perfil básico:", err);
   }
   if (!isCurrent()) return;
-  // El acceso depende del perfil, no de descargar todo el historial. Los
-  // importes y operaciones mantienen su bloqueo hasta sincronizar cada colección.
+  // El saldo y las operaciones del chofer corresponden a un mismo período de caja.
   if (isAdminProfile()) renderAdminDashboardUpdates();
-  else render();
+  else driverCashboxView = openDriverCashbox(user, isCurrent);
   await finishSplash("app");
-  if (isCurrent()) {
+  if (isCurrent() && isAdminProfile()) {
     subscribeTeamRealtimeDashboard();
-    if (isAdminProfile() && typeof ensureOpsSalidasBoard === "function") ensureOpsSalidasBoard()?.start();
+    if (typeof ensureOpsSalidasBoard === "function") ensureOpsSalidasBoard()?.start();
     refreshArcaBillingStatus();
   }
 });
@@ -7239,7 +7256,7 @@ function adminWorkspaceState() {
   // between clicks; never keep it across a new snapshot, session, or month.
   const month=monthlyChargeMonth();
   const sources=[auth.currentUser,dashboardLoad,typeof currentProfile==='undefined'?null:currentProfile,month,
-    adminDrivers,adminPayments,adminExpenses,adminDebts,adminDebtPayments,adminUberClosures,adminAllClosures];
+    adminDrivers,adminPayments,adminExpenses,adminDebts,adminDebtPayments,adminUberClosures,adminAllClosures,adminDriverCashboxes,adminDriverCashboxClosures];
   const cached=adminWorkspaceState.cached;
   if(cached&&sources.every((value,index)=>value===cached.sources[index]))return cached.value;
   const drivers=adminDrivers.filter(d=>!adminDriverIsAdministrator(d));
@@ -7250,7 +7267,8 @@ function adminWorkspaceState() {
   const movements=[];
   for(const r of adminPayments.filter(r=>!movementIsDeleted(r)&&!r.migrationVersion)){
     const adjustment=isSettlementAdjustment(r)||isReimbursementCompensation(r);
-    if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
+    if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
+    else if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
     else if(['cash','digital'].includes(r.method))movements.push({...row(r,r.method,'Cobro de viaje',r.method==='cash'?'Efectivo':'Digital'),chargeClassification:classifyRecordedCharge(r)});
   }
   for(const r of adminExpenses.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'expense',(r.expenseLabel||'Gasto')+(r.expenseMonth?' · Mes '+r.expenseMonth:''),r.expensePaymentMethod==='digital'?'Digital · Explora':'Efectivo · Chofer'));
@@ -7264,7 +7282,9 @@ function adminWorkspaceState() {
       status:statusNames[r.status]||r.status||'Pendiente',completed:['completed','paid','approved'].includes(r.status),
       direction:['driver_to_explora','driver_pays_explora'].includes(direction)?'Chofer → Explora':['explora_to_driver','explora_pays_driver'].includes(direction)?'Explora → chofer':'Sin transferencia'};
   }).sort((a,b)=>b.time-a.time);
-  const value={authorized,ready,accounts:drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,name:adminDriverLabel(d),balance:adminBillingBalanceForDriver(d),monthlyCharges:monthlyChargesForDriver(adminExpenses,d.id,month,r=>owner(r)?.id||'')})),movements,closures:closureRows};
+  const cashboxes=new Map(adminDriverCashboxes.map(r=>[owner(r)?.id,r]));
+  const cashboxClosures=adminDriverCashboxClosures.map(r=>({...r,driverUid:owner(r)?.id||'',time:r.closedAtMs}));
+  const value={authorized,ready,accounts:drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,name:adminDriverLabel(d),balance:adminBillingBalanceForDriver(d),cashbox:cashboxes.get(d.id),monthlyCharges:monthlyChargesForDriver(adminExpenses,d.id,month,r=>owner(r)?.id||'')})),movements,closures:closureRows,cashboxClosures};
   adminWorkspaceState.cached={sources,value};
   return value;
 }

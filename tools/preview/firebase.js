@@ -27,7 +27,7 @@ export const deleteField = () => null;
 async function local(action,input={}) {
   const response=await fetch('/__preview__/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...input})});
   const body=await response.json();
-  if (!response.ok) throw Object.assign(new Error(body.error),{code:body.code});
+  if (!response.ok) throw Object.assign(new Error(body.error),{code:body.code,details:body.details});
   return body;
 }
 function snapshot(path,data) { return {id:path.split('/').at(-1),ref:{path},exists:()=> data !== null,data:()=>data,metadata:{fromCache:false,hasPendingWrites:false}}; }

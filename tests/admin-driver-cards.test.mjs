@@ -162,3 +162,17 @@ test('comprobantes actuales e historial comparten corte por chofer sin recortar 
     workspace.openDriverView('closures','one');assert.match(doc.getElementById('adminClosuresTable').innerHTML,/close-one/);
   }finally{globalThis.document=original;}
 });
+test('la caja abierta y los cierres calculados identifican quién entrega, quién recibe y si hay transferencia registrada',()=>{
+  const original=globalThis.document,doc=fakeDocument();globalThis.document=doc;
+  try{
+    const accounts=[{uid:'uno',name:'Rosa',balance:-200,cashbox:{revenue:0,expenses:100,net:-100,toDavid:-50}}];
+    const closed={driverUid:'uno',time:Date.parse('2026-12-01T12:00:00Z'),revenue:1000,expenses:100,net:900,toDavid:450};
+    const workspace=mountAdminWorkspace({getState:()=>({authorized:true,ready:true,accounts,movements:[],closures:[],cashboxClosures:[closed,{...closed,driverUid:'otro',toDavid:100000}]}),loadDocuments(){},openDebt(){},openDigital(){}});
+    workspace.refresh();
+    assert.match(doc.getElementById('adminDriverList').innerHTML,/Caja 50\/50 abierta · David reintegra al chofer/);
+    workspace.openDriverView('closures','uno');
+    const html=doc.getElementById('adminClosuresTable').innerHTML;
+    for(const phrase of ['Caja abierta','David reintegra al chofer','El chofer entrega a David','450','Cerrada','transferencia se realiza por separado'])assert.ok(html.includes(phrase),phrase);
+    assert.doesNotMatch(html,/100\.000|ha pagado|Pago registrado/);
+  }finally{globalThis.document=original;}
+});

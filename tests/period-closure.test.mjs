@@ -78,3 +78,13 @@ test('un acuse de Telegram no invalida un cierre sin cambios financieros',async(
   assert.equal((await periodQuote({...context,uid})).quoteId,context.quote.quoteId);
   await confirmPeriodClosure({...context,uid});
 });
+test('una caja 50/50 independiente no cambia el saldo ni invalida una cotización anterior',async()=>{
+  const context=await setup();
+  const own={...payment('driver_collected',90000),settlementRuleVersion:undefined,settlementModel:'driver_net_half_v1'};
+  context.db.data.set('billing_records/servicio',own);
+  const quote=await periodQuote({db:context.db,uid});
+  assert.deepEqual(quote,context.quote);
+  assert.equal(calculateTeamRealtimeSettlementBalance({records:[own]}).balance,0);
+  assert.equal(calculateOpenBillingBalance({records:[own]}).cashboxTotal,0);
+  assert.equal(calculateOpenBillingBalance({records:[own]}).netToDriver,0);
+});

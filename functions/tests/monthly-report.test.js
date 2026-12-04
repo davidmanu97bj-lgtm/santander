@@ -37,3 +37,27 @@ test('el resumen conserva todas las observaciones aunque requiera páginas adici
   assert.ok((pdf.toString('latin1').match(/\/Type \/Page\b/g)||[]).length>1);
   assert.equal(JSON.stringify(r),before);
 });
+test('caja del chofer: cada viaje suma al bruto y a la factura mensual del 40% una sola vez',()=>{
+  const service={...charge('chofer','driver_collected',90000),settlementModel:'driver_net_half_v1',source:'driver_cashbox'};
+  const report=buildMonthlyReport({uid:'javier',month:'2026-09',now,input:{cobros:[service,charge('efectivo','cash',10000)]}});
+  assert.equal(report.totals.gross,100000);
+  assert.equal(report.totals.driverCollected,90000);
+  assert.equal(report.totals.cash,10000);
+  assert.equal(report.totals.digital,0);
+  assert.equal(report.totals.participation,40000);
+  assert.equal(report.rows.find(r=>r.id==='chofer').cashbox,0);
+  assert.notEqual(report.fiscalComplete,false);
+  assert.deepEqual(report.issues,[]);
+  const soloCaja=buildMonthlyReport({uid:'javier',month:'2026-09',now,input:{cobros:[service],gastos:[{id:'gasto',amount:30000,createdAtMs:date}]}});
+  assert.equal(soloCaja.totals.participation,36000);
+  assert.match(soloCaja.invoiceDetail,/40% sobre la facturación bruta/);
+});
+test('el resumen administrativo incluye la caja de un perfil con UID distinto; la consulta personal conserva el límite de su UID',async()=>{
+  const db=memory(),owner='auth-javier';
+  db.data.set('choferes/perfil',{authUid:owner,displayName:'Javier'});
+  db.data.set('billing_records/servicio',{...charge('servicio','driver_collected',8000),driverUid:owner,settlementModel:'driver_net_half_v1'});
+  const admin=await loadMonthlyReport(db,'perfil','2026-09',now,{adminDriverProfile:true});
+  assert.equal(admin.totals.driverCollected,8000);
+  assert.equal((await loadMonthlyReport(db,'perfil','2026-09',now)).totals.gross,0);
+  assert.equal((await loadMonthlyReport(db,owner,'2026-09',now)).totals.driverCollected,8000);
+});

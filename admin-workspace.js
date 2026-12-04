@@ -1,4 +1,4 @@
-import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261015-choferes-comprobantes';
+import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
@@ -17,6 +17,7 @@ const actions=[
   ['debt','100% chofer deuda','debt']
 ];
 const scopedViews=new Set(['movements','closures','receipts','accountant']);
+const cashboxDirection=amount=>amount>0?'El chofer entrega a David':amount<0?'David reintegra al chofer':'Sin importe a rendir';
 
 export function filterAdminRows(rows,{month,type='all',search='',driverUid=null}={}){
   const query=normalize(search);
@@ -31,7 +32,9 @@ export function renderDriverCards(accounts,{ready=true}={}){
     const balance=Number(d.balance)||0,state=balance>0.5?'driver-owes':balance<-.5?'explora-owes':'balanced';
     const label=balance>0.5?'Chofer debe':balance<-.5?'Explora debe':'Al día';
     return `<article class="admin-driver-card ${state}" data-admin-driver="${esc(d.uid)}" aria-label="Cuenta de ${esc(d.name)}">
-      <div class="admin-driver-identity"><h2>${esc(d.name)}</h2><div class="admin-driver-card-balance"><span>${label}</span><strong>${money(Math.abs(balance))}</strong></div></div>
+      <div class="admin-driver-identity"><h2>${esc(d.name)}</h2>
+        ${d.cashbox?`<div class="admin-driver-card-balance"><span>Caja 50/50 abierta · ${cashboxDirection(d.cashbox.toDavid)}</span><strong>${money(Math.abs(d.cashbox.toDavid))}</strong></div>`:''}
+        <div class="admin-driver-card-balance"><span>${d.cashbox?'Cuenta anterior · ':''}${label}</span><strong>${money(Math.abs(balance))}</strong></div></div>
       <div class="admin-driver-actions" role="group" aria-label="Acciones de ${esc(d.name)}">${actions.map(([action,label,icon])=>{
         const missing=action==='digital'?d.monthlyCharges?.missing:undefined;
         const note=missing?(missing.length?'Falta: '+missing.map(c=>c==='canon'?'Canon':'Patente').join(' + '):'Canon y patente cargados'):'';
@@ -105,14 +108,25 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     if(!state.authorized)return;
     if(!state.ready){$('adminActivityTable').innerHTML=empty('Sincronizando movimientos…');$('adminMoreActivity').hidden=true;return;}
     const rows=filterAdminRows(state.movements,{driverUid:selectedDriverUid||'',month:$('adminActivityMonth').value,type:$('adminActivityType').value,search:$('adminActivitySearch').value});
-    $('adminActivityTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Detalle</th><th>Método</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td>${esc(r.detail)}<small>${esc(r.label)}</small>${r.chargeClassification?`<span class="admin-charge-classification">${esc(r.chargeClassification.label)}</span>`:''}</td><td>${esc(r.method)}</td><td class="number ${['cash','digital'].includes(r.kind)?'income':'outgoing'}">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>`:empty('Este chofer no tiene movimientos para estos filtros.');
+    $('adminActivityTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Detalle</th><th>Método</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td>${esc(r.detail)}<small>${esc(r.label)}</small>${r.chargeClassification?`<span class="admin-charge-classification">${esc(r.chargeClassification.label)}</span>`:''}</td><td>${esc(r.method)}</td><td class="number ${['cash','digital','driver_collected'].includes(r.kind)?'income':'outgoing'}">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>`:empty('Este chofer no tiene movimientos para estos filtros.');
     $('adminMoreActivity').hidden=rows.length<=count;
   }
   function renderClosures(state){
     if(!state.authorized)return;
     if(!state.ready){$('adminClosuresTable').innerHTML=empty('Sincronizando cierres…');return;}
     const rows=filterAdminRows(state.closures,{driverUid:selectedDriverUid||''});
-    $('adminClosuresTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Estado</th><th>Quién paga</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td><span class="admin-badge ${r.completed?'done':'pending'}">${esc(r.status)}</span></td><td>${esc(r.direction)}</td><td class="number">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>${moreRecords(rows,'cierres')}`:empty('Este chofer todavía no tiene cierres registrados.');
+    const cashbox=selectedDriver(state)?.cashbox;
+    const history=filterAdminRows(state.cashboxClosures||[],{driverUid:selectedDriverUid||''});
+    let cashboxHistory='';
+    if(cashbox||history.length){
+      const summary=r=>`<td class="number">${money(r.revenue)}</td><td class="number">${money(r.expenses)}</td><td class="number">${money(r.net)}</td><td>${cashboxDirection(r.toDavid)}<strong>${money(Math.abs(r.toDavid))}</strong></td>`;
+      cashboxHistory=`<h3>Caja 50/50</h3><p>El cierre guarda el reparto calculado. La transferencia se realiza por separado.</p><table class="admin-table"><thead><tr><th>Período</th><th class="number">Cobrado</th><th class="number">Gastos</th><th class="number">Neto</th><th>Quién paga</th></tr></thead><tbody>
+        ${cashbox?`<tr><td><strong>Caja abierta</strong></td>${summary(cashbox)}</tr>`:''}
+        ${history.slice(0,count).map(r=>`<tr><td>Cerrada · ${date(r.time)}</td>${summary(r)}</tr>`).join('')}
+        </tbody></table>${moreRecords(history,'cierres de caja')}<h3>Cierres de la cuenta anterior</h3>`;
+    }
+    const legacy=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Estado</th><th>Quién paga</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td><span class="admin-badge ${r.completed?'done':'pending'}">${esc(r.status)}</span></td><td>${esc(r.direction)}</td><td class="number">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>${moreRecords(rows,'cierres')}`:empty('Este chofer todavía no tiene cierres en esta cuenta.');
+    $('adminClosuresTable').innerHTML=cashboxHistory+legacy;
   }
   function renderReceipts(state){
     if(!state.authorized)return;
@@ -142,7 +156,8 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     for(const id of ['adminMovementsBtn','adminManageClosuresBtn','adminAdjustmentBtn','adminHistoryBtn'])$(id).disabled=!state.ready||!driver;
     if(view==='overview'){
       const owed=state.accounts.reduce((n,d)=>n+Math.max(0,d.balance),0),pay=state.accounts.reduce((n,d)=>n+Math.max(0,-d.balance),0);
-      $('adminOverviewMetrics').innerHTML=[['Choferes activos',state.accounts.length],['Por cobrar a choferes',money(owed)],['Por pagar a choferes',money(pay)]].map(([label,value])=>`<article><span>${label}</span><strong>${state.ready?value:'—'}</strong></article>`).join('');
+      const mixed=state.accounts.some(d=>d.cashbox);
+      $('adminOverviewMetrics').innerHTML=[['Choferes activos',state.accounts.length],[mixed?'Cuenta anterior · por cobrar':'Por cobrar a choferes',money(owed)],[mixed?'Cuenta anterior · por pagar':'Por pagar a choferes',money(pay)]].map(([label,value])=>`<article><span>${label}</span><strong>${state.ready?value:'—'}</strong></article>`).join('');
       renderCards(state);
     }
     if(view==='movements')renderActivity(state);if(view==='closures')renderClosures(state);if(view==='receipts')renderReceipts(state);
@@ -150,7 +165,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
   function renderDocuments(){
     if(!documents)return;
     const rows=(documents.rows||[]).filter(r=>r.uid===selectedDriverUid);
-    $('adminDocumentsTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Chofer</th><th class="number">Facturación bruta</th><th class="number">Debe facturar · 40%</th><th>Factura del chofer</th><th>Resumen</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.name)}</strong>${r.issues.length?`<small class="outgoing">${r.issues.length} observaciones en el resumen</small>`:''}</td><td class="number">${money(r.totals.gross)}${r.fiscalComplete===false?'<small>Bruto conocido; falta Uber</small>':''}</td><td class="number">${money(r.totals.participation)}${r.fiscalComplete===false?'<small class="outgoing">Subtotal: revisar base antes de facturar</small>':''}${!r.closedMonth?'<small>Provisional</small>':''}</td><td>${r.invoices.length?r.invoices.map((i,index)=>`<a href="${safeUrl(i.url)}" target="_blank" rel="noopener">Factura recibida${index?' · versión anterior':''} ↗</a>`).join('<br>'):`<span class="admin-badge ${r.closedMonth&&r.totals.gross>0?'pending':''}">${r.fiscalComplete===false?'Base por completar':r.closedMonth?(r.totals.gross>0?'Pendiente de recibir':'Sin facturación'):'Mes en curso'}</span>`}</td><td><button type="button" class="admin-table-button" data-admin-report="${esc(r.uid)}">Descargar PDF</button></td></tr>`).join('')}</tbody></table>`:empty('Este chofer no tiene documentación para el mes seleccionado.');
+    $('adminDocumentsTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Chofer</th><th class="number">Facturación bruta</th><th class="number">Debe facturar · 40% del bruto</th><th>Factura del chofer</th><th>Resumen</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.name)}</strong>${r.issues.length?`<small class="outgoing">${r.issues.length} observaciones en el resumen</small>`:''}</td><td class="number">${money(r.totals.gross)}${r.totals.driverCollected?`<small>Caja 50/50: ${money(r.totals.driverCollected)}</small>`:''}${r.uberNetTotals?'<small>Bruto conocido; falta Uber</small>':''}</td><td class="number">${money(r.totals.participation)}${r.fiscalComplete===false?'<small class="outgoing">Subtotal: revisar base antes de facturar</small>':''}${!r.closedMonth?'<small>Provisional</small>':''}</td><td>${r.invoices.length?r.invoices.map((i,index)=>`<a href="${safeUrl(i.url)}" target="_blank" rel="noopener">Factura recibida${index?' · versión anterior':''} ↗</a>`).join('<br>'):`<span class="admin-badge ${r.closedMonth&&r.totals.gross>0?'pending':''}">${r.fiscalComplete===false?'Base por completar':r.closedMonth?(r.totals.gross>0?'Pendiente de recibir':'Sin facturación'):'Mes en curso'}</span>`}</td><td><button type="button" class="admin-table-button" data-admin-report="${esc(r.uid)}">Descargar PDF</button></td></tr>`).join('')}</tbody></table>`:empty('Este chofer no tiene documentación para el mes seleccionado.');
   }
   async function refreshDocuments(){
     if(!getState().authorized||!selectedDriverUid||view!=='accountant')return;
