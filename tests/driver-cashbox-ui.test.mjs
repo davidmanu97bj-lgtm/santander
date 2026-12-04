@@ -116,3 +116,41 @@ test('un PIN rechazado o temporalmente bloqueado conserva el saldo y permite gua
     await s.submit('expenses',{amount:200});assert.equal(s.state.snapshot.expenses,200);
   }
 });
+
+test('un saldo en vivo posterior al cierre prevalece ante la respuesta tardía de un cobro anterior',async()=>{
+  let resolveWrite;
+  const submitted = new Promise(resolve => {resolveWrite=resolve;});
+  const first = {...initial,sequence:0};
+  const s=harness(input=>input.action==='get' ? first : submitted).create();
+  await s.load();
+  const writing=s.submit('service',trip);
+  await new Promise(resolve=>setImmediate(resolve));
+  const closed = {...initial,cycleId:'cycle-b',sequence:2};
+  s.receive(closed);
+  assert.equal(s.state.busy,true);
+  assert.notEqual(s.state.feedback?.kind,'success');
+  resolveWrite({...first,revision:1,sequence:1,revenue:20000,serviceCount:1});
+  await writing;
+  assert.equal(s.state.feedback.kind,'success');
+  assert.deepEqual(s.state.snapshot,closed);
+  s.receive(first);
+  assert.deepEqual(s.state.snapshot,closed);
+});
+
+test('gastos y cierre conservan la versión que revisó el chofer antes de confirmar',async()=>{
+  for(const action of ['expenses','close']) {
+    const first={...initial,sequence:0};
+    const next={...first,revision:1,sequence:1};
+    let sent;
+    const s=harness(async input=>{
+      if(input.action==='get')return sent ? next : first;
+      sent=input;throw Object.assign(new Error('caja actualizada'),{code:'functions/aborted'});
+    }).create();
+    await s.load();s.receive(next);
+    if(action==='expenses')await s.submit(action,{amount:100},first);
+    else await s.close('0110',first);
+    assert.equal(sent.revision,0);
+    assert.equal(s.state.feedback.kind,'error');
+    assert.deepEqual(s.state.snapshot,next);
+  }
+});

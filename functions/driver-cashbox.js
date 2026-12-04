@@ -98,12 +98,12 @@ function davidShareCents(netCents) {
 
 function summary(box) {
   const netCents = box.revenueCents - box.expensesCents;
-  return {cycleId:box.cycleId, revision:box.revision, revenue:box.revenueCents / 100,
+  return {cycleId:box.cycleId, revision:box.revision, sequence:box.sequence ?? box.revision, revenue:box.revenueCents / 100,
     expenses:box.expensesCents / 100, net:netCents / 100, toDavid:davidShareCents(netCents) / 100, serviceCount:box.serviceCount};
 }
 
-function openSnapshot(box,name,now) {
-  return {...box,...summary(box),driverName:name,currency:'ARS',updatedAtMs:now};
+function openSnapshot(box,name,now,profileId) {
+  return {...box,...summary(box),driverName:name,driverProfileId:profileId,currency:'ARS',updatedAtMs:now};
 }
 
 function fiscalScope(origin,destination) {
@@ -192,7 +192,7 @@ async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),busines
     const name = String(profile.displayName || profile.nombreCompleto || profile.nombre || profile.username || 'Chofer');
     const box = existing.exists ? existing.data() : newCycle(uid,now);
     if (command.action === 'get') {
-      if (!existing.exists) tx.create(boxRef,openSnapshot(box,name,now));
+      if (!existing.exists) tx.create(boxRef,openSnapshot(box,name,now,driver.id));
       return summary(box);
     }
     if (receipt?.exists) {
@@ -233,7 +233,9 @@ async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),busines
       next = newCycle(uid,now);
     }
     if (command.action !== 'close') receiptData.amountCents = command.amountCents;
-    tx.set(boxRef,openSnapshot(next,name,now));
+    // This sequence also advances across a close, when the per-cycle revision resets.
+    next.sequence = (box.sequence ?? box.revision) + 1;
+    tx.set(boxRef,openSnapshot(next,name,now,driver.id));
     tx.create(receiptRef,receiptData);
     return summary(next);
   });

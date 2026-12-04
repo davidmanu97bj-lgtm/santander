@@ -222,8 +222,8 @@
   },
   "protectedFiles": {
     "firestore.rules": {
-      "hash": "5be3cd6b4d516e5527c900a7b6bf593c6159c756c2e4e2b7eec3a01f0fda22ef",
-      "reason": "Los servicios, cajas y cierres 50/50 se escriben únicamente en la transacción del servidor. Las cajas y cierres solo se consultan directamente desde administración."
+      "hash": "2d9ed4212873e92482929984d07aa9e3cc10bf4d2381ed1624b89cc31bc9f762",
+      "reason": "El chofer activo puede observar únicamente el saldo de su propia caja. Administración puede listar las cajas. Las escrituras y los cierres siguen protegidos en el servidor."
     },
     "functions/expense-policy.js": {
       "hash": "5bc6204a6212ca7c39e549e4a905b04c0031f1c859d3092e2f35d318026420ab",
@@ -254,7 +254,7 @@
       "reason": "La carga semanal futura queda exclusivamente en admin por pedido de David; el callable anterior rechaza nuevas cargas y sólo permite repetir lectura del registro ya aplicado."
     },
     "package.json": {
-      "hash": "1939a3eeee1364da58b0b2a1d5876e1aff36c636df2f0f3ca1d0cba00a07ce97",
+      "hash": "8a9eecc19671167ae607dd04d0ebeaf581334741d778e02478aff0b2f85f58de",
       "reason": "La versión 2.6.1 recupera el buscador de la app anterior y adapta la caja y la visualización del teclado a las pantallas móviles."
     },
     "storage.rules": {

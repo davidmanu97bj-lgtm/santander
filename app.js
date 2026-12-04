@@ -10,7 +10,7 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261204-caja-chofer";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-ruta-progresiva";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-caja-viva";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
 import { buildAdminDigitalExpense } from "./admin-digital-expense.js?v=20261007-admin-receipts";
 import {monthlyChargeMonth,monthlyChargeConcept,monthlyChargeType,monthlyChargeId,monthlyChargesForDriver,commitMonthlyExpense} from './admin-monthly-charges.js?v=20261007-monthly';
@@ -98,6 +98,9 @@ function openDriverCashbox(user, isCurrent) {
     root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, newId:randomOperationToken,
     mountPicker:initializeTourismSelector, tourismRoute,
     call:async input => (await driverCashboxCallable(input)).data,
+    watch:(receive,onError) => onSnapshot(doc(db,'driver_cashboxes',user.uid), {includeMetadataChanges:true}, snap => {
+      if (snap.exists() && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) receive(snap.data());
+    }, onError),
     maps:async input => (await exploraRouteCallable(input)).data,
     logout:() => $("logoutBtn").click()
   });

@@ -47,6 +47,8 @@ export function onSnapshot(target,...args) {
   listeners.add(update);update();return()=>{active=false;listeners.delete(update);};
 }
 export const onSnapshotsInSync = () => () => {};
+const cashboxChanges = new BroadcastChannel('explora-preview-cashbox');
+cashboxChanges.onmessage = () => notify();
 async function notify(){await Promise.all([...listeners].map(callback=>callback()));}
 export async function setDoc(target,data,options) { await local('set',{target,data,options}); await notify(); }
 export async function addDoc(target,data) { const reference=doc(target);await setDoc(reference,data);return reference; }
@@ -86,4 +88,4 @@ export function uploadBytesResumable(reference,file) {
   return task;
 }
 export async function getDownloadURL() { return new URL('/__preview__/proof.svg', window.location.origin).href; }
-export const httpsCallable = (_,name) => async input => {const data=await local('call',{name,input});if(['confirmPeriodClosure','adminRegisterUberWeeklyClosure','driverConfirmAdminUberWeeklyClosure'].includes(name))await notify();return {data};};
+export const httpsCallable = (_,name) => async input => {const data=await local('call',{name,input});if(name==='driverCashbox' && input.action!=='get') {cashboxChanges.postMessage('changed');void notify();}if(['confirmPeriodClosure','adminRegisterUberWeeklyClosure','driverConfirmAdminUberWeeklyClosure'].includes(name))await notify();return {data};};

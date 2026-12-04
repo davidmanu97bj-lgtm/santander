@@ -19,7 +19,8 @@ let browser;
 try {
   const iphone=process.env.CASHBOX_BROWSER==='webkit';
   browser = iphone ? await webkit.launch() : await chromium.launch(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {});
-  const page = await browser.newPage({viewport:{width:iphone?390:360,height:iphone?844:800},hasTouch:true,isMobile:true});
+  const context = await browser.newContext({viewport:{width:iphone?390:360,height:iphone?844:800},hasTouch:true,isMobile:true});
+  const page = await context.newPage();
   const base = 'http://127.0.0.1:'+server.address().port;
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
   const cb = name => page.locator('[data-cb="'+name+'"]');
@@ -97,12 +98,23 @@ try {
     assert.equal(await cb('expenseAmount').inputValue(),new Intl.NumberFormat('es-AR').format(value));
     await cb('saveExpense').click();
   };
+  const second = await page.context().newPage();
+  await second.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
+  await second.goto(base);
+  await second.locator('#user').fill('prueba');
+  await second.locator('#pass').fill('explora-prueba');
+  await second.locator('#loginBtn').click();
+  const otherShows=(key,value)=>second.waitForFunction(([key,value])=>
+    document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===value,[key,value]);
+  await otherShows('direction','Cajaencero');
   await service();
   await expectText('revenue','+$50.000');
+  await otherShows('revenue','+$50.000');
   await cb('serviceNotice').getByText('EXITOSO').waitFor({state:'visible'});
   await cb('serviceNotice').waitFor({state:'hidden',timeout:5500});
   assert.equal(await cb('destinationField').isVisible(),false);
   await expenses(10000);
+  await otherShows('toDavid','$20.000');
   await expectText('direction','Pagá a David');
   await expectText('toDavid','$20.000');
   assert.equal(await cb('copyAlias').isVisible(),true);
@@ -146,6 +158,8 @@ try {
   await cb('closePin').fill(testPin);
   await cb('confirmClose').click();
   await expectText('direction','Caja en cero');
+  await otherShows('direction','Cajaencero');
+  await second.close();
   assert.equal(await cb('close').isDisabled(),true);
   await page.reload();
   await expectText('revenue','$0');

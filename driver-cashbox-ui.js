@@ -65,6 +65,16 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
   isCurrent=()=>true, onChange=()=>{}, onRestore=()=>{}, onCommit=()=>{}}) {
   const state = {snapshot:null, pending:null, busy:false, feedback:null};
   const paint = () => { if (isCurrent()) onChange(state); };
+  function applySnapshot(data) {
+    const next = verifiedSnapshot(data);
+    if (state.snapshot && Number.isSafeInteger(state.snapshot.sequence) &&
+        (!Number.isSafeInteger(next.sequence) || next.sequence <= state.snapshot.sequence)) return false;
+    state.snapshot = next;
+    return true;
+  }
+  function receive(data) {
+    if (isCurrent() && applySnapshot(data)) paint();
+  }
   function restore(operation) {
     state.pending = operation;
     onRestore(operation);
@@ -80,12 +90,11 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       if (pending) restore(pending);
       const current = verifiedSnapshot(await call({action:'get'}));
       if (!isCurrent()) return;
-      state.snapshot = current;
+      applySnapshot(current);
       if (!pending) { state.pending = null; state.feedback = null; }
     } catch {
       if (!isCurrent()) return;
-      if (!state.pending) {
-        state.snapshot = null;
+      if (!state.pending && !state.snapshot) {
         state.feedback = {kind:'error',action:'get',detail:'No se pudo cargar tu caja.'};
       }
     } finally {
@@ -93,7 +102,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       paint();
     }
   }
-  async function run(action, fields, retrying, closePin) {
+  async function run(action, fields, retrying, closePin, expected) {
     if (!isCurrent() || state.busy || (!retrying && (!state.snapshot || state.pending))) return;
     state.busy = true;
     state.feedback = null;
@@ -103,7 +112,8 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       if (retrying) {
         op = state.pending;
       } else {
-        const proposed = {action,cycleId:state.snapshot.cycleId,revision:state.snapshot.revision,operationId:newId()};
+        const base = expected || state.snapshot;
+        const proposed = {action,cycleId:base.cycleId,revision:base.revision,operationId:newId()};
         if (action !== 'close') Object.assign(proposed,fields);
         op = await store.claim(uid, proposed);
         if (!isCurrent()) return;
@@ -116,7 +126,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       const updated = verifiedSnapshot(await call(request));
       await store.release(uid, op.operationId);
       if (!isCurrent()) return;
-      state.snapshot = updated;
+      applySnapshot(updated);
       state.pending = null;
       onCommit(action);
       state.feedback = {kind:'success',action,detail:successMessage[action]};
@@ -133,8 +143,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
         try {
           await store.release(uid, op.operationId);
           state.pending = null;
-          state.snapshot = null;
-          state.snapshot = verifiedSnapshot(await call({action:'get'}));
+          applySnapshot(await call({action:'get'}));
         } catch { /* A subsequent load or replay can safely recover. */ }
         detail = code === 'aborted' ? 'La caja cambió. Revisá los importes y volvé a confirmar.' :
           error.message || 'Revisá los datos y volvé a confirmar.';
@@ -146,9 +155,9 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
     }
   }
   return {
-    state, load,
-    submit:(action,fields={}) => run(action,fields,false),
-    close:pin => /^\d{4}$/.test(pin) ? run('close',{},false,pin) : Promise.resolve(),
+    state, load, receive,
+    submit:(action,fields={},expected) => run(action,fields,false,undefined,expected),
+    close:(pin,expected) => /^\d{4}$/.test(pin) ? run('close',{},false,pin,expected) : Promise.resolve(),
     retry:() => state.pending ? run(state.pending.action,{},true) : load()
   };
 }
@@ -178,7 +187,7 @@ function formatTypedPesos(input,event) {
   input.setSelectionRange(atEnd ? next.length : cursor,atEnd ? next.length : cursor);
 }
 
-export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismRoute,logout,isCurrent,newId}) {
+export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,tourismRoute,logout,isCurrent,newId}) {
   const refs = Object.fromEntries([...root.querySelectorAll('[data-cb]')].map(el => [el.dataset.cb,el]));
   const listeners = new AbortController();
   const active = () => !listeners.signal.aborted && isCurrent();
@@ -187,7 +196,15 @@ export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismR
   const pickers = {};
   let distance = null, routeVersion = 0, statedRouteError = false, editingExpense = false;
   let enteringPin = false;
-  let lastFeedback;
+  let lastFeedback, stopWatching;
+  let expenseBase, closeBase;
+  function watchConfirmed() {
+    if (!active() || !watch || stopWatching || !session.state.snapshot) return;
+    stopWatching = watch(session.receive, () => { stopWatching?.(); stopWatching = null; });
+  }
+  function resume() {
+    if (!document.hidden && active() && !stopWatching) session.load().then(watchConfirmed);
+  }
   let noticeTimer, aliasTimer;
   const session = createCashboxSession({uid,call,newId,isCurrent:active,onChange:paint,onRestore:restore,onCommit:committed});
   function routeStatus(text,failed=false) {
@@ -310,7 +327,7 @@ export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismR
     if (state.pending || action === 'get') {
       const retry = document.createElement('button');
       retry.type = 'button'; retry.className = 'cb-text'; retry.textContent = 'Reintentar';
-      retry.addEventListener('click',()=>session.retry(),{once:true});
+      retry.addEventListener('click',()=>session.retry().then(watchConfirmed),{once:true});
       panel.append(retry);
     }
     panel.hidden = false;
@@ -417,7 +434,8 @@ export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismR
   bind(refs.editExpenses,'click',()=>{
     if (editingExpense) { refs.expenseAmount.focus(); return; }
     editingExpense = true;
-    refs.expenseAmount.value = pesos.format(session.state.snapshot.expenses);
+    expenseBase = session.state.snapshot;
+    refs.expenseAmount.value = pesos.format(expenseBase.expenses);
     paint(session.state);
     refs.expenseAmount.focus(); refs.expenseAmount.select();
   });
@@ -425,10 +443,16 @@ export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismR
   bind(refs.cancelExpense,'click',()=>{editingExpense=false; paint(session.state); refs.editExpenses.focus();});
   bind(refs.expenseForm,'submit',e=>{
     e.preventDefault();
-    if (!refs.saveExpense.disabled) session.submit('expenses',{amount:readPesos(refs.expenseAmount.value)});
+    if (!refs.saveExpense.disabled) {
+      const base = expenseBase || session.state.snapshot;
+      session.submit('expenses',{amount:readPesos(refs.expenseAmount.value)},base).then(() => {
+        if (active()) expenseBase = session.state.snapshot;
+      });
+    }
   });
   bind(refs.close,'click',()=>{
     if (refs.close.disabled) return;
+    closeBase=session.state.snapshot;
     enteringPin=true; refs.closePin.value=''; paint(session.state); refs.closePin.focus();
   });
   bind(refs.closePin,'input',()=>paint(session.state));
@@ -442,15 +466,18 @@ export function mountDriverCashbox({root,uid,name,call,maps,mountPicker,tourismR
     if (refs.confirmClose.disabled) return;
     const pin=refs.closePin.value;
     enteringPin=false; refs.closePin.value='';
-    session.close(pin);
+    session.close(pin,closeBase);
   });
   refs.name.textContent = name;
   resetService();
   refs.expenseForm.reset();
   root.hidden = false;
   paint(session.state);
-  session.load();
+  bind(document,'visibilitychange',resume);
+  bind(window,'online',resume);
+  session.load().then(watchConfirmed);
   return {dispose() {
+    stopWatching?.();
     clearTimeout(noticeTimer);
     clearTimeout(aliasTimer);
     listeners.abort();

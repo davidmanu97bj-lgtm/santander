@@ -44,12 +44,12 @@ test('el recorrido del catálogo conserva los kilómetros de la app anterior al 
 test('dos servicios concurrentes suman una vez cada uno y conservan el trámite fiscal', async () => {
   const {call,rows,next,db} = setup();
   const start = await call({action:'get'});
-  assert.deepEqual(start, {cycleId:start.cycleId,revision:0,revenue:0,expenses:0,net:0,toDavid:0,serviceCount:0});
+  assert.deepEqual(start, {cycleId:start.cycleId,revision:0,sequence:0,revenue:0,expenses:0,net:0,toDavid:0,serviceCount:0});
   const customer = {requested:true,name:'Pasajera',documentType:'DNI',documentNumber:'12345678',vatCondition:'consumer'};
   const first = next(start,'first',{...trip, customer, driverUid:'otro-chofer', scope:'national'});
   await Promise.all([call(first), call(first), call(next(start,'second',{...trip,amount:100.01}))]);
   const box = await call({action:'get'});
-  assert.deepEqual(box, {...start, revenue:200.01,net:200.01,toDavid:100.01,revision:2,serviceCount:2});
+  assert.deepEqual(box, {...start, revenue:200.01,net:200.01,toDavid:100.01,revision:2,sequence:2,serviceCount:2});
   const open = db.data.get('driver_cashboxes/'+uid);
   for (const [key,value] of Object.entries(box)) assert.equal(open[key],value);
   assert.equal(open.driverName,'Raúl');
@@ -93,7 +93,7 @@ test('editar gastos reemplaza el total, admite caja negativa y cierra con histó
   const close = next(negative,'close',{action:'close'});
   const [fresh,replay] = await Promise.all([call(close),call(close)]);
   assert.notEqual(fresh.cycleId,start.cycleId);
-  assert.deepEqual(fresh,{...start,cycleId:fresh.cycleId});
+  assert.deepEqual(fresh,{...start,cycleId:fresh.cycleId,sequence:negative.sequence+1});
   assert.deepEqual(replay,fresh);
   const [receipt] = rows('driver_cashbox_closures');
   assert.equal(receipt.revenue,100);

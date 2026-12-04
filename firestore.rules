@@ -358,7 +358,18 @@ service cloud.firestore {
     }
 
     match /driver_cashboxes/{driverUid} {
-      allow read: if isAdmin();
+      function activeOwner() {
+        let profileId = resource.data.get('driverProfileId', driverUid);
+        let profile = get(/databases/$(database)/documents/choferes/$(profileId)).data;
+        return profile.get('active', true) != false && profile.get('activo', true) != false
+          && profile.get('deleted', false) != true && profile.get('isDeleted', false) != true
+          && profile.get('eliminado', false) != true
+          && !profile.get('status', '').lower().matches('.*(inactiv|disabled|deshabil|eliminad|deleted).*')
+          && !profile.get('estado', '').lower().matches('.*(inactiv|disabled|deshabil|eliminad|deleted).*');
+      }
+      allow get: if isAdmin() || (signedIn() && uid() == driverUid
+        && resource.data.driverUid == driverUid && activeOwner());
+      allow list: if isAdmin();
       allow write: if false;
     }
 
