@@ -1400,6 +1400,73 @@ service cloud.firestore {
     }
     // =========================================================
 
+    // EXPLORA_PRICING_V1: public price data only; existing owner updates it.
+    // current: schemaVersion, rates (33 cash bases), rules, version, updatedAt.
+    function validExcursionMoney(value) {
+      return value is int && value >= 0 && value <= 100000000;
+    }
+    function validExcursionPricing(d) {
+      return d.keys().hasAll(['schemaVersion','rates','rules','version','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','rates','rules','version','updatedAt'])
+        && d.schemaVersion == 1
+        && d.version is int && d.version > 0 && d.version <= 1000000000
+        && d.updatedAt is timestamp && d.updatedAt == request.time
+        && d.rates is map && d.rates.keys().hasAll(["arg","br","shopping","aves","wanda","hito","atardecer-ar","luna","city-tour","catamaran","dutyfree","guira","icebar-ar","aripuca","madero","mbocay","mocona","san","aqua","aquamania","bluepark","flyfoz","macuco-br","marco","mezquita","rafain","itaipu","yupstar","templo","helicoptero","monday","buffet","flor-de-jardin"])
+        && d.rates.keys().hasOnly(["arg","br","shopping","aves","wanda","hito","atardecer-ar","luna","city-tour","catamaran","dutyfree","guira","icebar-ar","aripuca","madero","mbocay","mocona","san","aqua","aquamania","bluepark","flyfoz","macuco-br","marco","mezquita","rafain","itaipu","yupstar","templo","helicoptero","monday","buffet","flor-de-jardin"])
+          && validExcursionMoney(d.rates['arg'])
+          && validExcursionMoney(d.rates['br'])
+          && validExcursionMoney(d.rates['shopping'])
+          && validExcursionMoney(d.rates['aves'])
+          && validExcursionMoney(d.rates['wanda'])
+          && validExcursionMoney(d.rates['hito'])
+          && validExcursionMoney(d.rates['atardecer-ar'])
+          && validExcursionMoney(d.rates['luna'])
+          && validExcursionMoney(d.rates['city-tour'])
+          && validExcursionMoney(d.rates['catamaran'])
+          && validExcursionMoney(d.rates['dutyfree'])
+          && validExcursionMoney(d.rates['guira'])
+          && validExcursionMoney(d.rates['icebar-ar'])
+          && validExcursionMoney(d.rates['aripuca'])
+          && validExcursionMoney(d.rates['madero'])
+          && validExcursionMoney(d.rates['mbocay'])
+          && validExcursionMoney(d.rates['mocona'])
+          && validExcursionMoney(d.rates['san'])
+          && validExcursionMoney(d.rates['aqua'])
+          && validExcursionMoney(d.rates['aquamania'])
+          && validExcursionMoney(d.rates['bluepark'])
+          && validExcursionMoney(d.rates['flyfoz'])
+          && validExcursionMoney(d.rates['macuco-br'])
+          && validExcursionMoney(d.rates['marco'])
+          && validExcursionMoney(d.rates['mezquita'])
+          && validExcursionMoney(d.rates['rafain'])
+          && validExcursionMoney(d.rates['itaipu'])
+          && validExcursionMoney(d.rates['yupstar'])
+          && validExcursionMoney(d.rates['templo'])
+          && validExcursionMoney(d.rates['helicoptero'])
+          && validExcursionMoney(d.rates['monday'])
+          && validExcursionMoney(d.rates['buffet'])
+          && validExcursionMoney(d.rates['flor-de-jardin'])
+        && d.rates.buffet == 0 && d.rates['flor-de-jardin'] == 0
+        && d.rules is map
+        && d.rules.keys().hasAll(['additionalPassengerPercent','cardPercent','comboDiscountPercent','fozAddonCash','airportCash'])
+        && d.rules.keys().hasOnly(['additionalPassengerPercent','cardPercent','comboDiscountPercent','fozAddonCash','airportCash'])
+        && d.rules.additionalPassengerPercent == 10
+        && d.rules.cardPercent == 20
+        && d.rules.comboDiscountPercent == 5
+        && validExcursionMoney(d.rules.fozAddonCash)
+        && validExcursionMoney(d.rules.airportCash);
+    }
+    match /excursion_pricing/{id} {
+      allow get: if id == 'current';
+      allow list, delete: if false;
+      allow create: if id == 'current' && isHardcodedAdmin()
+        && validExcursionPricing(request.resource.data)
+        && request.resource.data.version == 1;
+      allow update: if id == 'current' && isHardcodedAdmin()
+        && validExcursionPricing(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

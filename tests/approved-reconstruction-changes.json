@@ -222,8 +222,8 @@
   },
   "protectedFiles": {
     "firestore.rules": {
-      "hash": "2d9ed4212873e92482929984d07aa9e3cc10bf4d2381ed1624b89cc31bc9f762",
-      "reason": "El chofer activo puede observar únicamente el saldo de su propia caja. Administración puede listar las cajas. Las escrituras y los cierres siguen protegidos en el servidor."
+      "hash": "d5085565a4747c4f51bc2020222b37a5154860f721dfe6b19157dbaaf7cf0af6",
+      "reason": "El chofer activo puede observar únicamente el saldo de su propia caja. Administración puede listar las cajas. Las escrituras y los cierres siguen protegidos en el servidor. Se conservan las reglas de tarifas que utiliza el catálogo en producción."
     },
     "functions/expense-policy.js": {
       "hash": "5bc6204a6212ca7c39e549e4a905b04c0031f1c859d3092e2f35d318026420ab",
