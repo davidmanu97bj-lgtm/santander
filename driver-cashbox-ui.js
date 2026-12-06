@@ -1,6 +1,11 @@
+import {airportPlace, cashboxRouteForDestination} from './functions/cashbox-routes.mjs';
+import {mountCashboxStatements} from './cashbox-statements-ui.js';
+
 const pesos = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
 const formatAmount = value => '$ ' + pesos.format(Math.abs(value));
-const signedAmount = value => (value > 0 ? '+' : value < 0 ? '−' : '') + formatAmount(value);
+const channels = {qr_card:'QR / Tarjeta',alias:'Alias',cash:'Efectivo'};
+const clock = new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const calendarDate = new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit'});
 function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
@@ -58,15 +63,19 @@ function verifiedSnapshot(data) {
 }
 
 const successMessage = {
-  service:'Cobro registrado.', expenses:'Gastos guardados.', close:'Caja cerrada.'
+  service:'Servicio registrado.', expense:'Gasto registrado.', expenses:'Gastos guardados.', close:'Caja cerrada.'
 };
 
 export function createCashboxSession({uid, call, store=durablePending, newId=()=>crypto.randomUUID(),
   isCurrent=()=>true, onChange=()=>{}, onRestore=()=>{}, onCommit=()=>{}}) {
   const state = {snapshot:null, pending:null, busy:false, feedback:null};
   const paint = () => { if (isCurrent()) onChange(state); };
-  function applySnapshot(data) {
+  function applySnapshot(data,fromGet=false) {
     const next = verifiedSnapshot(data);
+    if (fromGet && state.snapshot?.cycleId===next.cycleId && state.snapshot?.sequence===next.sequence) {
+      state.snapshot={...state.snapshot,canPublishStatement:Boolean(next.canPublishStatement)};
+      return true;
+    }
     if (state.snapshot && Number.isSafeInteger(state.snapshot.sequence) &&
         (!Number.isSafeInteger(next.sequence) || next.sequence <= state.snapshot.sequence)) return false;
     state.snapshot = next;
@@ -90,7 +99,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       if (pending) restore(pending);
       const current = verifiedSnapshot(await call({action:'get'}));
       if (!isCurrent()) return;
-      applySnapshot(current);
+      applySnapshot(current,true);
       if (!pending) { state.pending = null; state.feedback = null; }
     } catch {
       if (!isCurrent()) return;
@@ -128,7 +137,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       if (!isCurrent()) return;
       applySnapshot(updated);
       state.pending = null;
-      onCommit(action);
+      onCommit(action,updated);
       state.feedback = {kind:'success',action,detail:successMessage[action]};
     } catch (error) {
       if (!isCurrent()) return;
@@ -193,19 +202,19 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   const active = () => !listeners.signal.aborted && isCurrent();
   const bind = (el,event,fn) => el.addEventListener(event,fn,{signal:listeners.signal});
   const selected = {origin:null,destination:null};
-  const pickers = {};
   let distance = null, routeVersion = 0, statedRouteError = false, editingExpense = false;
-  let enteringPin = false;
-  let lastFeedback, stopWatching;
-  let expenseBase, closeBase;
+  let enteringPin = false, lastFeedback, stopWatching, closeBase, expenseBase;
+  let ledgerVersion = '', ledgerCycle = '', ledgerRequest = 0;
+  const payments = [...refs.channels.querySelectorAll('[data-channel]')];
+  const statements = mountCashboxStatements(refs.statements,{call,name,isCurrent:active});
   function watchConfirmed() {
     if (!active() || !watch || stopWatching || !session.state.snapshot) return;
     stopWatching = watch(session.receive, () => { stopWatching?.(); stopWatching = null; });
   }
   function resume() {
-    if (!document.hidden && active() && !stopWatching) session.load().then(watchConfirmed);
+    if (!document.hidden && active() && (!stopWatching || session.state.snapshot?.serviceCount===0)) session.load().then(watchConfirmed);
   }
-  let noticeTimer, aliasTimer;
+  let noticeTimer;
   const session = createCashboxSession({uid,call,newId,isCurrent:active,onChange:paint,onRestore:restore,onCommit:committed});
   function routeStatus(text,failed=false) {
     refs.km.textContent = text;
@@ -244,27 +253,28 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     }
     paint(session.state);
   }
-  for (const part of ['origin','destination']) {
-    pickers[part] = mountPicker(part==='origin' ? 'Origin' : 'Destination',{
-      input:refs[part],field:refs[part+'Field'],matches:refs[part+'Matches'],clear:refs[part+'Clear'],
-      signal:listeners.signal,onChange:place=>{
-        selected[part]=place;
-        if (part==='origin' && !place) {
-          selected.destination=null;
-          pickers.destination.select(null);
-        }
-        calculate();
-      }
-    });
+  const picker = mountPicker('Destination',{input:refs.destination,field:refs.destinationField,
+    matches:refs.destinationMatches,clear:refs.destinationClear,signal:listeners.signal,onChange:chooseDestination});
+  function chooseDestination(place) {
+    const route = place ? cashboxRouteForDestination(place) : {origin:null,destination:null};
+    Object.assign(selected,route);
+    refs.routeOrigin.textContent = route.origin ? 'Salida · '+route.origin.label : '';
+    calculate();
   }
+  bind(refs.airport,'click',()=>{
+    picker.select(airportPlace);
+    chooseDestination(airportPlace);
+  });
   function resetService() {
     refs.serviceForm.reset();
-    for (const part of ['origin','destination']) { selected[part]=null; pickers[part].select(null); }
-    clearRoute();
+    picker.select(null);
+    chooseDestination(null);
   }
   function restore(op) {
     if (op.action === 'service') {
-      for (const part of ['origin','destination']) { selected[part]=op[part]; pickers[part].select(op[part]); }
+      Object.assign(selected,{origin:op.origin,destination:op.destination});
+      picker.select(op.destination);
+      refs.routeOrigin.textContent = 'Salida · '+op.origin.label;
       routeVersion++;
       distance = op.distanceKm;
       const local=op.origin.source==='catalog' && op.destination.source==='catalog' && tourismRoute(op.origin.id,op.destination.id);
@@ -277,18 +287,19 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       refs.docNumber.value = c?.documentNumber || '';
       refs.vat.value = c?.vatCondition || '';
     }
-    if (op.action === 'expenses') {
+    if (op.action === 'expense' || op.action === 'expenses') {
+      refs.expenseCategory.value = op.category || '';
       editingExpense = true;
       refs.expenseAmount.value = pesos.format(op.amount);
     }
   }
-  function committed(action) {
+  function committed(action,updated) {
     if (action === 'service' || action === 'close') resetService();
-    if (action === 'expenses' || action === 'close') {
+    if (action === 'expense' || action === 'expenses' || action === 'close') {
       editingExpense = false;
       refs.expenseForm.reset();
     }
-    if (action === 'close') { enteringPin=false; refs.closeForm.reset(); }
+    if (action === 'close') { enteringPin=false; refs.closeForm.reset(); statements.refresh(true,updated.emittedStatementIds); }
   }
   function customer() {
     if (!refs.named.checked) return null;
@@ -306,10 +317,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (lastFeedback === state.feedback) return;
     clearTimeout(noticeTimer);
     lastFeedback = state.feedback;
-    refs.serviceNotice.hidden = refs.cashNotice.hidden = true;
+    refs.serviceNotice.hidden = refs.expenseNotice.hidden = refs.cashNotice.hidden = true;
     if (!state.feedback) return;
     const {kind,action,detail} = state.feedback;
-    const panel = action === 'service' ? refs.serviceNotice : refs.cashNotice;
+    const panel = action === 'service' ? refs.serviceNotice : action === 'expense' ? refs.expenseNotice : refs.cashNotice;
     panel.dataset.kind = kind;
     panel.replaceChildren();
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -333,6 +344,71 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     panel.hidden = false;
     if (kind === 'success') noticeTimer=setTimeout(()=>{panel.hidden=true;},3000);
   }
+  async function loadLedger(snapshot) {
+    if (!snapshot) return;
+    const key = snapshot.cycleId + '/' + snapshot.revision;
+    if (key === ledgerVersion) return;
+    ledgerVersion = key;
+    const request = ++ledgerRequest;
+    const cycleChanged = ledgerCycle !== snapshot.cycleId;
+    if (cycleChanged) {
+      if (ledgerCycle) statements.refresh();
+      ledgerCycle = snapshot.cycleId;
+      refs.timeline.replaceChildren();
+      refs.totalKm.textContent='';
+    }
+    refs.timelineRetry.hidden = true;
+    refs.timelineStatus.hidden = false;
+    if (snapshot.revision === 0) {
+      refs.timelineStatus.textContent='Todavía no registraste movimientos en esta caja.';
+      refs.totalKm.textContent='0 km';
+      return;
+    }
+    refs.timelineStatus.textContent='Actualizando movimientos…';
+    try {
+      const all = new Map(), cursors = new Set();
+      let afterId;
+      do {
+        const result = await call({action:'timeline',cycleId:snapshot.cycleId,...(afterId ? {afterId} : {})});
+        if (!active() || request!==ledgerRequest) return;
+        if (result.cycleId!==snapshot.cycleId || !Array.isArray(result.entries)) throw Error('Historial incompleto');
+        for (const entry of result.entries) all.set(entry.id,entry);
+        afterId=result.nextAfterId;
+        if (afterId && cursors.has(afterId)) throw Error('Página repetida');
+        cursors.add(afterId);
+      } while (afterId);
+      const entries=[...all.values()].sort((a,b)=>a.atMs-b.atMs || a.id.localeCompare(b.id));
+      const fragment=document.createDocumentFragment();
+      let kilometers=0;
+      for (const e of entries) {
+        const li=document.createElement('li'), time=document.createElement('time'), detail=document.createElement('div');
+        const title=document.createElement('b'), note=document.createElement('small'), value=document.createElement('strong');
+        const date=new Date(e.atMs);
+        time.dateTime=date.toISOString();
+        time.textContent=clock.format(date);
+        const day=document.createElement('small');
+        day.textContent=calendarDate.format(date);
+        time.append(day);
+        if (e.kind==='service') {
+          title.textContent=e.destination || 'Servicio';
+          note.textContent=[channels[e.collectionChannel],Number.isFinite(e.distanceKm) ? pesos.format(e.distanceKm)+' km' : ''].filter(Boolean).join(' · ');
+          if (Number.isFinite(e.distanceKm)) kilometers+=e.distanceKm;
+        } else {
+          title.textContent=e.kind==='expenses' ? 'Ajuste de gastos anterior' : e.category==='fuel' ? 'Gasto de combustible' : 'Gasto de lavado';
+        }
+        value.textContent=(e.kind==='service' ? '' : e.amount<0 ? '+ ' : '− ')+formatAmount(e.amount);
+        detail.append(title,note); li.append(time,detail,value); fragment.append(li);
+      }
+      refs.timeline.replaceChildren(fragment);
+      refs.totalKm.textContent=pesos.format(kilometers)+' km';
+      refs.timelineStatus.textContent=entries.length ? '' : 'Todavía no registraste movimientos en esta caja.';
+      refs.timelineStatus.hidden=Boolean(entries.length);
+    } catch {
+      if (!active() || request!==ledgerRequest) return;
+      refs.timelineStatus.textContent='No se pudieron actualizar los movimientos.';
+      refs.timelineRetry.hidden=false;
+    }
+  }
   function paint(state) {
     const {snapshot,pending,busy} = state;
     const locked = busy || Boolean(pending);
@@ -352,34 +428,19 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.named.setAttribute('aria-expanded',String(named));
     refs.customerFields.hidden = !named;
     refs.customerFields.disabled = !named || locked;
-    refs.destinationField.hidden = !selected.origin;
-    refs.destination.disabled = locked || !selected.origin;
-    refs.serviceDetails.hidden = !(selected.origin && selected.destination);
-    refs.charge.disabled = locked || !snapshot || !distance || !amount || amount > 100000000 || editingExpense || enteringPin || !validCustomer(customer());
-    setText(refs.charge, busy && pending?.action === 'service' ? 'Guardando cobro…' : 'Confirmar cobro');
+    refs.serviceDetails.hidden = !selected.destination;
+    refs.airport.hidden = Boolean(selected.destination);
+    refs.channels.hidden = !(amount > 0);
+    for (const button of payments) button.disabled = locked || !snapshot || !distance || !amount || amount > 100000000 || editingExpense || enteringPin || !validCustomer(customer());
     refs.routeRetry.hidden = !statedRouteError;
-    setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
-    setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
-    setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
-    const direction = snapshot?.toDavid > 0 ? 'pay' : snapshot?.toDavid < 0 ? 'collect' : 'zero';
-    refs.balance.dataset.direction = direction;
-    refs.copyAlias.hidden = direction !== 'pay';
-    if(refs.copyAlias.hidden) {
-      clearTimeout(aliasTimer);
-      setText(refs.aliasFeedback,'');
-      delete refs.copyAlias.dataset.manual;
-    }
-    refs.directionIcon.setAttribute('href','#cb-' + (direction === 'zero' ? 'check' : direction));
-    setText(refs.direction, !snapshot ? 'Consultando caja…' : direction === 'zero' ? 'Caja en cero' :
-      direction === 'pay' ? 'Pagá a David' : 'Cobrale a David');
-    setText(refs.toDavid, snapshot ? formatAmount(snapshot.toDavid) : '—');
     refs.editExpenses.disabled = !snapshot || locked || enteringPin;
     refs.editExpenses.setAttribute('aria-expanded',String(editingExpense));
     refs.expenseForm.hidden = !editingExpense;
-    refs.expenseAmount.disabled = refs.cancelExpense.disabled = locked;
+    refs.expenseAmount.disabled = refs.expenseCategory.disabled = refs.cancelExpense.disabled = locked;
     const expense = readPesos(refs.expenseAmount.value);
-    refs.saveExpense.disabled = locked || !snapshot || expense === null || expense === snapshot.expenses;
-    refs.close.disabled = locked || editingExpense || !snapshot || (snapshot.serviceCount === 0 && snapshot.expenses === 0);
+    refs.saveExpense.disabled = locked || !snapshot || !(expense > 0 && expense <= 100000000) || !refs.expenseCategory.value;
+    if (snapshot) loadLedger(snapshot);
+    refs.close.disabled = locked || editingExpense || !snapshot || (snapshot.serviceCount === 0 && snapshot.expenses === 0 && !snapshot.canPublishStatement);
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'CERRAR MI CAJA');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
     refs.close.hidden = enteringPin;
@@ -399,53 +460,30 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.serviceForm,'change',()=>paint(session.state));
   bind(refs.routeRetry,'click',calculate);
   bind(refs.logout,'click',logout);
-  bind(refs.copyAlias,'click',async()=>{
-    if (refs.copyAlias.hidden) return;
-    const label=refs.bankAlias, alias=label.textContent.trim();
-    let copied=false;
-    try {
-      await navigator.clipboard.writeText(alias);
-      copied=true;
-    } catch {
-      const selection=window.getSelection();
-      if (selection) {
-        const range=document.createRange();
-        range.selectNodeContents(label);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        try { copied=document.execCommand('copy'); } catch { /* Manual selection remains available. */ }
-        if (copied) selection.removeAllRanges();
-      }
-    }
-    if (!active() || refs.copyAlias.hidden) return;
-    clearTimeout(aliasTimer);
-    refs.copyAlias.toggleAttribute('data-manual',!copied);
-    setText(refs.aliasFeedback,copied ? 'Copiado' : 'Copiá el texto');
-    if (copied) aliasTimer=setTimeout(()=>setText(refs.aliasFeedback,''),2000);
-  });
-  bind(refs.serviceForm,'submit',e => {
-    e.preventDefault();
-    if (refs.charge.disabled) return;
+  bind(refs.serviceForm,'submit',e=>e.preventDefault());
+  for (const button of payments) bind(button,'click',()=>{
+    if (button.disabled) return;
     const receiver = customer();
-    const trip = {...selected,distanceKm:distance,amount:readPesos(refs.amount.value)};
+    const trip = {...selected,distanceKm:distance,amount:readPesos(refs.amount.value),collectionChannel:button.dataset.channel};
     if (receiver) trip.customer = receiver;
     session.submit('service',trip);
   });
   bind(refs.editExpenses,'click',()=>{
-    if (editingExpense) { refs.expenseAmount.focus(); return; }
+    if (editingExpense) { editingExpense=false; paint(session.state); return; }
     editingExpense = true;
     expenseBase = session.state.snapshot;
-    refs.expenseAmount.value = pesos.format(expenseBase.expenses);
+    refs.expenseForm.reset();
     paint(session.state);
-    refs.expenseAmount.focus(); refs.expenseAmount.select();
+    refs.expenseCategory.focus();
   });
+  bind(refs.expenseCategory,'change',()=>paint(session.state));
   bind(refs.expenseAmount,'input',()=>paint(session.state));
   bind(refs.cancelExpense,'click',()=>{editingExpense=false; paint(session.state); refs.editExpenses.focus();});
   bind(refs.expenseForm,'submit',e=>{
     e.preventDefault();
     if (!refs.saveExpense.disabled) {
       const base = expenseBase || session.state.snapshot;
-      session.submit('expenses',{amount:readPesos(refs.expenseAmount.value)},base).then(() => {
+      session.submit('expense',{amount:readPesos(refs.expenseAmount.value),category:refs.expenseCategory.value},base).then(() => {
         if (active()) expenseBase = session.state.snapshot;
       });
     }
@@ -468,18 +506,31 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     enteringPin=false; refs.closePin.value='';
     session.close(pin,closeBase);
   });
+  bind(refs.timelineRetry,'click',()=>{ ledgerVersion=''; loadLedger(session.state.snapshot); });
   refs.name.textContent = name;
+  statements.refresh(false);
   resetService();
   refs.expenseForm.reset();
   root.hidden = false;
   paint(session.state);
+  let dayTimer;
+  function scheduleDayBoundary() {
+    // Iguazú calendar uses UTC−03. Recheck report eligibility even if the page stays open.
+    const now=Date.now(), local=new Date(now-3*3600000);
+    const next=Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate()+1,3);
+    dayTimer=setTimeout(()=>{ resume(); scheduleDayBoundary(); },Math.max(1000,next-now+1000));
+  }
+  scheduleDayBoundary();
   bind(document,'visibilitychange',resume);
   bind(window,'online',resume);
   session.load().then(watchConfirmed);
   return {dispose() {
     stopWatching?.();
     clearTimeout(noticeTimer);
-    clearTimeout(aliasTimer);
+    clearTimeout(dayTimer);
+    statements.dispose();
+    ledgerRequest++;
+    refs.timeline.replaceChildren(); refs.totalKm.textContent='';
     listeners.abort();
     root.hidden = true;
     refs.serviceForm.reset(); refs.expenseForm.reset(); refs.closeForm.reset();

@@ -8,6 +8,9 @@ export class MemoryStore {
       doc(id=crypto.randomUUID()){return store.reference(path+'/'+id);},
       where(field,op,value){return store.reference(path,[...conditions,{field,op,value}]);},
       orderBy(field,direction='asc'){return store.reference(path,[...conditions,{order:field,direction}]);},
+      startAt(value){return store.reference(path,[...conditions,{start:value}]);},
+      startAfter(value){return store.reference(path,[...conditions,{after:value}]);},
+      endAt(value){return store.reference(path,[...conditions,{end:value}]);},
       limit(count){return store.reference(path,[...conditions,{count}]);},
       async get(){return store.read(this);}};
   }
@@ -15,11 +18,25 @@ export class MemoryStore {
   read(target) {
     if(target.path.split('/').length%2===0) return this.snapshot(target.path);
     let docs=[...this.data.keys()].filter(path=>path.startsWith(target.path+'/')&&path.split('/').length===target.path.split('/').length+1).map(path=>this.snapshot(path));
-    for(const condition of target.conditions||[]) {
-      if(condition.order) docs.sort((a,b)=>{const av=a.data()[condition.order],bv=b.data()[condition.order];return (av<bv?-1:av>bv?1:0)*(condition.direction==='desc'?-1:1);});
-      else if(condition.count) docs=docs.slice(0,condition.count);
-      else docs=docs.filter(snap=>snap.data()[condition.field]===condition.value);
+    const conditions=target.conditions||[];
+    for(const condition of conditions.filter(item=>'field' in item))
+      docs=docs.filter(snap=>snap.data()[condition.field]===condition.value);
+    const ordering=conditions.find(item=>'order' in item);
+    const start=conditions.find(item=>'start' in item);
+    const after=conditions.find(item=>'after' in item);
+    const end=conditions.find(item=>'end' in item);
+    const limit=conditions.find(item=>'count' in item);
+    if(ordering || start || after || end) {
+      const field=String(ordering?.order ?? '__name__');
+      const valueOf=snap=>field==='__name__' ? snap.id : snap.data()[field];
+      const direction=ordering?.direction==='desc' ? -1 : 1;
+      const compare=(a,b)=>direction*(a<b ? -1 : a>b ? 1 : 0);
+      docs=docs.filter(doc=>valueOf(doc)!==undefined).sort((a,b)=>compare(valueOf(a),valueOf(b)));
+      if(start) docs=docs.filter(doc=>compare(valueOf(doc),start.start)>=0);
+      if(after) docs=docs.filter(doc=>compare(valueOf(doc),after.after)>0);
+      if(end) docs=docs.filter(doc=>compare(valueOf(doc),end.end)<=0);
     }
+    if(limit) docs=docs.slice(0,limit.count);
     return {docs,empty:!docs.length,size:docs.length};
   }
   runTransaction(callback) {

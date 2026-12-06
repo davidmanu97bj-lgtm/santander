@@ -154,3 +154,12 @@ test('gastos y cierre conservan la versión que revisó el chofer antes de confi
     assert.deepEqual(s.state.snapshot,next);
   }
 });
+
+test('una caja vacía habilita el corte al cambiar de día aunque la secuencia siga igual',async()=>{
+  let cut=false;
+  const first={...initial,sequence:3};
+  const h=harness(async()=>({...first,canPublishStatement:cut}));
+  const s=h.create(); await s.load(); assert.equal(s.state.snapshot.canPublishStatement,false);
+  cut=true; await s.load(); assert.equal(s.state.snapshot.canPublishStatement,true);
+  s.receive(first); assert.equal(s.state.snapshot.canPublishStatement,true);
+});

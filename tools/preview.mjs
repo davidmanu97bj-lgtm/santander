@@ -11,6 +11,7 @@ if(fs.existsSync(mapsSecretPath))process.loadEnvFile(mapsSecretPath);
 const port=Number(process.env.PORT || 8080);
 const previewAdmin=process.env.PREVIEW_ROLE==='admin';
 const demoRoutes=process.env.PREVIEW_ROUTE_FIXTURES==='1';
+const cashboxTestTime=process.env.PREVIEW_CASHBOX_START_MS ? Number(process.env.PREVIEW_CASHBOX_START_MS) : null;
 const uid=previewAdmin?'preview-admin':'preview-driver', now=Date.now();
 const profile={uid,driverUid:uid,username:'prueba',displayName:previewAdmin?'Admin de prueba':'Chofer de prueba',nombre:previewAdmin?'Admin de prueba':'Chofer de prueba',role:previewAdmin?'admin':'driver',active:true,createdAtMs:now};
 const seed={['usuarios/'+uid]:profile,['choferes/'+uid]:profile};
@@ -36,7 +37,8 @@ async function api(body) {
   if(action==='call') {
     if(body.name==='driverCashbox') {
       const {driverCashbox}=require('../functions/driver-cashbox.js');
-      return driverCashbox({db,request:{auth:{uid,token:{}},data:body.input},closePin:process.env.DRIVER_CASHBOX_CLOSE_PIN,isEligibleDriver:()=>!previewAdmin});
+      return driverCashbox({db,request:{auth:{uid,token:{}},data:body.input},closePin:process.env.DRIVER_CASHBOX_CLOSE_PIN,isEligibleDriver:()=>!previewAdmin,
+        ...(cashboxTestTime!==null && {now:cashboxTestTime + (Date.now()-now)})});
     }
     if(body.name==='driverConfirmAdminUberWeeklyClosure') {
       if(previewAdmin)throw Object.assign(new Error('El chofer debe aceptar desde su cuenta de prueba.'),{code:'permission-denied'});

@@ -8,9 +8,9 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261002-retiro-disponibilidad";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261204-caja-chofer";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261206-caja-destino";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-caja-viva";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261206-caja-destino";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
 import { buildAdminDigitalExpense } from "./admin-digital-expense.js?v=20261007-admin-receipts";
 import {monthlyChargeMonth,monthlyChargeConcept,monthlyChargeType,monthlyChargeId,monthlyChargesForDriver,commitMonthlyExpense} from './admin-monthly-charges.js?v=20261007-monthly';
@@ -7301,7 +7301,10 @@ function adminWorkspaceState() {
   const movements=[];
   for(const r of adminPayments.filter(r=>!movementIsDeleted(r)&&!r.migrationVersion)){
     const adjustment=isSettlementAdjustment(r)||isReimbursementCompensation(r);
-    if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
+    if(r.settlementModel==='driver_net_half_v1'){
+      const canal={cash:'Efectivo · chofer',qr_card:'QR / Tarjeta · Explora',alias:'Alias · Explora'}[r.collectionChannel];
+      movements.push(row(r,'driver_collected','Servicio · Caja 50/50',canal || 'Cobrado por el chofer'));
+    }
     else if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
     else if(['cash','digital'].includes(r.method))movements.push({...row(r,r.method,'Cobro de viaje',r.method==='cash'?'Efectivo':'Digital'),chargeClassification:classifyRecordedCharge(r)});
   }

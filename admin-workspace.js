@@ -19,6 +19,18 @@ const actions=[
 const scopedViews=new Set(['movements','closures','receipts','accountant']);
 const cashboxDirection=amount=>amount>0?'El chofer entrega a David':amount<0?'David reintegra al chofer':'Sin importe a rendir';
 
+function officeShareMarkup(box) {
+  const item=box.officeSettlement;
+  if(!item) return `<span>Caja 50/50 abierta · ${cashboxDirection(box.toDavid)}</span><strong>${money(Math.abs(box.toDavid))}</strong>`;
+  return `<span>Explora debe pagar al chofer</span><strong>${money(item.totalToDriver)}</strong>`;
+}
+function officeCloseMarkup(box) {
+  const item=box.officeSettlement;
+  if(!item) return `${cashboxDirection(box.toDavid)}<strong>${money(Math.abs(box.toDavid))}</strong>`;
+  return `Explora debe pagar <strong>${money(item.totalToDriver)}</strong><small>50% del neto: ${money(item.driverShare)} · reintegro: ${money(item.expenseReimbursement)}</small>`+
+    (item.legacyToDavid ? `<small>Tramo anterior · ${cashboxDirection(item.legacyToDavid)}: ${money(Math.abs(item.legacyToDavid))}</small>` : '');
+}
+
 export function filterAdminRows(rows,{month,type='all',search='',driverUid=null}={}){
   const query=normalize(search);
   return rows.filter(r=>(driverUid===null||r.driverUid===driverUid)&&(!month||monthOf(r.time)===month)&&(type==='all'||r.kind===type)&&(!query||normalize(`${r.driver} ${r.detail}`).includes(query))).sort((a,b)=>b.time-a.time);
@@ -33,7 +45,7 @@ export function renderDriverCards(accounts,{ready=true}={}){
     const label=balance>0.5?'Chofer debe':balance<-.5?'Explora debe':'Al día';
     return `<article class="admin-driver-card ${state}" data-admin-driver="${esc(d.uid)}" aria-label="Cuenta de ${esc(d.name)}">
       <div class="admin-driver-identity"><h2>${esc(d.name)}</h2>
-        ${d.cashbox?`<div class="admin-driver-card-balance"><span>Caja 50/50 abierta · ${cashboxDirection(d.cashbox.toDavid)}</span><strong>${money(Math.abs(d.cashbox.toDavid))}</strong></div>`:''}
+        ${d.cashbox?`<div class="admin-driver-card-balance">${officeShareMarkup(d.cashbox)}</div>`:''}
         <div class="admin-driver-card-balance"><span>${d.cashbox?'Cuenta anterior · ':''}${label}</span><strong>${money(Math.abs(balance))}</strong></div></div>
       <div class="admin-driver-actions" role="group" aria-label="Acciones de ${esc(d.name)}">${actions.map(([action,label,icon])=>{
         const missing=action==='digital'?d.monthlyCharges?.missing:undefined;
@@ -119,7 +131,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     const history=filterAdminRows(state.cashboxClosures||[],{driverUid:selectedDriverUid||''});
     let cashboxHistory='';
     if(cashbox||history.length){
-      const summary=r=>`<td class="number">${money(r.revenue)}</td><td class="number">${money(r.expenses)}</td><td class="number">${money(r.net)}</td><td>${cashboxDirection(r.toDavid)}<strong>${money(Math.abs(r.toDavid))}</strong></td>`;
+      const summary=r=>`<td class="number">${money(r.revenue)}</td><td class="number">${money(r.expenses)}</td><td class="number">${money(r.net)}</td><td>${officeCloseMarkup(r)}</td>`;
       cashboxHistory=`<h3>Caja 50/50</h3><p>El cierre guarda el reparto calculado. La transferencia se realiza por separado.</p><table class="admin-table"><thead><tr><th>Período</th><th class="number">Cobrado</th><th class="number">Gastos</th><th class="number">Neto</th><th>Quién paga</th></tr></thead><tbody>
         ${cashbox?`<tr><td><strong>Caja abierta</strong></td>${summary(cashbox)}</tr>`:''}
         ${history.slice(0,count).map(r=>`<tr><td>Cerrada · ${date(r.time)}</td>${summary(r)}</tr>`).join('')}

@@ -176,3 +176,8 @@ test('la caja abierta y los cierres calculados identifican quién entrega, quié
     assert.doesNotMatch(html,/100\.000|ha pagado|Pago registrado/);
   }finally{globalThis.document=original;}
 });
+
+test('la caja de cobro por destino identifica el pago de Explora al chofer',()=>{
+  const html=renderDriverCards([{uid:'driver',name:'Chofer',balance:0,cashbox:{toDavid:0,officeSettlement:{totalToDriver:30000}}}]);
+  assert.match(html,/Explora debe pagar al chofer/); assert.match(html,/30\.000/);assert.doesNotMatch(html,/El chofer entrega a David/);
+});

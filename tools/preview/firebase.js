@@ -88,4 +88,4 @@ export function uploadBytesResumable(reference,file) {
   return task;
 }
 export async function getDownloadURL() { return new URL('/__preview__/proof.svg', window.location.origin).href; }
-export const httpsCallable = (_,name) => async input => {const data=await local('call',{name,input});if(name==='driverCashbox' && input.action!=='get') {cashboxChanges.postMessage('changed');void notify();}if(['confirmPeriodClosure','adminRegisterUberWeeklyClosure','driverConfirmAdminUberWeeklyClosure'].includes(name))await notify();return {data};};
+export const httpsCallable = (_,name) => async input => {const data=await local('call',{name,input});if(name==='driverCashbox' && ['service','expense','expenses','close'].includes(input.action)) {cashboxChanges.postMessage('changed');void notify();}if(['confirmPeriodClosure','adminRegisterUberWeeklyClosure','driverConfirmAdminUberWeeklyClosure'].includes(name))await notify();return {data};};

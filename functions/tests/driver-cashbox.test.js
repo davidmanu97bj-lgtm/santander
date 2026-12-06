@@ -293,3 +293,215 @@ test('Operaciones sólo cruza una salida IGR con el número que eligió el chofe
     await assert.rejects(call(next(start,'bad-remis',fields)),errorCode('invalid-argument'));
   }
 });
+
+const modernTrip = {
+  action:'service', collectionChannel:'qr_card', destination:{source:'catalog',id:'place-1'}, amount:100
+};
+
+test('los tres medios ingresan a Explora por el bruto exento y derivan el recorrido en el servidor', async () => {
+  const {call,rows,next,db} = setup();
+  const {enqueueInvoice} = require('../arca-worker');
+  const fiscalConfig={enabled:true,environment:'homologation',regime:'general',invoiceType:6,
+    driverCashboxTaxTreatment:'exempt_passenger_transport',taxPolicy:'domestic_taxi_exempt_up_to_100km_v1',
+    approvedDriverUids:[uid],domesticTaxiExemptionVerified:true,exclusivePointOfSale:true,
+    pointOfSale:3,cuit:'20123456786',legalName:'Prueba',address:'Oficina',grossIncomeId:'Prueba',
+    activityStart:'2024-01-01',activeFrom:'2026-10-01T00:00:00-03:00'};
+  const box = await call({action:'get'});
+  for (const collectionChannel of ['qr_card','alias','cash']) {
+    const command = next(box,collectionChannel,{...modernTrip,collectionChannel,origin:destination,distanceKm:999});
+    await Promise.all([call(command),call(command)]);
+    const record = rows('billing_records').find(row=>row.collectionChannel===collectionChannel);
+    assert.ok(record,'Falta el cobro de '+collectionChannel);
+    assert.equal(record.method,'driver_collected');
+    assert.equal(record.paymentMethod,'driver_collected');
+    assert.equal(record.moneyHolder,collectionChannel==='cash'?'driver':'explora');
+    assert.equal(record.invoiceRequest.paymentChannel,'driver_collected');
+    assert.equal(record.invoiceRequest.scope,'national');
+    assert.equal(record.settlementModel,'driver_net_half_v1');
+    assert.equal(record.origin.id,'place-0');
+    assert.equal(record.destination.id,'place-1');
+    assert.equal(record.distanceKm,20.2);
+    assert.equal(record.invoiceRequest.distanceKm,20.2);
+    assert.equal(record.amount,100);
+    const {paymentId}=rows('driver_cashbox_operations').find(row=>row.operationId===collectionChannel);
+    await Promise.all([enqueueInvoice(db,paymentId,fiscalConfig,now),enqueueInvoice(db,paymentId,fiscalConfig,now)]);
+    const invoice=db.data.get('arca_invoices/'+paymentId);
+    assert.equal(invoice.status,'queued');
+    assert.equal(invoice.detail.ImpTotal,100);
+    assert.equal(invoice.detail.ImpOpEx,100);
+    assert.equal(invoice.detail.ImpIVA,0);
+    await assert.rejects(call({...command,collectionChannel:collectionChannel==='cash'?'alias':'cash'}),errorCode('already-exists'));
+  }
+  assert.equal(rows('billing_records').length,3);
+  assert.equal(rows('arca_invoices').length,3);
+  assert.equal(rows('driver_cashbox_operations').length,3);
+  const state=await call({action:'get'});
+  assert.equal(state.officeSettlement.gross,300);
+  assert.equal(state.officeSettlement.totalToDriver,150);
+  assert.equal(state.officeSettlement.legacyToDavid,0);
+});
+
+test('si el destino es IGR el servidor fija el Hotel El Libertador y valida el recorrido y el medio', async () => {
+  const {call,rows,next} = setup();
+  const box = await call({action:'get'});
+  const forgedAirport = {id:'place-0',source:'catalog',label:'Otro hotel',country:'BR',coordinates:[0,0]};
+  const toAirport = next(box,'return',{...modernTrip,origin:destination,destination:forgedAirport,distanceKm:21});
+  await call(toAirport);
+  const record = rows('billing_records')[0];
+  assert.match(record.origin.label,/Hotel El Libertador/i);
+  assert.equal(record.invoiceRequest.scope,'national');
+  assert.equal(record.destination.id,'place-0');
+  assert.equal(record.distanceKm,21);
+  const toHotel=next(box,'hotel',{...modernTrip,destination:{...record.origin,label:'Inyectado',country:'PY'},distanceKm:22});
+  await call(toHotel);
+  assert.deepEqual(rows('billing_records')[1].destination,record.origin);
+  for(const changes of [{collectionChannel:null},{collectionChannel:'digital'},{collectionChannel:undefined},
+    {destination:{source:'catalog',id:'fake-hotel'}},{destination:forgedAirport,distanceKm:null},{destination:null}]) {
+    await assert.rejects(call(next(box,'invalid',{...modernTrip,...changes})),errorCode('invalid-argument'));
+  }
+  assert.equal(rows('billing_records').length,2);
+});
+
+test('combustible y lavadero se acumulan una vez, conservan el reparto y permiten corregir el tramo heredado', async () => {
+  const {call,next,rows} = setup();
+  const start=await call({action:'get'});
+  const oldService=await call(next(start,'old-trip',{...trip,amount:40}));
+  const mixed=await call(next(oldService,'old-expense',{action:'expenses',amount:10}));
+  const modern=next(mixed,'modern',{...modernTrip,amount:100.01});
+  const fuel=next(mixed,'fuel',{action:'expense',category:'fuel',amount:60});
+  const wash=next(mixed,'wash',{action:'expense',category:'wash',amount:10});
+  await Promise.all([call(modern),call(fuel),call(fuel),call(wash)]);
+  const box=await call({action:'get'});
+  assert.equal(box.revenue,140.01);
+  assert.equal(box.expenses,80);
+  assert.deepEqual(box.officeSettlement,{gross:100.01,expenses:70,expensesByCategory:{fuel:60,wash:10},
+    driverShare:15,expenseReimbursement:70,totalToDriver:85,legacyToDavid:15,payoutStatus:'pending'});
+  assert.equal(box.toDavid,15);
+  await assert.rejects(call({...fuel,category:'wash'}),errorCode('already-exists'));
+  for(const change of [{category:'other'},{amount:0},{amount:-1}]) {
+    await assert.rejects(call(next(box,'bad-expense',{action:'expense',category:'fuel',amount:1,...change})),errorCode('invalid-argument'));
+  }
+  await assert.rejects(call(next(box,'would-erase',{action:'expenses',amount:69.99})),errorCode('failed-precondition'));
+  const edited=await call(next(box,'correction',{action:'expenses',amount:76}));
+  assert.deepEqual(edited.officeSettlement,{...box.officeSettlement,legacyToDavid:17});
+  const close=next(edited,'close',{action:'close'});
+  const [fresh,retry]=await Promise.all([call(close),call(close)]);
+  assert.deepEqual(fresh,retry);
+  assert.deepEqual(await call(fuel),fresh);
+  assert.deepEqual(await call(modern),fresh);
+  assert.equal(fresh.officeSettlement,undefined);
+  assert.equal(rows('billing_records').length,2);
+  assert.equal(rows('driver_cashbox_closures').length,1);
+  assert.deepEqual(rows('driver_cashbox_closures')[0].officeSettlement,edited.officeSettlement);
+  assert.equal(rows('driver_cashbox_closures')[0].toDavid,17);
+});
+
+test('el cierre concurre con el gasto y conserva exactamente la versión aprobada incluso con neto negativo',async()=>{
+  for(const expenseFirst of [true,false]) {
+    const {call,next,rows}=setup();
+    const start=await call({action:'get'});
+    const bill=await call(next(start,'fuel',{action:'expense',category:'fuel',amount:90.01}));
+    assert.equal(bill.officeSettlement.driverShare,-45);
+    assert.equal(bill.officeSettlement.totalToDriver,45.01);
+    const close=next(bill,'close',{action:'close'});
+    const expense=next(bill,'wash',{action:'expense',category:'wash',amount:5});
+    const race=await Promise.allSettled((expenseFirst?[expense,close]:[close,expense]).map(form=>call(form)));
+    assert.equal(race[0].status,'fulfilled');
+    assert.equal(race[1].reason.code,'aborted');
+    assert.equal(rows('driver_cashbox_closures').length,expenseFirst?0:1);
+    if(!expenseFirst) assert.deepEqual(rows('driver_cashbox_closures')[0].officeSettlement,bill.officeSettlement);
+    assert.equal(rows('billing_records').length,0);
+  }
+});
+
+test('el historial completa servicios antiguos, distingue ajustes y pagina todas las entradas de la caja propia',async()=>{
+  const {call,db,next}=setup();
+  const box=await call({action:'get'});
+  const old=next(box,'pending-old',trip);
+  const first=await call(old);
+  const receiptKey=[...db.data.keys()].find(path=>path.startsWith('driver_cashbox_operations/'));
+  const {paymentId,fingerprint}=db.data.get(receiptKey);
+  const normalizedPlace=p=>({id:p.id,label:p.label,coordinates:p.coordinates,country:p.country,source:'google'});
+  const oldCommand={action:'service',cycleId:box.cycleId,revision:0,operationId:'pending-old',amountCents:10000,
+    origin:normalizedPlace(origin),destination:normalizedPlace(destination),distanceKm:18.4,customer:{}};
+  assert.equal(fingerprint,createHash('sha256').update(JSON.stringify(oldCommand)).digest('hex'));
+  db.data.set(receiptKey,{driverUid:uid,cycleId:box.cycleId,action:'service',createdAtMs:now,amountCents:10000,paymentId,fingerprint});
+  assert.deepEqual(await call(old),first);
+  const change=await call(next(first,'old-expense',{action:'expenses',amount:30}));
+  await call(next(change,'adjust',{action:'expenses',amount:10}));
+  await call(next(box,'modern',modernTrip));
+  for(let i=0;i<110;i++) await call(next(box,'fuel-'+i,{action:'expense',category:'fuel',amount:2}));
+  db.data.set('driver_cashbox_operations/foreign',{driverUid:'another',cycleId:box.cycleId,action:'expense',amountCents:999});
+  let page,entries=[],pages=0;
+  do {
+    page=await call({action:'timeline',cycleId:box.cycleId,afterId:page?.nextAfterId});
+    assert.equal(page.cycleId,box.cycleId);
+    entries.push(...page.entries);
+    pages++;
+    assert.ok(pages<6,'El cursor no avanza');
+  } while(page.nextAfterId);
+  assert.ok(pages>1);
+  assert.equal(page.nextAfterId,null);
+  assert.equal(entries.length,114);
+  assert.equal(new Set(entries.map(entry=>entry.id)).size,114);
+  assert.ok(entries.every(entry=>entry.atMs===now));
+  const sales=entries.filter(entry=>entry.kind==='service');
+  assert.deepEqual(sales.map(row=>row.distanceKm).sort((a,b)=>a-b),[18.4,20.2]);
+  assert.equal(sales.find(row=>row.destination==='Foz').collectionChannel,undefined);
+  assert.match(sales.find(row=>row.collectionChannel==='qr_card').destination,/Terminal/);
+  assert.equal(entries.filter(row=>row.category==='fuel'&&row.amount===2).length,110);
+  assert.deepEqual(entries.filter(row=>row.kind==='expenses').map(row=>row.amount).sort((a,b)=>a-b),[-20,30]);
+  const timeline={action:'timeline',cycleId:box.cycleId};
+  await assert.rejects(call({...timeline,afterId:'bad/cursor'}),errorCode('invalid-argument'));
+  await assert.rejects(call(timeline,null),errorCode('unauthenticated'));
+  db.data.set('choferes/other',{role:'driver'});
+  await assert.rejects(call(timeline,{uid:'other'}),errorCode('aborted'));
+  const active=await call({action:'get'});
+  const fresh=await call(next(active,'close',{action:'close'}));
+  await assert.rejects(call(timeline),errorCode('aborted'));
+  assert.deepEqual(await call({...timeline,cycleId:fresh.cycleId}),{cycleId:fresh.cycleId,entries:[],nextAfterId:null});
+});
+
+test('el cierre publica una vez el extracto de la decena terminada y conserva su referencia al reintentar',async()=>{
+  const {call,next}=setup();
+  const active=await call(next(await call({action:'get'}),'service',modernTrip));
+  const close=next(active,'publish',{action:'close'});
+  const cutoff={now:Date.parse('2026-12-12T14:00:00-03:00')};
+  const [fresh,retry]=await Promise.all([call(close,{uid},cutoff),call(close,{uid},cutoff)]);
+  assert.equal(fresh.emittedStatementIds?.length,1);
+  assert.match(fresh.emittedStatementIds[0],/^2026-12-05_/);
+  assert.deepEqual(retry.emittedStatementIds,fresh.emittedStatementIds);
+  const later=await call(next(fresh,'later',modernTrip),{uid},cutoff);
+  assert.equal(later.emittedStatementIds,undefined);
+  const replay=await call(close,{uid},cutoff);
+  assert.deepEqual(replay.emittedStatementIds,fresh.emittedStatementIds);
+  assert.equal(replay.cycleId,later.cycleId);
+  assert.equal(replay.serviceCount,1);
+});
+
+test('un cierre vacío con PIN emite sólo decenas pendientes y no crea una liquidación sin actividad',async()=>{
+  const {call,next,rows,closePin}=setup();
+  const box=await call(next(await call({action:'get'}),'early',modernTrip));
+  const empty=await call(next(box,'early-close',{action:'close'}));
+  assert.equal(empty.canPublishStatement,undefined);
+  const beforeCutoff={now:Date.parse('2026-12-04T23:59:59-03:00')};
+  assert.equal((await call({action:'get'},{uid},beforeCutoff)).canPublishStatement,undefined);
+  const cutoff={now:Date.parse('2026-12-05T00:00:00-03:00')};
+  const due=await call({action:'get'},{uid},cutoff);
+  assert.equal(due.canPublishStatement,true);
+  const close=next(due,'empty-publish',{action:'close'});
+  const wrong=String((Number(closePin)+1)%10000).padStart(4,'0');
+  await assert.rejects(call({...close,pin:wrong},{uid},cutoff),errorCode('invalid-argument'));
+  assert.equal((await call({action:'get'},{uid},cutoff)).canPublishStatement,true);
+  const [fresh,replay]=await Promise.all([call(close,{uid},cutoff),call(close,{uid},cutoff)]);
+  assert.deepEqual(fresh,replay);
+  assert.equal(fresh.emittedStatementIds.length,1);
+  assert.equal(fresh.serviceCount,0);
+  assert.equal(fresh.cycleId,empty.cycleId);
+  assert.ok(fresh.sequence>empty.sequence);
+  assert.equal(rows('driver_cashbox_closures').length,1);
+  const after=await call({action:'get'},{uid},cutoff);
+  assert.equal(after.canPublishStatement,undefined);
+  await assert.rejects(call(next(after,'second-confirm',{action:'close'}),{uid},cutoff),errorCode('failed-precondition'));
+  assert.equal(rows('billing_records').length,1);
+});

@@ -53,25 +53,10 @@
 #driverCashbox .cb-doc label { margin:0; }
 #driverCashbox .cb-primary, #driverCashbox .cb-close { width:100%; border:0; border-radius:10px; min-height:44px; background:#16593e; color:#fff; font-weight:650; font-size:15px; }
 #driverCashbox .cb-primary:disabled { background:#e5eae7; color:#56685b; }
-#driverCashbox .cb-edit { display:flex; align-items:center; gap:7px; min-height:36px; padding:4px 8px; border:1px solid #c8d5cc; border-radius:7px; background:#fbfcfb; color:#34483b; }
-#driverCashbox .cb-edit svg { width:15px; height:15px; color:#61796a; }
 #driverCashbox .cb-expenses-form > div { display:flex; gap:10px; justify-content:end; margin-top:8px; }
 #driverCashbox .cb-close-form { margin-top:12px; padding:10px; border:1px solid #b9cdbf; border-radius:10px; }
 #driverCashbox .cb-close-form input { display:block; width:9ch; min-height:38px; margin:5px 0; padding:6px 9px; letter-spacing:.2em; border:1px solid #b9cdbf; border-radius:7px; background:#fbfcfb; font-size:16px; }
 #driverCashbox .cb-close-form > div { display:flex; justify-content:flex-end; gap:10px; }
-#driverCashbox .cb-subtotal { border-top:1px solid #dbe4dd; margin-top:8px; padding:7px 0 4px; font-weight:600; }
-#driverCashbox .cb-balance { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 11px; margin-top:4px; background:#eff2f0; border-radius:10px; color:#465e4e; }
-#driverCashbox .cb-balance[data-direction="pay"] { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 8px; padding-block:8px; background:#eaf4ee; color:#174d36; }
-#driverCashbox .cb-balance[data-direction="pay"] strong { grid-area:1/2/3/3; align-self:center; }
-#driverCashbox .cb-alias { grid-column:1; justify-self:start; display:inline-flex; flex-wrap:wrap; align-items:center; gap:5px; margin-left:26px; padding:0; border:0; background:transparent; color:#225c42; font-size:12px; }
-#driverCashbox .cb-alias::after { content:""; position:absolute; inset:0; border-radius:10px; }
-#driverCashbox .cb-alias:focus-visible::after { outline:2px solid #18754f; outline-offset:2px; }
-#driverCashbox .cb-alias svg { width:13px; height:13px; }
-#driverCashbox .cb-alias[data-manual]::after { pointer-events:none; }
-#driverCashbox .cb-alias[data-manual] span { user-select:text; -webkit-user-select:text; }
-#driverCashbox .cb-balance[data-direction="collect"] { background:#f6efe4; color:#694d24; }
-#driverCashbox .cb-balance > span { display:flex; gap:8px; align-items:center; font-weight:600; }
-#driverCashbox .cb-balance strong { text-align:right; font-size:clamp(17px,5.8vw,23px); line-height:1.1; letter-spacing:-.6px; overflow-wrap:anywhere; }
 #driverCashbox .cb-close { margin-top:12px; background:#fff; color:#244c38; border:1px solid #85a594; letter-spacing:.5px; font-size:12.5px; }
 #driverCashbox .cb-close:disabled, #driverCashbox .cb-secondary:disabled { color:#647268; border-color:#c6d3c9; }
 #driverCashbox .cb-notice { display:flex; align-items:center; gap:9px; padding:9px 10px; margin-top:9px; border:1px solid #d5dfd8; border-radius:9px; background:#f4f6f4; color:#344c3b; }
@@ -96,3 +81,35 @@
   #loginScreen { top:var(--explora-viewport-top,0px); bottom:auto; height:var(--explora-visible-height,100dvh); }
   #loginScreen :is(#user,#pass) { font-size:16px; scroll-margin-block:14px; }
 }
+
+#driverCashbox .cb-origin-note { color:#42594b; font-size:13px; margin-top:8px; }
+#driverCashbox .cb-airport { margin-top:6px; min-height:44px; }
+#driverCashbox .cb-channels { padding:0; border:0; margin:8px 0 0; }
+#driverCashbox .cb-channels legend { font-size:14px; font-weight:650; margin-bottom:7px; }
+#driverCashbox .cb-channels > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+#driverCashbox .cb-channels button { min-height:46px; background:#16593e; color:white; border:0; border-radius:8px; padding:4px; font-size:14px; font-weight:600; }
+#driverCashbox .cb-channels button:disabled { color:#526057; background:#e4ebe6; }
+#driverCashbox .cb-expense-title { margin:0; }
+#driverCashbox .cb-expense-title button { width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; background:none; border:0; color:inherit; font:inherit; text-align:left; padding:0; }
+#driverCashbox .cb-expense-title span { width:30px; height:30px; display:grid; place-items:center; background:#eff5f1; border-radius:100%; }
+#driverCashbox .cb-expense-title button[aria-expanded=true] span { transform:rotate(45deg); }
+#driverCashbox .cb-expenses-form select { width:100%; min-height:44px; margin:3px 0 9px; padding:7px; border:1px solid #c8d5cc; background:#fbfcfb; border-radius:7px; font-size:16px; }
+#driverCashbox .cb-ledger-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#driverCashbox .cb-ledger-head h2 { margin-bottom:0; }
+#driverCashbox .cb-ledger-head > span { color:#325d45; font-size:14px; font-weight:650; }
+#driverCashbox .cb-ledger { padding:0; margin:9px 0; list-style:none; }
+#driverCashbox .cb-ledger li { display:grid; grid-template-columns:3.3em minmax(0,1fr) auto; gap:8px; align-items:start; padding:10px 0; border-top:1px solid #dde7df; }
+#driverCashbox .cb-ledger time { font-size:13px; }
+#driverCashbox .cb-ledger :is(b,strong) { font-weight:620; font-size:14px; overflow-wrap:anywhere; }
+#driverCashbox .cb-ledger strong { text-align:right; }
+#driverCashbox .cb-ledger small, #driverCashbox .cb-field-note { color:#4b6053; }
+#driverCashbox .cb-ledger small { display:block; font-size:12px; }
+#driverCashbox .cb-statements { border-top:1px solid #d4e1d8; margin-top:16px; padding-top:12px; }
+#driverCashbox .cb-statements h3 { margin:6px 0; font-size:17px; }
+#driverCashbox .cb-extract-link,#driverCashbox .cb-statement-totals > div { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 0; font-size:14px; }
+#driverCashbox .cb-statement-totals { margin:8px 0; }
+#driverCashbox .cb-statement-totals dd { margin:0; text-align:right; font-weight:620; }
+#driverCashbox .cb-statement-totals .cb-due { background:#e6f4ea; color:#145336; padding:10px; border-radius:8px; font-weight:680; }
+#driverCashbox .cb-statement-actions { display:flex; flex-wrap:wrap; gap:7px; }
+#driverCashbox .cb-secondary { min-height:44px; }
+#driverCashbox .cb-extract-lines li { grid-template-columns:minmax(0,1fr) auto; }

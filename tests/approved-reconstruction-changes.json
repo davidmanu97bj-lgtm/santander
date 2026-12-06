@@ -254,8 +254,8 @@
       "reason": "La carga semanal futura queda exclusivamente en admin por pedido de David; el callable anterior rechaza nuevas cargas y sólo permite repetir lectura del registro ya aplicado."
     },
     "package.json": {
-      "hash": "8a9eecc19671167ae607dd04d0ebeaf581334741d778e02478aff0b2f85f58de",
-      "reason": "La versión 2.6.1 recupera el buscador de la app anterior y adapta la caja y la visualización del teclado a las pantallas móviles."
+      "hash": "d3335daeefdf8a80dfc3c861246ea2f5ece00673c42807d1b7cba6b9b97b3ba6",
+      "reason": "La versión 2.7.0 identifica la caja por destino y los dos cierres de Explora. Se conservan las dependencias."
     },
     "storage.rules": {
       "hash": "bf42ee53ccd3cfe85a6c0e261df8641e0ab67d35a2bca6df1820dc5efd7657ca",
@@ -316,6 +316,10 @@
     "package-lock.json": {
       "hash": "05da0c8e2399ce5a12c6146897d29b7fbb4b9218168550eec58a69011b71d0b8",
       "reason": "Actualización únicamente de versión del paquete a 2.5.7 para IVA exento el 01/11/2026. Dependencias fijadas y sus integridades se conservan."
+    },
+    "functions/tests/memory-firestore.js": {
+      "hash": "e0ce6dd91554cbc750ef8a2ecbfa0ce5544fda91bee3f352da9fda4538137d56",
+      "reason": "El doble de Firestore reproduce los cursores, rangos y lecturas paginadas que requieren los extractos por chofer."
     }
   }
 }

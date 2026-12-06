@@ -17,7 +17,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script type="module" async src="./login-entry.js?v=20260921-release-number-2"></script>
   <script type="module" src="./mobile-viewport.js"></script>
-  <link rel="modulepreload" href="./app.js?v=20261204-caja-viva" />
+  <link rel="modulepreload" href="./app.js?v=20261206-caja-destino" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -133,7 +133,7 @@
   <link rel="stylesheet" href="./admin-workspace.css?v=20261007-monthly" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261204-ruta-progresiva" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261206-caja-destino" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -239,16 +239,14 @@
         <h1 id="cbServiceTitle">Nuevo servicio</h1>
         <form data-cb="serviceForm" novalidate>
           <div class="cb-way">
-            <div class="cb-location" data-cb="originField">
-              <div class="cb-place"><span class="cb-place-icon"><svg aria-hidden="true"><use href="#cb-start"/></svg></span><div><label for="cb-origin">Salida</label><input id="cb-origin" data-cb="origin" role="combobox" aria-autocomplete="list" aria-controls="cb-origin-matches" aria-expanded="false" autocomplete="off" maxlength="120" placeholder="Buscar origen en Google Maps"></div><button class="cb-search" data-cb="originClear" type="button" aria-label="Borrar salida" hidden>Borrar</button></div>
-              <div id="cb-origin-matches" class="cb-matches" data-cb="originMatches" role="listbox" aria-label="Opciones de salida"></div>
-            </div>
-            <div class="cb-location" data-cb="destinationField" hidden>
-              <div class="cb-place"><span class="cb-place-icon"><svg aria-hidden="true"><use href="#cb-pin"/></svg></span><div><label for="cb-destination">Llegada</label><input id="cb-destination" data-cb="destination" role="combobox" aria-autocomplete="list" aria-controls="cb-destination-matches" aria-expanded="false" autocomplete="off" maxlength="120" placeholder="Buscar destino en Google Maps"></div><button class="cb-search" data-cb="destinationClear" type="button" aria-label="Borrar llegada" hidden>Borrar</button></div>
-              <div id="cb-destination-matches" class="cb-matches" data-cb="destinationMatches" role="listbox" aria-label="Opciones de llegada"></div>
+            <div class="cb-location" data-cb="destinationField">
+              <div class="cb-place"><span class="cb-place-icon"><svg aria-hidden="true"><use href="#cb-pin"/></svg></span><div><label for="cb-destination">Destino</label><input id="cb-destination" data-cb="destination" role="combobox" aria-autocomplete="list" aria-controls="cb-destination-matches" aria-expanded="false" autocomplete="off" maxlength="120" placeholder="Buscar destino en Google Maps"></div><button class="cb-search" data-cb="destinationClear" type="button" aria-label="Borrar destino" hidden>Borrar</button></div>
+              <div id="cb-destination-matches" class="cb-matches" data-cb="destinationMatches" role="listbox" aria-label="Opciones de destino"></div>
+              <button type="button" class="cb-secondary cb-airport" data-cb="airport">Aeropuerto (IGR)</button>
             </div>
           </div>
           <div data-cb="serviceDetails" hidden>
+            <div class="cb-origin-note" data-cb="routeOrigin"></div>
             <div class="cb-km"><svg aria-hidden="true"><use href="#cb-route"/></svg><span data-cb="km" role="status">Distancia automática</span><button type="button" class="cb-text" data-cb="routeRetry" hidden>Reintentar</button></div>
             <div class="cb-row cb-fare"><label for="cbAmount">Importe del servicio</label><span class="cb-money-field">$ <input id="cbAmount" data-cb="amount" inputmode="decimal" maxlength="18" placeholder="0" autocomplete="off"></span></div>
             <label class="cb-invoice"><input data-cb="named" type="checkbox" aria-controls="cbCustomerFields" aria-expanded="false">Factura a nombre del pasajero</label>
@@ -258,36 +256,38 @@
               <label>Condición frente al IVA<select data-cb="vat"><option value="">Elegí una opción</option><option value="consumer">Consumidor final</option><option value="registered">Responsable inscripto</option><option value="monotributo">Monotributista</option><option value="exempt">Exento</option></select></label>
               <div class="cb-doc"><label>Documento<select data-cb="docType"><option value="DNI">DNI</option><option value="CUIT">CUIT</option><option value="passport">Pasaporte</option></select></label><label>Número<input data-cb="docNumber" maxlength="30" autocomplete="off"></label></div>
             </fieldset>
-            <button data-cb="charge" class="cb-primary" type="submit" disabled>Confirmar cobro</button>
+            <fieldset class="cb-channels" data-cb="channels" hidden>
+              <legend>¿Cómo cobraste?</legend>
+              <div><button type="button" data-channel="qr_card">QR / Tarjeta</button><button type="button" data-channel="alias">Alias</button><button type="button" data-channel="cash">Efectivo</button></div>
+            </fieldset>
           </div>
         </form>
         <div data-cb="serviceNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </section>
-      <section class="cb-card" aria-labelledby="cbWalletTitle">
-        <h2 id="cbWalletTitle"><svg aria-hidden="true"><use href="#cb-wallet"/></svg> Mi caja</h2>
-        <div class="cb-row"><span>Recaudación total</span><strong data-cb="revenue">—</strong></div>
-        <div class="cb-row"><span>Gastos totales</span><button type="button" data-cb="editExpenses" class="cb-edit" aria-label="Editar gastos totales" aria-controls="cbExpenseForm" aria-expanded="false" disabled><svg aria-hidden="true"><use href="#cb-edit"/></svg> <b data-cb="expenses">—</b></button></div>
+      <section class="cb-card">
+        <h2 class="cb-expense-title"><button type="button" data-cb="editExpenses" aria-expanded="false" aria-controls="cbExpenseForm" disabled>Nuevo gasto <span aria-hidden="true">+</span></button></h2>
         <form id="cbExpenseForm" class="cb-expenses-form" data-cb="expenseForm" hidden>
-          <label for="cbExpensesInput">Total de gastos del período</label><input id="cbExpensesInput" data-cb="expenseAmount" inputmode="decimal" maxlength="18" autocomplete="off">
-          <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button data-cb="saveExpense" type="submit" class="cb-secondary">Guardar gastos</button></div>
+          <label for="cbExpenseCategory">Tipo de gasto</label>
+          <select data-cb="expenseCategory" id="cbExpenseCategory"><option value="">Elegí el tipo</option><option value="fuel">Combustible</option><option value="wash">Lavado</option></select>
+          <label for="cbExpensesInput">Importe del gasto</label><input id="cbExpensesInput" data-cb="expenseAmount" inputmode="decimal" maxlength="18" placeholder="0" autocomplete="off">
+          <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button data-cb="saveExpense" type="submit" class="cb-secondary">Registrar gasto</button></div>
         </form>
-        <div class="cb-row cb-subtotal"><span>Total</span><strong data-cb="net">—</strong></div>
-        <div data-cb="balance" class="cb-balance">
-          <span><svg aria-hidden="true"><use data-cb="directionIcon" href="#cb-check"/></svg><span data-cb="direction">Cargando caja…</span></span>
-          <strong data-cb="toDavid">—</strong>
-          <button data-cb="copyAlias" class="cb-alias" type="button" aria-label="Copiar alias de David" hidden>
-            <span data-cb="bankAlias">bna.explora</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
-            <span data-cb="aliasFeedback" role="status"></span>
-          </button>
-        </div>
+        <div data-cb="expenseNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
+      </section>
+      <section class="cb-card" aria-labelledby="cbWalletTitle">
+        <header class="cb-ledger-head"><h2 id="cbWalletTitle"><svg aria-hidden="true"><use href="#cb-wallet"/></svg> Mi caja</h2><span data-cb="totalKm"></span></header>
+        <p data-cb="timelineStatus" class="cb-field-note" role="status">Cargando movimientos…</p>
+        <button type="button" class="cb-text" data-cb="timelineRetry" hidden>Volver a cargar movimientos</button>
+        <ol data-cb="timeline" class="cb-ledger" aria-label="Movimientos de la caja abierta"></ol>
         <button data-cb="close" type="button" class="cb-close" aria-controls="cbCloseForm" aria-expanded="false" disabled>CERRAR MI CAJA</button>
+        <p class="cb-field-note">Los días 5, 15 y 25, el cierre diario también genera tu extracto.</p>
         <form id="cbCloseForm" data-cb="closeForm" class="cb-close-form" autocomplete="off" hidden>
           <label for="cbClosePin">PIN de cierre · 4 dígitos</label>
           <input id="cbClosePin" data-cb="closePin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" enterkeyhint="done" required>
           <div><button type="button" data-cb="cancelClose" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmClose" class="cb-secondary" disabled>Confirmar cierre</button></div>
         </form>
         <div data-cb="cashNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
+        <section data-cb="statements" class="cb-statements" aria-label="Extractos del chofer" hidden></section>
       </section>
     </section>
 
@@ -925,6 +925,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-<script type="module" src="./app.js?v=20261204-caja-viva"></script>
+<script type="module" src="./app.js?v=20261206-caja-destino"></script>
 </body>
 </html>
