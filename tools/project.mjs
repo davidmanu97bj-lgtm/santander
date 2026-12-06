@@ -12,7 +12,7 @@ export const HOSTING_FILES = [
   'period-ui.js', 'explora-ui.js', 'explora-ui.css', 'assets/explora-home-reference.png',
   'index.html', 'app.js', 'receipt-upload.js', 'auth-session.js', 'movement-colors.js', 'movement-colors.css', 'tourism-catalog.js', 'calendar-core.js', 'trip-calendar.js', 'styles.css', 'firebase-config.js',
   'service-worker.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
-  'assets/explora-logo.png', 'assets/explora-logo-login.png', 'assets/uber-logo.svg', 'functions/expense-policy.js', 'functions/period-policy.js'
+  'assets/explora-marca-1200.webp', 'assets/explora-logo.png', 'assets/explora-logo-login.png', 'assets/uber-logo.svg', 'functions/expense-policy.js', 'functions/period-policy.js'
 ];
 
 export function assertNode22(version = process.versions.node) {
