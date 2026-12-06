@@ -1,7 +1,7 @@
 "use strict";
 const {randomUUID}=require('node:crypto');
 const {buildInvoice,isSimulatedFiscalSource,matchesAuthorized,authorizationFromResponse,localDate}=require('./arca-invoice');
-const {configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceTypeOf,pointMatches,enabledInvoiceTypes}=require('./arca-policy');
+const {CASHBOX_EXEMPT_TREATMENT,generalCashboxExemptionEnabled,configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceTypeOf,pointMatches,enabledInvoiceTypes}=require('./arca-policy');
 const LEASE_MS=180000;
 const JOBS='arca_invoices',SERIES='arca_series';
 function enabled(config, now=Date.now()) {
@@ -43,9 +43,18 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
     // Legacy jobs may predate simulation guards. Check their original payment too,
     // before any ARCA call; preserve an occupied series if its outcome is uncertain.
     if(isSimulatedFiscalSource(j)||(source.exists&&isSimulatedFiscalSource(source.data())))return null;
-    const requiresExempt=j.requiredIssuerRegime==='iva_exento'||source.data()?.settlementModel==='driver_net_half_v1';
-    if(requiresExempt && (type!==11 || j.issuerRegime!=='iva_exento' || !ivaExemptActive(config,now()) ||
-      j.issuer?.vatCondition!=='IVA Exento' || j.detail?.ImpIVA!==0 || j.issues?.length))return null;
+    if (j.requiredTaxTreatment === CASHBOX_EXEMPT_TREATMENT) {
+      // The passenger service is exempt. The registered issuer still uses A/B.
+      const payment = source.data(), d = j.detail;
+      if (!generalCashboxExemptionEnabled(config) || j.requiredIssuerRegime || j.issuerRegime !== 'general' ||
+          payment?.settlementModel !== 'driver_net_half_v1' || payment.method !== 'driver_collected' ||
+          !d || type !== ([1,6].includes(d.CondicionIVAReceptorId) ? 1 : 6) ||
+          !(d.ImpTotal > 0) || d.ImpTotal !== payment.amount || d.ImpOpEx !== d.ImpTotal ||
+          [d.ImpNeto,d.ImpIVA,d.ImpTrib,d.ImpTotConc].some(value => value !== 0) || d.Iva) return null;
+    } else if (j.requiredIssuerRegime==='iva_exento'||source.data()?.settlementModel==='driver_net_half_v1') {
+      if(type!==11 || j.issuerRegime!=='iva_exento' || !ivaExemptActive(config,now()) ||
+         j.issuer?.vatCondition!=='IVA Exento' || j.detail?.ImpIVA!==0 || j.issues?.length)return null;
+    }
     if(!['queued','reserved','sent','uncertain'].includes(j.status)||j.seriesKey!==series.id||j.environment!==config.environment||j.leaseUntil>now())return null;
     if(invoiceTypeOf(j)!==type||Number(j.issuer?.pointOfSale)!==Number(config.pointOfSale)||String(j.issuer?.cuit)!==String(config.cuit))return null;
     if(type===1&&(![1,6].includes(Number(j.detail?.CondicionIVAReceptorId))||Number(j.detail?.DocTipo)!==80))return null;

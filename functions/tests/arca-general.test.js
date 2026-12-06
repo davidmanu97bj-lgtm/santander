@@ -216,3 +216,23 @@ test('A genera PDF, QR y nombre correctos, y la B anterior en revisión no se mi
   await enqueueInvoice(db,'old',aConfig,NOW);await processInvoice({db,id:'old',config:aConfig,client,now:()=>NOW});
   assert.equal(JSON.stringify(db.data.get('arca_invoices/old')),before);assert.equal(client.calls,0);
 });
+
+test('caja de traslados del RI emite A o B sobre el bruto exento una sola vez',async()=>{
+  const cfg={...aConfig,driverCashboxTaxTreatment:'exempt_passenger_transport',internationalInvoiceType:6,
+    internationalActiveFrom:config.activeFrom,internationalTaxPolicy:INTERNATIONAL_EXEMPT_POLICY,internationalTransportExemptionVerified:true};
+  for(const [vat,scope,type] of [['consumer','international',6],['registered','national',1],['monotributo','international',1]]){
+    const p=vat==='consumer'?payment():namedPayment(vat);
+    Object.assign(p,{settlementModel:'driver_net_half_v1',method:'driver_collected',source:'driver_cashbox'});
+    p.invoiceRequest.scope=scope;
+    const db=memoryDb(),client=api();db.data.set('billing_records/trip',p);
+    await enqueueInvoice(db,'trip',cfg,NOW);
+    const job=db.data.get('arca_invoices/trip');assert.equal(job.status,'queued');
+    assert.equal(job.invoiceType,type);assert.equal(job.detail.ImpOpEx,p.amount);assert.equal(job.detail.ImpIVA,0);
+    assert.equal(job.detail.ImpNeto,0);assert.equal(job.requiredTaxTreatment,cfg.driverCashboxTaxTreatment);
+    const run=()=>processInvoice({db,id:'trip',config:cfg,client,now:()=>NOW});
+    db.data.set('arca_invoices/trip',{...job,detail:{...job.detail,ImpOpEx:0,ImpNeto:p.amount}});
+    await run();assert.equal(client.calls,0);
+    db.data.set('arca_invoices/trip',job);await Promise.all([run(),run()]);await run();
+    assert.equal(client.calls,1);assert.equal(db.data.get('arca_invoices/trip').status,'authorized');
+  }
+});
