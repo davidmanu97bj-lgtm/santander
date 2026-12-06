@@ -282,24 +282,24 @@
       "reason": "Solicitud expresa del 01/10/2026: factura A según receptor, habilitación fiscal pendiente visible y series independientes; se conservan cobros, saldos y cierres."
     },
     "functions/arca-invoice.js": {
-      "hash": "3de6221c21323ce57a7968bf90dd1dff4528029eb0d24225e282863efb5cd196",
-      "reason": "Cada servicio 50/50 requiere C de emisor IVA exento por el bruto, con receptor opcional y sin salto a las series A/B ni al régimen anterior. Persisten los controles fiscales de alcance y registro."
+      "hash": "51dac80d33f56b1c1a522a57e352037b5c988b20aeae4bbd1df5d8df84c6b61e",
+      "reason": "Cada servicio 50/50 requiere C de emisor IVA exento por el bruto, con receptor opcional y sin salto a las series A/B ni al régimen anterior. Persisten los controles fiscales de alcance y registro. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
     },
     "functions/arca-pdf.js": {
       "hash": "0b77aac70d45e0d48dab6798c0649756a27edd8b4e19373db16db44d646b2f7a",
       "reason": "El comprobante de un servicio cobrado por el chofer indica contado sin atribuirle un canal efectivo o digital que no se pidió al registrar."
     },
     "functions/arca-worker.js": {
-      "hash": "d422075b49509d7c26dfe1fe956986c094ee7c458cc90dcd48fd45a4d6835c14",
-      "reason": "La caja 50/50 exige factura C bajo IVA exento antes de encolar y de enviar a ARCA. Un cambio de régimen deja el viaje registrado y evita emitir bajo la configuración anterior."
+      "hash": "16c021f897e528f87335e84129d29f193b85f3d27e5b19140555c7fc1f723423",
+      "reason": "La caja 50/50 exige factura C bajo IVA exento antes de encolar y de enviar a ARCA. Un cambio de régimen deja el viaje registrado y evita emitir bajo la configuración anterior. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
     },
     "functions/arca-invoice-draft.js": {
       "hash": "075f5623ba3e213af32b2ac73e203b6420cb18a8cd2da3ec72bef3fd4c587c32",
       "reason": "Solicitud expresa del 01/11/2026: reconocer IVA exento y clase C en la preparación, manteniendo fiscalValidity y emissionEnabled en falso y todas las verificaciones pendientes. Un borrador nunca equivale a una factura autorizada."
     },
     "functions/arca-policy.js": {
-      "hash": "f93f32aa31f31d3ce9f7cc74dc9349746f8a3709d59686f760a21d69b2a910f8",
-      "reason": "Solicitud expresa del 01/11/2026: régimen IVA exento independiente con clase C, corte fiscal explícito, punto WSFE de exento y políticas nacional/internacional verificadas. No hereda activaciones de A/B ni del monotributo."
+      "hash": "d80e564e5b979e36caf9794c31efc5b52efa82dfe1c0c0b93624fefdcb8e4e85",
+      "reason": "Solicitud expresa del 01/11/2026: régimen IVA exento independiente con clase C, corte fiscal explícito, punto WSFE de exento y políticas nacional/internacional verificadas. No hereda activaciones de A/B ni del monotributo. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
     },
     "functions/telegram-trip-delivery.js": {
       "hash": "d51c20820101433f0399aa13a964df3441e116f14d9c0029028c875a7d7f8bec",

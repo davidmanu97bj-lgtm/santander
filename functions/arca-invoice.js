@@ -1,6 +1,6 @@
 "use strict";
 const {createHash} = require('node:crypto');
-const {configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceAEnabled}=require('./arca-policy');
+const {CASHBOX_EXEMPT_TREATMENT,generalCashboxExemptionEnabled,configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceAEnabled}=require('./arca-policy');
 function validCuit(value) {
   const s=String(value||'').replace(/\D/g,'');
   if(!/^\d{11}$/.test(s))return false;
@@ -26,9 +26,11 @@ function buildInvoice(payment,config,now=new Date()) {
   const driverCollected=payment.settlementModel==='driver_net_half_v1' && payment.type==='billing' && payment.method==='driver_collected';
   if(req?.version!=='arca_c_v1' || (!driverCollected && !['cash','digital'].includes(payment.method)) || !['billing','payment'].includes(payment.type)) return null;
   const issues=[];
-  let invoiceType=driverCollected ? 11 : configuredInvoiceType(config);
-  const general=!driverCollected && config.regime==='general',exempt=config.regime==='iva_exento';
-  if(driverCollected && !ivaExemptActive(config,now))issues.push('cashbox_requires_iva_exento');
+  const cashboxGeneral = driverCollected && generalCashboxExemptionEnabled(config);
+  const requiresExemptIssuer = driverCollected && !cashboxGeneral;
+  let invoiceType=requiresExemptIssuer ? 11 : configuredInvoiceType(config);
+  const general=config.regime==='general' && !requiresExemptIssuer,exempt=config.regime==='iva_exento';
+  if(requiresExemptIssuer && !ivaExemptActive(config,now))issues.push('cashbox_requires_iva_exento');
   if(config.regime!=='monotributo'&&!generalPolicyReady(config)&&!ivaExemptActive(config,now))issues.push('regime_requires_review');
   if(general||exempt) {
     const validScope=req.scope==='national'||(req.scope==='international'&&(general?internationalBEnabled(config,now):internationalExemptCEnabled(config,now)));
@@ -82,7 +84,8 @@ function buildInvoice(payment,config,now=new Date()) {
   if(general) {detail.ImpNeto=0;detail.ImpOpEx=cents/100;}
   const snapshot={issuer,detail,scope:String(req.scope||''),customer:{name:customer.requested?String(customer.name||'').slice(0,160):'A CONSUMIDOR FINAL'},description:`Traslado de pasajeros con chofer. ${String(req.origin).slice(0,160)} → ${String(req.destination).slice(0,160)}. ${Number(req.distanceKm)} km. Servicio: ${serviceDate}.`,paymentMethod:payment.method,environment:config.environment||'disabled'};
   snapshot.invoiceType=invoiceType;snapshot.issuerRegime=config.regime||'unknown';
-  if(driverCollected)snapshot.requiredIssuerRegime='iva_exento';
+  if(requiresExemptIssuer)snapshot.requiredIssuerRegime='iva_exento';
+  if(cashboxGeneral)snapshot.requiredTaxTreatment=CASHBOX_EXEMPT_TREATMENT;
   snapshot.taxPolicy=general||exempt?config.taxPolicy||'unverified':'monotributo';
   if(exempt)snapshot.regimeEffectiveFrom=String(config.regimeEffectiveFrom||'');
   if((general||exempt)&&req.scope==='international')snapshot.internationalTaxPolicy=config.internationalTaxPolicy||'unverified';

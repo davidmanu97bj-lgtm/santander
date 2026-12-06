@@ -16,6 +16,10 @@ function generalPolicyReady(config) {
   return configuredInvoiceType(config) === 6 && config.taxPolicy === DOMESTIC_EXEMPT_POLICY &&
     config.domesticTaxiExemptionVerified === true && approvedDriversConfigured(config);
 }
+const CASHBOX_EXEMPT_TREATMENT = 'exempt_passenger_transport';
+function generalCashboxExemptionEnabled(config) {
+  return generalPolicyReady(config) && config.driverCashboxTaxTreatment === CASHBOX_EXEMPT_TREATMENT;
+}
 function explicitTimestamp(value) {
   // A date-only value is interpreted as UTC and would shift Argentina's legal
   // effective day backwards. Configuration must record the actual instant.
@@ -73,4 +77,4 @@ function pointMatches(point, config) {
     config.pointEmissionType === 'CAE - Ri Iva' &&
     type === config.pointEmissionType;
 }
-module.exports = {DOMESTIC_EXEMPT_POLICY, INTERNATIONAL_EXEMPT_POLICY, configuredInvoiceType, generalPolicyReady, ivaExemptPolicyReady, ivaExemptActive, invoiceAEnabled, enabledInvoiceTypes, internationalBEnabled, internationalExemptCEnabled, invoiceTypeOf, pointMatches};
+module.exports = {CASHBOX_EXEMPT_TREATMENT, generalCashboxExemptionEnabled, DOMESTIC_EXEMPT_POLICY, INTERNATIONAL_EXEMPT_POLICY, configuredInvoiceType, generalPolicyReady, ivaExemptPolicyReady, ivaExemptActive, invoiceAEnabled, enabledInvoiceTypes, internationalBEnabled, internationalExemptCEnabled, invoiceTypeOf, pointMatches};
