@@ -10,13 +10,14 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261204-caja-chofer";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261204-caja-viva";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261206-ingreso";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
 import { buildAdminDigitalExpense } from "./admin-digital-expense.js?v=20261007-admin-receipts";
 import {monthlyChargeMonth,monthlyChargeConcept,monthlyChargeType,monthlyChargeId,monthlyChargesForDriver,commitMonthlyExpense} from './admin-monthly-charges.js?v=20261007-monthly';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
 import { mountMonthlyManagement } from "./monthly-management.js?v=20261204-caja-chofer";
 import { exploraIcon, activityKind, activityRowContent, recentActivitiesMarkup, receiptCycle, currentCycleReceipts, receiptRecordedAtMs } from "./explora-ui.js?v=20261204-caja-chofer";
+import { safeUsername, directLoginEmails, supplyLoginAliasLookup, signInFromLogin, loginErrorMessage } from "./login-entry.js?v=20261206-ingreso";
 import { app, auth, authReady } from "./auth-session.js?v=20260914-web-only-1";
 import { movementColor } from "./movement-colors.js?v=20260914-web-only-1";
 import { searchTourismPlaces, tourismRoute } from "./tourism-catalog.js?v=20260922-maps-faster-iguazu";
@@ -25,11 +26,10 @@ import { monthRange, normalizeTripDraft, canManageTrip } from "./calendar-core.j
 import * as firebaseSettings from "./firebase-config.js?v=20260824-15";
 import { prepareReceiptFile, uploadReceiptFile, createReceiptUploadCache, runBoundedTransaction, withOperationDeadline } from "./receipt-upload.js?v=20261023-cobro-rapido";
 
-const { BUSINESS_ID, USER_EMAIL_DOMAIN } = firebaseSettings;
-const LOGIN_ALIASES = firebaseSettings.LOGIN_ALIASES || {};
+const { BUSINESS_ID } = firebaseSettings;
 
 import {
-  onAuthStateChanged, signInWithEmailAndPassword, signOut
+  onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   initializeFirestore, collection, addDoc, doc, getDoc, getDocFromServer, getDocs, setDoc,
@@ -43,6 +43,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js";
 
 const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+supplyLoginAliasLookup(loginEmailCandidates);
 const storage = getStorage(app);
 // Only the proof is prepared early. No charge, wallet movement or invoice exists
 // until the driver confirms and the Firestore transaction is acknowledged.
@@ -1087,19 +1088,6 @@ function localDayKey(d = new Date()) {
   const day = String(d.getDate()).padStart(2,"0");
   return `${y}-${m}-${day}`;
 }
-function safeUsername(value) {
-  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"").replace(/[^a-z0-9._-]/g,"");
-}
-
-function directLoginEmails(usernameOrEmail) {
-  const value = usernameOrEmail.trim().toLowerCase();
-  if (value.includes("@")) return [value];
-  const username = safeUsername(value);
-  return [...new Set([
-    LOGIN_ALIASES[value],
-    username ? `${username}@${USER_EMAIL_DOMAIN}` : ""
-  ].filter(Boolean))];
-}
 
 async function loginEmailCandidates(usernameOrEmail) {
   const candidates = directLoginEmails(usernameOrEmail);
@@ -1121,62 +1109,11 @@ async function loginEmailCandidates(usernameOrEmail) {
   return [...new Set(candidates)];
 }
 
-function isCredentialError(err) {
-  return ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email"]
-    .includes(String(err?.code || ""));
-}
-
 async function waitForAuthReady() {
   let timer;
   try {
     await Promise.race([authReady, new Promise(resolve => { timer = setTimeout(resolve, AUTH_READY_TIMEOUT_MS); })]);
   } finally { clearTimeout(timer); }
-}
-
-async function signInFromLogin(usernameOrEmail, password) {
-  const candidates = directLoginEmails(usernameOrEmail);
-  const attempted = new Set();
-  let lastError = Object.assign(new Error("Faltan credenciales"), { code: "auth/invalid-credential" });
-  // El usuario habitual entra directamente. Los aliases históricos se consultan
-  // solo si fallan las credenciales directas, sin repetir un intento ya hecho.
-  for (let pass = 0; pass < 2; pass += 1) {
-    if (pass === 1) {
-      if (usernameOrEmail.includes("@")) break;
-      candidates.push(...await loginEmailCandidates(usernameOrEmail));
-    }
-    for (const email of candidates) {
-      if (attempted.has(email)) continue;
-      attempted.add(email);
-      try {
-        return await signInWithEmailAndPassword(auth, email, password);
-      } catch (err) {
-        lastError = err;
-        if (!isCredentialError(err)) throw err;
-      }
-    }
-  }
-
-  throw lastError;
-}
-
-function loginErrorMessage(err) {
-  const code = String(err?.code || "");
-  if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email"].includes(code)) {
-    return "El usuario o la contraseña no son correctos.";
-  }
-  if (code === "auth/too-many-requests") {
-    return "Hubo varios intentos. Esperá un momento y volvé a probar.";
-  }
-  if (code === "auth/network-request-failed") {
-    return "No hay conexión con Firebase. Revisá internet e intentá nuevamente.";
-  }
-  if (code === "auth/unauthorized-domain") {
-    return "Este dominio todavía no está autorizado en Firebase.";
-  }
-  if (code === "auth/operation-not-allowed") {
-    return "Activá el acceso con correo y contraseña en Firebase Authentication.";
-  }
-  return "No se pudo iniciar sesión. Intentá nuevamente.";
 }
 
 function fallbackProfile(user) {
@@ -3129,8 +3066,7 @@ function adminRecordBelongsToDriver(item = {}, driver = {}) {
   return recordNames.some(value => driverNames.has(value));
 }
 
-function adminScopedRecordOwner(item = {}) {
-  const drivers = adminDrivers.filter(driver => !adminDriverIsAdministrator(driver));
+function adminScopedRecordOwner(item = {}, drivers = adminDrivers.filter(driver => !adminDriverIsAdministrator(driver))) {
   const explicit = String(item.driverUid || '').trim().toLowerCase();
   const matches = explicit
     ? drivers.filter(driver => adminDriverIdentitySet(driver).has(explicit))
@@ -3474,19 +3410,36 @@ function subscribeAdminDashboard() {
   const load = dashboardLoad;
   const generation = authGeneration;
   const listen = (collectionName, normalize, assign) => {
-    let received = false;
+    let rows = null;
+    const readRow = d => normalize ? normalize(d.id, d.data()) : ({ id:d.id, ...d.data() });
     const stop = onSnapshot(collection(db, collectionName), { includeMetadataChanges:true }, snap => {
       if (generation !== authGeneration || load !== dashboardLoad) return;
-      const changed = !received || snap.docChanges().length > 0;
-      received = true;
+      const changes = snap.docChanges();
+      const changed = !rows || changes.length > 0 || rows.length !== snap.size;
       const wasReady = load.complete();
       load.update(collectionName, snap.metadata.fromCache);
       if (!snap.metadata.fromCache) adminSnapshotReady.add(collectionName);
-      if (!changed && wasReady === load.complete()) return;
-      const rows = snap.docs.map(d => normalize ? normalize(d.id, d.data()) : ({ id: d.id, ...d.data() }));
-      assign(rows);
-      adminWorkspace?.invalidateDocuments();
-      scheduleDashboardRender(renderAdminDashboardUpdates);
+      if (changed) {
+        // The first result is complete. Later Firestore changes have positions
+        // relative to the previous result, in the order in which they apply.
+        if (!rows || !changes.length || changes.length >= snap.size ||
+            !Number.isInteger(changes[0].newIndex)) {
+          rows = snap.docs.map(readRow);
+        } else {
+          rows = rows.slice();
+          for (const {type, doc, oldIndex, newIndex} of changes) {
+            if (type === 'modified' && oldIndex === newIndex) {
+              rows[newIndex] = readRow(doc);
+            } else {
+              if (oldIndex >= 0) rows.splice(oldIndex, 1);
+              if (newIndex >= 0) rows.splice(newIndex, 0, readRow(doc));
+            }
+          }
+        }
+        assign(rows);
+        adminWorkspace?.invalidateDocuments();
+      }
+      if (changed || wasReady !== load.complete()) scheduleDashboardRender(renderAdminDashboardUpdates);
     }, err => {
       if (generation !== authGeneration || load !== dashboardLoad) return;
       load.update(collectionName, false, true);
@@ -3504,7 +3457,7 @@ function subscribeAdminDashboard() {
   listen(ROOT_COLLECTIONS.expenses, normalizeExpenseRecord, rows => { adminExpenses = rows; });
   listen(ROOT_COLLECTIONS.uber, normalizeUberRecord, rows => { adminUberClosures = rows; });
   listen(ROOT_COLLECTIONS.closures, normalizeClosureRecord, rows => {
-    adminAllClosures = rows.sort((a, b) => recordTimestampMs(b) - recordTimestampMs(a));
+    adminAllClosures = [...rows].sort((a, b) => recordTimestampMs(b) - recordTimestampMs(a));
     closures = [...adminAllClosures];
   });
   listen(ROOT_COLLECTIONS.debts, normalizeDebtRecord, rows => { adminDebts = rows; });
@@ -4593,7 +4546,7 @@ onAuthStateChanged(auth, async user => {
   else driverCashboxView = openDriverCashbox(user, isCurrent);
   await finishSplash("app");
   if (isCurrent() && isAdminProfile()) {
-    subscribeTeamRealtimeDashboard();
+    if ($("teamRealtimeList")) subscribeTeamRealtimeDashboard();
     if (typeof ensureOpsSalidasBoard === "function") ensureOpsSalidasBoard()?.start();
     refreshArcaBillingStatus();
   }
@@ -7295,20 +7248,27 @@ function adminWorkspaceState() {
   if(cached&&sources.every((value,index)=>value===cached.sources[index]))return cached.value;
   const drivers=adminDrivers.filter(d=>!adminDriverIsAdministrator(d));
   const owners=new Map();
-  const owner=r=>{if(!owners.has(r))owners.set(r,adminScopedRecordOwner(r));return owners.get(r);};
+  const owner=r=>{if(!owners.has(r))owners.set(r,adminScopedRecordOwner(r,drivers));return owners.get(r);};
   const name=r=>{const d=owner(r);return d?adminDriverLabel(d):r.driverName||r.operatorName||'Chofer sin identificar';};
   const row=(r,kind,label,method,amount=r.amount)=>({id:r.id,driverUid:owner(r)?.id||'',receiptCycleRecord:r,receiptStatus:r.receiptStatus||'',receiptWaivedByUid:r.receiptWaivedByUid||'',receiptWaivedAtMs:r.receiptWaivedAtMs||0,kind,label,method,amount:Number(amount)||0,time:recordTimestampMs(r),driver:name(r),detail:r.invoiceRequest?.origin&&r.invoiceRequest?.destination?r.invoiceRequest.origin+' → '+r.invoiceRequest.destination:r.detail||r.notes||r.reason||r.expenseLabel||label,proof:recordProofUrl(r)});
-  const movements=[];
-  for(const r of adminPayments.filter(r=>!movementIsDeleted(r)&&!r.migrationVersion)){
-    const adjustment=isSettlementAdjustment(r)||isReimbursementCompensation(r);
-    if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
-    else if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
-    else if(['cash','digital'].includes(r.method))movements.push({...row(r,r.method,'Cobro de viaje',r.method==='cash'?'Efectivo':'Digital'),chargeClassification:classifyRecordedCharge(r)});
+  // Keep this view's snapshot when its history is first opened.
+  const payments = adminPayments, expenses = adminExpenses, debts = adminDebts;
+  const debtPayments = adminDebtPayments, uberClosures = adminUberClosures;
+  function buildMovements() {
+    const movements=[];
+    for(const r of payments.filter(r=>!movementIsDeleted(r)&&!r.migrationVersion)){
+      const adjustment=isSettlementAdjustment(r)||isReimbursementCompensation(r);
+      if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
+      else if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
+      else if(['cash','digital'].includes(r.method))movements.push({...row(r,r.method,'Cobro de viaje',r.method==='cash'?'Efectivo':'Digital'),chargeClassification:classifyRecordedCharge(r)});
+    }
+    for(const r of expenses.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'expense',(r.expenseLabel||'Gasto')+(r.expenseMonth?' · Mes '+r.expenseMonth:''),r.expensePaymentMethod==='digital'?'Digital · Explora':'Efectivo · Chofer'));
+    for(const r of debts.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'debt','Deuda 100% chofer','Deuda',r.totalAmount||r.originalAmount||r.amount));
+    for(const r of debtPayments.filter(r=>!movementIsDeleted(r)))movements.push({...row(r,'payment','Pago de deuda','Chofer → Explora'),receiptCycleSource:'debtPayment'});
+    for(const r of uberClosures.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'uber','Liquidación Uber','Efectivo y Uber',r.grossAmount??r.amount));
+    return movements;
   }
-  for(const r of adminExpenses.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'expense',(r.expenseLabel||'Gasto')+(r.expenseMonth?' · Mes '+r.expenseMonth:''),r.expensePaymentMethod==='digital'?'Digital · Explora':'Efectivo · Chofer'));
-  for(const r of adminDebts.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'debt','Deuda 100% chofer','Deuda',r.totalAmount||r.originalAmount||r.amount));
-  for(const r of adminDebtPayments.filter(r=>!movementIsDeleted(r)))movements.push({...row(r,'payment','Pago de deuda','Chofer → Explora'),receiptCycleSource:'debtPayment'});
-  for(const r of adminUberClosures.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'uber','Liquidación Uber','Efectivo y Uber',r.grossAmount??r.amount));
+  let movementRows;
   const statusNames={completed:'Completado',paid:'Pagado',approved:'Aprobado',pending:'Pendiente',requested:'Solicitado',rejected:'Rechazado',cancelled:'Anulado'};
   const closureRows=adminAllClosures.filter(r=>!movementIsDeleted(r)).map(r=>{
     const direction=r.paymentDirection||r.direction;
@@ -7318,7 +7278,9 @@ function adminWorkspaceState() {
   }).sort((a,b)=>b.time-a.time);
   const cashboxes=new Map(adminDriverCashboxes.map(r=>[owner(r)?.id,r]));
   const cashboxClosures=adminDriverCashboxClosures.map(r=>({...r,driverUid:owner(r)?.id||'',time:r.closedAtMs}));
-  const value={authorized,ready,accounts:drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,name:adminDriverLabel(d),balance:adminBillingBalanceForDriver(d),cashbox:cashboxes.get(d.id),monthlyCharges:monthlyChargesForDriver(adminExpenses,d.id,month,r=>owner(r)?.id||'')})),movements,closures:closureRows,cashboxClosures};
+  const value={authorized,ready,accounts:drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,name:adminDriverLabel(d),balance:adminBillingBalanceForDriver(d),cashbox:cashboxes.get(d.id),monthlyCharges:monthlyChargesForDriver(adminExpenses,d.id,month,r=>owner(r)?.id||'')})),
+    get movements() { return movementRows ??= buildMovements(); },
+    closures:closureRows,cashboxClosures};
   adminWorkspaceState.cached={sources,value};
   return value;
 }

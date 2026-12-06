@@ -63,7 +63,8 @@ const successMessage = {
 
 export function createCashboxSession({uid, call, store=durablePending, newId=()=>crypto.randomUUID(),
   isCurrent=()=>true, onChange=()=>{}, onRestore=()=>{}, onCommit=()=>{}}) {
-  const state = {snapshot:null, pending:null, busy:false, feedback:null};
+  const state = {snapshot:null, pending:null, busy:false, draftReady:false, feedback:null};
+  let firstLiveSnapshot = null;
   const paint = () => { if (isCurrent()) onChange(state); };
   function applySnapshot(data) {
     const next = verifiedSnapshot(data);
@@ -73,7 +74,10 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
     return true;
   }
   function receive(data) {
-    if (isCurrent() && applySnapshot(data)) paint();
+    if (!isCurrent()) return;
+    // The stream can arrive before the callable has verified this driver's eligibility.
+    if (!state.snapshot) { firstLiveSnapshot = data; return; }
+    if (applySnapshot(data)) paint();
   }
   function restore(operation) {
     state.pending = operation;
@@ -83,21 +87,33 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
   async function load() {
     if (state.busy || !isCurrent()) return;
     state.busy = true;
+    state.draftReady = false;
     paint();
     try {
-      const pending = await store.read(uid);
+      const recover = async () => {
+        const pending = await store.read(uid);
+        if (!isCurrent()) return;
+        if (pending) restore(pending);
+        state.draftReady = true;
+        paint();
+        return pending;
+      };
+      const [saved, current] = await Promise.allSettled([recover(), call({action:'get'})]);
       if (!isCurrent()) return;
-      if (pending) restore(pending);
-      const current = verifiedSnapshot(await call({action:'get'}));
-      if (!isCurrent()) return;
-      applySnapshot(current);
-      if (!pending) { state.pending = null; state.feedback = null; }
+      if (saved.status === 'rejected') throw saved.reason;
+      if (current.status === 'rejected') throw current.reason;
+      applySnapshot(current.value);
+      if (Number.isSafeInteger(state.snapshot.sequence) && Number.isSafeInteger(firstLiveSnapshot?.sequence)) {
+        applySnapshot(firstLiveSnapshot);
+      }
+      if (!saved.value) { state.pending = null; state.feedback = null; }
     } catch {
       if (!isCurrent()) return;
       if (!state.pending && !state.snapshot) {
         state.feedback = {kind:'error',action:'get',detail:'No se pudo cargar tu caja.'};
       }
     } finally {
+      firstLiveSnapshot = null;
       state.busy = false;
       paint();
     }
@@ -198,12 +214,17 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let enteringPin = false;
   let lastFeedback, stopWatching;
   let expenseBase, closeBase;
+  function stopWatch() { stopWatching?.(); stopWatching = null; }
+  function startWatch() {
+    if (!active() || !watch || stopWatching) return;
+    stopWatching = watch(session.receive, stopWatch);
+  }
   function watchConfirmed() {
-    if (!active() || !watch || stopWatching || !session.state.snapshot) return;
-    stopWatching = watch(session.receive, () => { stopWatching?.(); stopWatching = null; });
+    if (session.state.snapshot) startWatch();
+    else stopWatch();
   }
   function resume() {
-    if (!document.hidden && active() && !stopWatching) session.load().then(watchConfirmed);
+    if (!document.hidden && active() && !stopWatching && !session.state.busy) session.load().then(watchConfirmed);
   }
   let noticeTimer, aliasTimer;
   const session = createCashboxSession({uid,call,newId,isCurrent:active,onChange:paint,onRestore:restore,onCommit:committed});
@@ -335,7 +356,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   function paint(state) {
     const {snapshot,pending,busy} = state;
-    const locked = busy || Boolean(pending);
+    const locked = !state.draftReady || Boolean(pending) || (busy && Boolean(snapshot));
     for (const el of refs.serviceForm.querySelectorAll('input,select,button')) el.disabled = locked;
     const amount = readPesos(refs.amount.value);
     const requiresReceiver = amount >= 10000000;
@@ -475,6 +496,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   paint(session.state);
   bind(document,'visibilitychange',resume);
   bind(window,'online',resume);
+  startWatch();
   session.load().then(watchConfirmed);
   return {dispose() {
     stopWatching?.();
