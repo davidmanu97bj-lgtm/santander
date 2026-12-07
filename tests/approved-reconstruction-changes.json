@@ -114,8 +114,8 @@
       "reason": "Solicitud del usuario 07/10/2026: mayor fluidez al abrir comprobantes y dashboard; evita doble render de la misma vista por snapshot. Sin cambios en cálculos, saldos ni permisos."
     },
     "subscribeAdminDashboard": {
-      "hash": "1c0aecd550d26e9fa5f5c813fb438483309490174131f81fc38a19993b9e7d6d",
-      "reason": "La administración consulta la caja y los cierres por chofer, incluidos los reintegros de David, junto al historial anterior."
+      "hash": "14c27c4c740a546f5b81c65c15067c81e540d524d273c5b11c79a1ed7d778c95",
+      "reason": "El panel conserva las diez colecciones y espera su confirmación. Al recibir cambios de Firestore procesa las filas afectadas y mantiene el orden de la consulta. Las pruebas de carga comprueban altas, modificaciones, bajas, confirmación de caché y aislamiento de sesiones."
     },
     "startSplash": {
       "hash": "32da713c180bf09a7e82c6119ce411ecbaec70a9c9a403d12dfd2174fcb6d4ef",

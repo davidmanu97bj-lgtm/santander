@@ -76,6 +76,52 @@ test('el listener procesa modificaciones y bajas; ignora metadatos y respuestas 
   assert.equal(assigns,3);assert.equal(stopped,1);assert.equal(load.errors.size,0);
 });
 
+test('Admin conserva el orden y solo normaliza los movimientos que cambian', () => {
+  const listeners = new Map();
+  const load = createLoad(['payments']);
+  let normalized = 0, renders = 0;
+  const ctx = vm.createContext({
+    db:{}, authGeneration:1, dashboardLoad:load, adminUnsubscribers:[], adminSnapshotReady:new Set(),
+    adminWorkspace:null, isAdminProfile:()=>true, unsubscribeAdminDashboard(){},
+    collection:(_, name)=>name, onSnapshot:(name, options, receive)=>{listeners.set(name, receive);return ()=>{};},
+    scheduleDashboardRender:()=>renders++, renderAdminDashboardUpdates(){},
+    ROOT_COLLECTIONS:{payments:'payments',expenses:'expenses',uber:'uber',closures:'closures',
+      debts:'debts',debtPayments:'debtPayments',advances:'advances'}
+  });
+  for (const kind of ['Payment','Expense','Uber','Closure','Debt','DebtPayment','Advance']) {
+    ctx['normalize'+kind+'Record'] = (id, data)=>{ normalized++; return {id, ...data}; };
+  }
+  vm.runInContext(declaration('subscribeAdminDashboard'), ctx);
+  ctx.subscribeAdminDashboard();
+  const emit = listeners.get('payments');
+  const doc = (id, amount=1)=>({id:String(id), data:()=>({amount})});
+  const docs = Array.from({length:1000}, (_, i)=>doc(i));
+  emit({docs,size:docs.length,docChanges:()=>[],metadata:{fromCache:true}});
+  const previous = ctx.adminPayments;
+  assert.equal(normalized, 1000);
+  assert.equal(load.complete(), false);
+  function update(changes, size=1000) {
+    emit({size, get docs(){throw Error('Nueva lectura completa del historial');},
+      docChanges:()=>changes,metadata:{fromCache:false}});
+  }
+  update([]);
+  assert.equal(load.complete(), true);
+  assert.equal(renders, 2, 'se muestra el saldo confirmado aunque los datos no hayan cambiado');
+  assert.equal(ctx.adminPayments, previous);
+  update([{type:'modified',doc:doc(71, 400),oldIndex:71,newIndex:71}]);
+  assert.equal(normalized, 1001);
+  assert.equal(ctx.adminPayments[71].amount, 400);
+  assert.equal(previous[71].amount, 1);
+  assert.equal(ctx.adminPayments[80], previous[80]);
+  update([{type:'removed',doc:doc(0),oldIndex:0,newIndex:-1},
+    {type:'added',doc:doc('new'),oldIndex:-1,newIndex:3}]);
+  assert.deepEqual(Array.from(ctx.adminPayments.slice(0, 5), row=>row.id), ['1','2','3','new','4']);
+  assert.equal(normalized, 1002);
+  ctx.authGeneration++;
+  update([{type:'modified',doc:doc(1,99),oldIndex:0,newIndex:0}]);
+  assert.equal(normalized, 1002);
+});
+
 function authHarness(profile) {
   const counts={driver:0,closures:0,admin:0,cashbox:0,signOut:0,shown:[]};
   const noop=()=>{};
@@ -127,6 +173,17 @@ test('un cambio real de rol inicia el panel correcto y conserva la desactivació
   assert.equal(admin.counts.cashbox,0);assert.equal(admin.counts.driver,0);assert.equal(admin.counts.admin,1);
   const inactive=authHarness(Promise.resolve({role:'chofer',active:false}));await inactive.ctx.callback(inactive.ctx.auth.currentUser);
   assert.equal(inactive.counts.signOut,1);assert.deepEqual(inactive.counts.shown,[]);
+});
+test('Admin abre Tu equipo sin iniciar la vista de saldos que ya no está en la pantalla', async () => {
+  const {ctx,counts}=authHarness(Promise.resolve({role:'admin'}));
+  const byId=ctx.$;
+  ctx.$=id=>id==='teamRealtimeList' ? null : byId(id);
+  let legacyRequests=0;
+  ctx.subscribeTeamRealtimeDashboard=()=>legacyRequests++;
+  await ctx.callback(ctx.auth.currentUser);
+  assert.deepEqual(counts.shown,['app']);
+  assert.equal(counts.admin,1);
+  assert.equal(legacyRequests,0);
 });
 test('ARCA comparte solicitudes en curso, refresca al vencer y separa sesiones', async () => {
   let now=1000,calls=0;const response=deferred();

@@ -14,10 +14,12 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js" crossorigin />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js" crossorigin />
+  <link rel="modulepreload" href="./firebase-config.js?v=20260824-15" />
+  <link rel="modulepreload" href="./auth-session.js?v=20260914-web-only-1" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
-  <script type="module" async src="./login-entry.js?v=20260921-release-number-2"></script>
+  <script>import("./login-entry.js?v=20261206-ingreso");</script>
   <script type="module" src="./mobile-viewport.js"></script>
-  <link rel="modulepreload" href="./app.js?v=20261204-caja-viva" />
+  <link rel="modulepreload" href="./app.js?v=20261206-ingreso" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -142,7 +144,7 @@
 <section id="loginScreen" class="login-screen hidden" aria-label="Ingresar a EXPLORA">
   <form id="loginForm" class="login-card" autocomplete="off" onsubmit="return false">
     <div class="explora-login-brand">
-      <span class="explora-wordmark explora-login-brand-image"><img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span>
+      <span class="explora-wordmark explora-login-brand-image"><img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span>
     </div>
     <div class="explora-login-intro"><h1>Acceso a Explora</h1><p>Ingresá con tu usuario y clave.</p></div>
     <div class="explora-login-field">
@@ -163,9 +165,9 @@
 
 <section id="app" class="app hidden">
   <header class="topbar">
-    <div class="brandline"><div class="brand-logo-shell"><span class="explora-wordmark topbar-logo"><img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></div><span id="operatorName" class="operator-greeting">Hola de nuevo!</span></div>
+    <div class="brandline"><div class="brand-logo-shell"><span class="explora-wordmark topbar-logo"><img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></div><span id="operatorName" class="operator-greeting">Hola de nuevo!</span></div>
     <div class="driver-brand" aria-label="Explora Iguazú, app del conductor">
-      <span class="explora-wordmark driver-brand-logo"><img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span>
+      <span class="explora-wordmark driver-brand-logo"><img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span>
     </div>
     <button id="driverProfileBtn" class="driver-profile-button" type="button" aria-label="Abrir perfil"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2Z"/></svg></button>
   </header>
@@ -232,7 +234,7 @@
         <symbol id="cb-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4v.2"/></symbol>
       </defs></svg>
       <header class="cb-header">
-        <img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
+        <img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
         <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div><strong data-cb="name"></strong><span>Chofer · <button data-cb="logout" class="cb-text" type="button">Salir</button></span></div></div>
       </header>
       <section class="cb-card">
@@ -294,7 +296,7 @@
     <div id="driverDashboard" hidden>
       <section id="principalView" class="principal-view">
         <div class="institutional-hero" role="group" aria-label="Explora · Iguazú Viajes y Servicios">
-          <img src="./assets/explora-home-reference.png" alt="" width="864" height="1536">
+          <img loading="lazy" decoding="async" src="./assets/explora-home-reference.png" alt="" width="864" height="1536">
           <button id="homeLogoutBtn" class="home-logout" type="button">Salir</button>
         </div>
         <p id="homeDriverGreeting" class="home-driver-greeting">Hola, chofer</p>
@@ -412,7 +414,7 @@
 </div>
 <div id="chargeModal" class="modal charge-screen hidden" role="dialog" aria-modal="true" aria-labelledby="chargeTitle">
   <div class="modal-card charge-screen-card">
-    <div class="charge-brand"><span class="explora-wordmark charge-brand-logo"><img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></div>
+    <div class="charge-brand"><span class="explora-wordmark charge-brand-logo"><img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></div>
     <button class="charge-back" type="button" data-close="chargeModal">‹ Cobros</button>
     <div class="charge-heading"><span id="chargeIcon" class="charge-icon" aria-hidden="true"></span><div><h2 id="chargeTitle">Nuevo cobro</h2><p id="chargeIntro"></p></div></div>
     <form id="chargeForm" novalidate><div id="chargeStepLabel" class="charge-step-label" role="status" aria-live="polite"></div><div class="charge-step-track" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><section data-charge-step="0" class="charge-step">
@@ -629,7 +631,7 @@
 
 <div id="expenseModal" class="modal hidden" data-tone="expense" role="dialog" aria-modal="true" aria-labelledby="expenseTitle">
   <div class="charge-screen-card">
-    <header class="charge-brand"><span class="explora-wordmark charge-brand-logo"><img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></header>
+    <header class="charge-brand"><span class="explora-wordmark charge-brand-logo"><img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></header>
     <button type="button" class="charge-back" data-close="expenseModal">‹ Inicio</button>
     <div class="charge-heading"><span class="charge-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V3h10v18M4 10h10M2 21h14M14 7h2l4 4v7a1 1 0 0 0 2 0V8l-4-4"/></svg></span><div><h2 id="expenseTitle">Cargar gasto</h2><p>Elegí el gasto y adjuntá su comprobante.</p></div></div>
     <form id="expenseForm" novalidate>
@@ -710,7 +712,7 @@
 
 <div id="uberModal" class="modal hidden" data-tone="cash" role="dialog" aria-modal="true" aria-labelledby="uberTitle">
   <div class="modal-card charge-screen-card">
-    <div class="charge-brand"><span class="explora-wordmark charge-brand-logo"><img src="./assets/explora-logo.png?v=20260913-identidad-explora" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></div>
+    <div class="charge-brand"><span class="explora-wordmark charge-brand-logo"><img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809" decoding="async"></span></div>
     <button class="charge-back" type="button" data-close="uberModal">‹ Inicio</button>
     <div class="charge-heading"><span class="charge-icon uber-heading-icon" aria-hidden="true"><img src="./assets/uber-logo.svg?v=20260913-identidad-explora" alt="" width="72" height="25"></span><div><h2 id="uberTitle">Liquidar UBER</h2><p id="uberWeekCaption"></p></div></div>
     <form id="uberForm" novalidate>
@@ -925,6 +927,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-<script type="module" src="./app.js?v=20261204-caja-viva"></script>
+<script type="module" src="./app.js?v=20261206-ingreso"></script>
 </body>
 </html>

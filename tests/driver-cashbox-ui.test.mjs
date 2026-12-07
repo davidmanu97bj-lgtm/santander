@@ -22,6 +22,41 @@ function harness(call) {
   return {create,store};
 }
 
+test('abre la consulta de caja junto con la recuperación local y habilita el borrador antes del saldo',async()=>{
+  const recovery=Promise.withResolvers(), verification=Promise.withResolvers();
+  const requests=[];
+  const session=createCashboxSession({uid:'chofer',store:{read:()=>recovery.promise},call:input=>{
+    requests.push(input);
+    return verification.promise;
+  }});
+  const loading=session.load();
+  assert.deepEqual(requests,[{action:'get'}]);
+  assert.equal(session.state.draftReady,false);
+  const first={...initial,sequence:1};
+  const updated={...first,revision:2,sequence:2,revenue:10,net:10,toDavid:5,serviceCount:1};
+  session.receive(updated);
+  recovery.resolve(null);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(session.state.draftReady,true);
+  assert.equal(session.state.snapshot,null);
+  await session.submit('service',trip);
+  assert.deepEqual(requests,[{action:'get'}]);
+  verification.resolve(first);
+  await loading;
+  assert.deepEqual(session.state.snapshot,updated);
+});
+
+test('descarta el saldo adelantado si el servidor rechaza la apertura',async()=>{
+  const verification=Promise.withResolvers();
+  const session=harness(()=>verification.promise).create();
+  const loading=session.load();
+  session.receive({...initial,sequence:1});
+  verification.reject(Object.assign(new Error('No habilitado'),{code:'functions/permission-denied'}));
+  await loading;
+  assert.equal(session.state.snapshot,null);
+  assert.equal(session.state.feedback.kind,'error');
+});
+
 test('importes en pesos, miles y centavos sin interpretar texto inválido como cero', () => {
   for (const [text,expected] of [['20.000',20000],['50000',50000],['20.000,25',20000.25],['4,5',4.5],['4.25',4.25],['0',0]]) assert.equal(readPesos(text),expected);
   for (const invalid of ['','-2','12a','1.2.3','2,001']) assert.equal(readPesos(invalid),null);

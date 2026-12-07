@@ -7,11 +7,14 @@ const approved=JSON.parse(fs.readFileSync(new URL('./approved-reconstruction-cha
 const normalize=s=>s.replace(/\r\n/g,'\n');
 const expectedHash=(section,key,fallback)=>{const change=approved[section][key];if(change)assert.ok(change.reason.length>30,key);return change ? change.hash : fallback;};
 const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+const loginSource=normalize(fs.readFileSync(new URL('../login-entry.js',import.meta.url),'utf8'));
+const loginFunctions=new Set(['safeUsername','directLoginEmails','isCredentialError','signInFromLogin','loginErrorMessage']);
 const hash=s=>createHash('sha256').update(typeof s==='string' ? normalize(s) : s.includes(0) ? s : Buffer.from(s.toString('utf8').replace(/\r\n/g,'\n'))).digest('hex');
 test('regresión: funciones originales y cambios expresamente aprobados',()=>{
  for(const [name,expected] of Object.entries(baseline.functions)) {
-  const start=source.search(new RegExp(`^(?:async )?function ${name}\\(`,'m'));
-  assert.ok(start>=0,name);assert.equal(hash(source.slice(start,source.indexOf('\n}',start)+2)),expectedHash('functions',name,expected),name);
+  const code=loginFunctions.has(name)?loginSource:source;
+  const start=code.search(new RegExp(`^(?:async )?function ${name}\\(`,'m'));
+  assert.ok(start>=0,name);assert.equal(hash(code.slice(start,code.indexOf('\n}',start)+2)),expectedHash('functions',name,expected),name);
  }
 });
 test('regresión: formularios originales y cierre único aprobado',()=>{
