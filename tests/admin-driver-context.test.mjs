@@ -243,6 +243,24 @@ test('la vista reutiliza el historial entre clics y se actualiza con cada snapsh
   assert.equal(c.adminWorkspaceState().movements[0].amount,900);
 });
 
+test('Tu equipo abre sin preparar filas históricas y conserva el snapshot que corresponde a cada vista',()=>{
+  const {context:c}=fixture();
+  let classified=0;
+  c.classifyRecordedCharge=()=>{classified++;return {label:'Viaje'};};
+  c.adminPayments=[{id:'first',driverUid:'auth-a',amount:100,method:'cash'}];
+  const first=c.adminWorkspaceState();
+  c.adminPayments=[{id:'second',driverUid:'auth-b',amount:200,method:'digital'}];
+  c.adminDrivers=c.adminDrivers.filter(d=>d.uid!=='auth-a');
+  const second=c.adminWorkspaceState();
+  assert.equal(classified,0);
+  assert.equal(first.movements[0].driverUid,'profile-a');
+  assert.equal(first.movements[0].id,'first');
+  assert.equal(second.movements[0].id,'second');
+  assert.equal(classified,2);
+  assert.equal(second.movements,second.movements);
+  assert.equal(classified,2);
+});
+
 test('la vista descarta caché al cambiar mes, sesión, permisos o sincronización',()=>{
   const {context:c}=fixture();c.monthlyChargeMonth=()=> '2026-10';
   let previous=c.adminWorkspaceState();c.monthlyChargeMonth=()=> '2026-11';

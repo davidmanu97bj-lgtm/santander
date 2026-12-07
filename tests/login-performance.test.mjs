@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const entry=fs.readFileSync(new URL('../login-entry.js',import.meta.url),'utf8');
+const credentialFunctions=new Set(['safeUsername','directLoginEmails','isCredentialError','signInFromLogin','loginErrorMessage']);
 function declaration(name) {
-  const start=source.search(new RegExp(`^(?:async )?function ${name}\\(`,'m'));
-  assert.ok(start>=0,name);return source.slice(start,source.indexOf('\n}',start)+2);
+  const code=credentialFunctions.has(name)?entry:source;
+  const start=code.search(new RegExp(`^(?:async )?function ${name}\\(`,'m'));
+  assert.ok(start>=0,name);return code.slice(start,code.indexOf('\n}',start)+2);
 }
 function load(ctx,...names) { vm.runInContext(names.map(declaration).join('\n'),ctx); }
 const credentialError=()=>Object.assign(new Error('Credenciales'),{code:'auth/invalid-credential'});
@@ -31,6 +34,24 @@ test('usuario habitual entra directamente sin esperar la consulta de aliases',as
   const result=await ctx.signInFromLogin(' Daniela ','prueba-local');
   assert.equal(result.email,'daniela@explora.local');assert.equal(result.password,'prueba-local');
   assert.deepEqual(calls,['daniela@explora.local']);assert.deepEqual(lookups,[]);
+});
+
+test('el acceso temprano consulta aliases heredados al estar listo Firestore y conserva el intento directo',async()=>{
+  const attempted=[],lookups=[];
+  const ctx=vm.createContext({auth:{},USER_EMAIL_DOMAIN:'explora.local',LOGIN_ALIASES:{},
+    signInWithEmailAndPassword:async(_,email)=>{attempted.push(email);if(email==='legacy@example.test')return {email};throw credentialError();}});
+  const start=entry.indexOf('let supplyLoginAliasLookup;');
+  const end=entry.indexOf('export {safeUsername');
+  assert.ok(start>=0 && end>start);
+  vm.runInContext(entry.slice(start,end),ctx);
+  const signIn=ctx.signInFromLogin('anterior','clave');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(attempted,['anterior@explora.local']);
+  ctx.lookup=async username=>{lookups.push(username);return ['anterior@explora.local','legacy@example.test'];};
+  vm.runInContext('supplyLoginAliasLookup(lookup)',ctx);
+  assert.equal((await signIn).email,'legacy@example.test');
+  assert.deepEqual(attempted,['anterior@explora.local','legacy@example.test']);
+  assert.deepEqual(lookups,['anterior']);
 });
 
 test('un alias anterior sigue funcionando y no repite el primer intento fallido',async()=>{
