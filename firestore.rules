@@ -436,6 +436,7 @@ service cloud.firestore {
 
     match /gastos/{expenseId} {
       function policyExpense(d) { return d.get('receiptFlowVersion', '') == 'gross_expense_policy_v3'; }
+      function isCashboxExpense(d) { return d.get('settlementModel', '') == 'driver_net_half_v1'; }
       function expenseRefundRate(d) {
         let type = d.get('expenseType', '');
         return type in ['service','combustible','lavadero','patente','seguro_auto','control_municipal','vtv','peaje'] ? 0.5
@@ -458,19 +459,19 @@ service cloud.firestore {
           && d.receiptPath == d.proofPath && d.status == 'active';
       }
       allow read: if isAdmin() || owns(resource.data);
-      allow create: if financialReceiptCreateAllowed() && (isAdmin() || (signedIn() && owns(request.resource.data)
+      allow create: if financialReceiptCreateAllowed() && !isCashboxExpense(request.resource.data) && (isAdmin() || (signedIn() && owns(request.resource.data)
         && request.resource.data.get('expenseType', '') in ['combustible','lavadero','seguro_auto','control_municipal','vtv','peaje']
         && request.resource.data.get('expensePaymentMethod', 'cash') == 'cash'
         && request.resource.data.get('settlementRuleVersion', '') == 'net_wallets_cashbox_10_v1'
         && policyExpense(request.resource.data) && validExpensePolicy(request.resource.data)));
-      allow update: if financialReceiptUpdateAllowed() && (isAdmin() || (
+      allow update: if financialReceiptUpdateAllowed() && !isCashboxExpense(resource.data) && !isCashboxExpense(request.resource.data) && (isAdmin() || (
         signedIn() && owns(resource.data) && owns(request.resource.data)
         && ownershipFieldsUnchanged() && adminFieldsUnchanged()
         && (policyExpense(resource.data)
           ? request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdAt'])
           : !policyExpense(request.resource.data))
       ));
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && !isCashboxExpense(resource.data);
     }
 
     match /prestamos_operativos/{loanId} {

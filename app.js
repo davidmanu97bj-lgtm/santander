@@ -638,7 +638,6 @@ function normalizePaymentRecord(id, item = {}) {
     id,
     amount: recordAmount(item),
     method,
-    ...(item.source === "admin_cashbox" ? {cashboxPaymentMethod: rawMethod} : {}),
     type,
     adjustmentDirection,
     service: item.service || item.serviceDescription || item.categoryLabel || (method === "driver_collected" ? "Servicio cobrado por el chofer" : method === "cash" ? "Cobro en efectivo" : "Cobro digital"),
@@ -7261,7 +7260,7 @@ function adminWorkspaceState() {
     for(const r of payments.filter(r=>!movementIsDeleted(r)&&!r.migrationVersion)){
       const adjustment=isSettlementAdjustment(r)||isReimbursementCompensation(r);
       if(r.source==='admin_cashbox')movements.push(row(r,'driver_collected','Ingreso · Caja 50/50',
-        (r.cashboxPaymentMethod==='cash'?'Efectivo':'Digital')+' · Recibió '+(r.moneyHolder==='explora'?'David':'el chofer')));
+        (r.paymentMethod==='cash'?'Efectivo':'Digital')+' · Recibió '+(r.moneyHolder==='explora'?'David':'el chofer')));
       else if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
       else if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
       else if(['cash','digital'].includes(r.method))movements.push({...row(r,r.method,'Cobro de viaje',r.method==='cash'?'Efectivo':'Digital'),chargeClassification:classifyRecordedCharge(r)});
@@ -7343,7 +7342,8 @@ function openAdminDigitalExpense(driverUid = '') {
   lockAdminDriverSelection('adminExpenseDriver', driverUid);
   syncAdminReceiptChoice('adminExpenseNoReceipt', 'adminExpenseProof');
   const option = (id, label) => '<option value="' + escapeHtml(id) + '">' + escapeHtml(label) + '</option>';
-  const regular = ExploraExpensePolicy.types.filter(type => !adminFixedExpenses.has(type.id) && !monthlyChargeConcept(type.id));
+  const regular = ExploraExpensePolicy.types.filter(type => type.id !== 'prestamo' &&
+    !adminFixedExpenses.has(type.id) && !monthlyChargeConcept(type.id));
   $('adminExpenseType').innerHTML =
     '<optgroup label="Gastos de Caja">' + regular.map(type => option(type.id, type.label)).join('') + '</optgroup>' +
     '<optgroup label="Cargas mensuales">' + cashboxMonthlyExpenses.map(item => option(item.category, item.label)).join('') + '</optgroup>';
