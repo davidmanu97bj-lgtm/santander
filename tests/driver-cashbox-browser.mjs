@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {createRequire} from 'node:module';
 import {chromium,webkit} from 'playwright';
 import {randomInt} from 'node:crypto';
 import {mock} from 'node:test';
@@ -47,6 +48,52 @@ try {
   assert.equal(await cb('editExpenses').count(),0);
   async function expectText(name, expected) {
     await page.waitForFunction(([key,text]) => document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===text,[name,expected.replace(/\s/g,'')]);
+  }
+  async function expectExpenseKeyboard(fieldName,height,offsetTop) {
+    const field = cb(fieldName);
+    assert.equal(await field.evaluate(input => input === document.activeElement),true);
+    const card = page.locator('#driverCashbox .cb-new-expense');
+    const padding = await card.evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
+    const normalPadding = await page.locator('#driverCashbox .cb-card').first()
+      .evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
+    assert.ok(padding > normalPadding,'Nuevo gasto tiene espacio adicional debajo en móvil');
+    // Start from a low field before the software keyboard covers the bottom of the screen.
+    await field.evaluate((input,{height,offsetTop}) => {
+      if (!input.closest('dialog[open]')) window.scrollBy(0,input.getBoundingClientRect().top - (height + offsetTop));
+      Object.defineProperties(visualViewport,{
+        height:{configurable:true,value:height},
+        offsetTop:{configurable:true,value:offsetTop}
+      });
+      visualViewport.dispatchEvent(new Event('resize'));
+    },{height,offsetTop});
+    await page.waitForFunction(name => {
+      const form=document.querySelector('[data-cb="expenseEntryForm"]');
+      const top=visualViewport.offsetTop, bottom=top+visualViewport.height;
+      const visible=element => {
+        const rect=element.getBoundingClientRect();
+        return rect.height>0 && rect.top>=top && rect.bottom<=bottom;
+      };
+      const controls=[name,'cancelExpense','confirmExpense'].map(key=>form.querySelector('[data-cb="'+key+'"]'));
+      const tappable=controls.slice(1).every(button => {
+        const rect=button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
+      });
+      const dialog=form.closest('dialog[open]');
+      if (dialog) {
+        const rect=dialog.getBoundingClientRect();
+        if (Math.abs(rect.top+rect.height/2 - (top+visualViewport.height/2))>2 ||
+            Math.abs(rect.left+rect.width/2 - innerWidth/2)>2) return false;
+      }
+      return tappable && controls.every(visible) && (form.offsetHeight+24>visualViewport.height || visible(form));
+    },fieldName,{timeout:5000});
+    assert.equal(await field.evaluate(input => input === document.activeElement),true);
+    assert.equal(await cb('confirmExpense').isEnabled(),true);
+    assert.equal(await card.evaluate(el => parseFloat(getComputedStyle(el).paddingBottom)),padding);
+    await page.evaluate(() => {
+      delete visualViewport.height;
+      delete visualViewport.offsetTop;
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
   }
   await expectText('direction','Tu parte');
   assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
@@ -104,6 +151,7 @@ try {
     assert.equal(await cb('expenseEntryForm').evaluate(form => !form.closest('dialog') && !form.hidden),true);
     assert.equal(await cb('expenseEntryAmount').inputValue(),'');
     assert.equal(await cb('expensePin').isVisible(),false);
+    assert.equal(await cb('confirmExpense').innerText(),'Confirmar');
     await cb('expenseEntryAmount').fill(String(value));
     assert.equal(await cb('expenseEntryAmount').inputValue(),new Intl.NumberFormat('es-AR').format(value));
     await cb('confirmExpense').click();
@@ -166,7 +214,9 @@ try {
   assert.equal(trips.length,1);
   assert.equal(trips[0].invoiceRequest.customer.name,'Pasajero de prueba');
   let testTime = Date.UTC(2030,11,12,15);
-  mock.method(Date,'now',() => testTime);
+  const backend = createRequire(import.meta.url)('../functions/driver-cashbox.js');
+  const driverCashbox = backend.driverCashbox;
+  mock.method(backend,'driverCashbox',options => driverCashbox({...options,now:testTime}));
   await page.clock.setFixedTime(new Date(testTime));
   await page.reload();
   const fixedAmounts = [
@@ -179,15 +229,30 @@ try {
   const seguro = page.locator('[data-expense-category="seguro_auto"]');
   await page.locator('[data-expense-category="lavadero"]').tap();
   await cb('expenseEntryAmount').fill('1250');
+  await expectExpenseKeyboard('expenseEntryAmount',320,24);
   for (const [category,amount] of fixedAmounts) {
     const button = page.locator('[data-expense-category="'+category+'"]');
     await button.tap();
     assert.equal(await monthlyDialog.evaluate(dialog => dialog.matches(':modal')),true);
     assert.equal(await cb('expensePin').evaluate(input => input === document.activeElement &&
       input.closest('dialog')?.matches(':modal')),true,'El primer toque enfoca el PIN de '+category);
-    assert.equal(await cb('expenseEntryAmount').isEditable(),false);
-    assert.equal(await cb('expenseEntryAmount').inputValue(),amount);
+    assert.equal((await button.locator('small').first().innerText()).replace(/\s/g,''),'$'+amount);
+    assert.equal(await cb('expenseEntryAmount').isVisible(),false);
+    assert.equal(await monthlyDialog.getByRole('button',{name:'Aceptar',exact:true}).count(),1);
+    assert.equal(await monthlyDialog.getByRole('button',{name:'Cancelar',exact:true}).count(),1);
+    const visibleLabels = (await monthlyDialog.innerText()).trim().split(/\s+/).sort();
+    assert.deepEqual(visibleLabels,['Aceptar','Cancelar','PIN']);
+    const backdrop = await monthlyDialog.evaluate(dialog => getComputedStyle(dialog,'::backdrop').backgroundColor);
+    const channels = backdrop.match(/[\d.]+/g).map(Number);
+    assert.ok(channels.length===4 && channels[0]===channels[1] && channels[1]===channels[2] &&
+      channels[3]>0 && channels[3]<1,'Fondo gris translúcido: '+backdrop);
+    assert.equal(await monthlyDialog.evaluate(dialog => document.elementFromPoint(1,1)===dialog),true,
+      'El modal cubre el fondo hasta el borde de la pantalla');
     assert.equal(await cb('confirmExpense').isDisabled(),true);
+    if (category==='seguro_auto') {
+      await cb('expensePin').fill(testExpensePin);
+      await expectExpenseKeyboard('expensePin',215,52);
+    }
     await cb('cancelExpense').tap();
     assert.equal(await monthlyDialog.isVisible(),false);
   }
@@ -222,14 +287,26 @@ try {
   await seguro.tap();
   await cb('expensePin').fill(testExpensePin);
   await cb('confirmExpense').tap();
-  await expectText('expenses','-$50.000');
+  await monthlyDialog.waitFor({state:'hidden'});
+  await expectText('expenses','−$50.000');
   assert.equal(await seguro.isDisabled(),true);
+  for (const [category] of fixedAmounts.filter(([id]) => id!=='seguro_auto')) {
+    await page.locator('[data-expense-category="'+category+'"]').tap();
+    await cb('expensePin').fill(testExpensePin);
+    await cb('confirmExpense').tap();
+    await monthlyDialog.waitFor({state:'hidden'});
+  }
   const inspection = await page.request.post(base+'/__preview__/api',{data:{action:'inspect'}});
   const finalRecords = (await inspection.json()).records;
-  const monthsPaid = Object.entries(finalRecords)
-    .filter(([key,record]) => key.startsWith('driver_cashbox_operations/') && record.action==='expense' && record.category==='seguro_auto')
-    .map(([,record]) => record.expenseMonth).sort();
+  const receipts = Object.entries(finalRecords)
+    .filter(([key,record]) => key.startsWith('driver_cashbox_operations/') && record.action==='expense')
+    .map(([,record]) => record);
+  const monthsPaid = receipts.filter(record=>record.category==='seguro_auto').map(record=>record.expenseMonth).sort();
   assert.deepEqual(monthsPaid,['2030-12','2031-01']);
+  for (const [category,amount] of fixedAmounts) {
+    const paid = receipts.filter(record=>record.expenseMonth==='2031-01' && record.category===category);
+    assert.deepEqual(paid.map(record=>record.amountCents),[Number(amount.replaceAll('.',''))*100]);
+  }
   console.log('Recorrido móvil completo, PIN mensual, renovación, reparto y cierre verificados.');
 } finally {
   mock.restoreAll();
