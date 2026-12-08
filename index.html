@@ -19,7 +19,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>import("./login-entry.js?v=20261206-ingreso");</script>
   <script type="module" src="./mobile-viewport.js?v=20261208-teclado-gastos"></script>
-  <link rel="modulepreload" href="./app.js?v=20261208-popup-mensual" />
+  <link rel="modulepreload" href="./app.js?v=20261208-popup-gasto-detalle" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -135,7 +135,7 @@
   <link rel="stylesheet" href="./admin-workspace.css?v=20261208-caja-compartida" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-popup-teclado" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-popup-gasto-detalle" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -228,7 +228,6 @@
         <symbol id="cb-route" viewBox="0 0 24 24"><path d="M4 18h11a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h11m-3-3 3 3-3 3"/></symbol>
         <symbol id="cb-wallet" viewBox="0 0 24 24"><path d="M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13v3M21 11h-5v4h5"/></symbol>
         <symbol id="cb-pay" viewBox="0 0 24 24"><path d="M6 17 17 6M7 6h10v10"/></symbol>
-        <symbol id="cb-collect" viewBox="0 0 24 24"><path d="M17 6 6 17m10 0H6V7"/></symbol>
         <symbol id="cb-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
         <symbol id="cb-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4v.2"/></symbol>
       </defs></svg>
@@ -269,9 +268,9 @@
         <div class="cb-row"><span>Recaudación total</span><strong data-cb="revenue">—</strong></div>
         <div class="cb-row"><span>Gastos totales</span><strong data-cb="expenses">—</strong></div>
         <div class="cb-row cb-subtotal"><span>Total</span><strong data-cb="net">—</strong></div>
-        <div data-cb="balance" class="cb-balance">
-          <span><svg aria-hidden="true"><use data-cb="directionIcon" href="#cb-check"/></svg><span data-cb="direction">Cargando caja…</span></span>
-          <strong data-cb="driverShare">—</strong>
+        <div data-cb="balance" class="cb-balance" hidden>
+          <span><svg aria-hidden="true"><use href="#cb-pay"/></svg><span data-cb="direction">Tu parte</span></span>
+          <strong data-cb="driverShare"></strong>
         </div>
         <button data-cb="close" type="button" class="cb-close" aria-controls="cbCloseForm" aria-expanded="false" disabled>CERRAR MI CAJA</button>
         <form id="cbCloseForm" data-cb="closeForm" class="cb-close-form" autocomplete="off" hidden>
@@ -288,19 +287,17 @@
           <p class="cb-field-note">Una vez por mes</p>
           <div class="cb-expense-options" data-cb="monthlyExpenseOptions" role="group" aria-label="Gastos mensuales"></div>
         </div>
-        <dialog id="cbMonthlyExpenseDialog" data-cb="monthlyExpenseDialog" class="cb-monthly-dialog" aria-labelledby="cbExpensePinLabel"></dialog>
-        <form data-cb="expenseEntryForm" id="cbExpenseEntry" class="cb-close-form cb-expense-entry" aria-labelledby="cbExpenseEntryTitle" autocomplete="off" novalidate hidden>
-          <section data-cb="expenseDetails">
-            <strong data-cb="expenseEntryTitle" id="cbExpenseEntryTitle"></strong>
-            <label for="cbEntryAmount">Monto del gasto</label>
-            <span class="cb-money-field">$ <input data-cb="expenseEntryAmount" id="cbEntryAmount" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
-            <p data-cb="expenseEntryError" id="cbEntryAmountHint" class="cb-field-note" role="status" hidden>Ingresá un monto mayor a cero y de hasta $100.000.000.</p>
-          </section>
-          <label data-cb="expensePinField" hidden><span id="cbExpensePinLabel">PIN</span>
-            <input data-cb="expensePin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" enterkeyhint="done">
-          </label>
-          <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmExpense" class="cb-secondary" disabled>Confirmar</button></div>
-        </form>
+        <dialog id="cbExpenseDialog" data-cb="expenseDialog" class="cb-expense-dialog" aria-labelledby="cbExpenseEntryTitle">
+          <form data-cb="expenseEntryForm" id="cbExpenseEntry" class="cb-close-form cb-expense-entry" autocomplete="off" novalidate>
+            <h3 data-cb="expenseEntryTitle" id="cbExpenseEntryTitle"></h3>
+            <section data-cb="expenseDetails">
+              <label for="cbEntryAmount">Monto del gasto</label>
+              <span class="cb-money-field">$ <input data-cb="expenseEntryAmount" id="cbEntryAmount" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
+              <p data-cb="expenseEntryError" id="cbEntryAmountHint" class="cb-field-note" role="status" hidden>Ingresá un monto mayor a cero y de hasta $100.000.000.</p>
+            </section>
+            <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmExpense" class="cb-secondary" disabled>Aceptar</button></div>
+          </form>
+        </dialog>
         <div data-cb="newExpenseNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </section>
     </section>
@@ -963,6 +960,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-  <script type="module" src="./app.js?v=20261208-popup-mensual"></script>
+  <script type="module" src="./app.js?v=20261208-popup-gasto-detalle"></script>
 </body>
 </html>

@@ -238,8 +238,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "fd67e40c568a24d23e79ff3cf1ac89e17fea099bf53aacae193eac1a53609113",
-      "reason": "Caja permite al administrador cargar ingresos y gastos brutos para un chofer, valida sus comprobantes y usa secretos independientes para el cierre y para los gastos mensuales fijos. Protege los movimientos de Caja ante las ediciones anteriores."
+      "hash": "c1c21c7047bed441a1f4bcba9c00f7bc8eeb000ad192b0444dbffe551063a62b",
+      "reason": "El chofer ingresa el monto de sus gastos mensuales. Su función de Caja usa el PIN para cerrar caja. Administración conserva su PIN para gastos fijos, la validación de comprobantes y la protección de los movimientos registrados."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",

@@ -57,9 +57,7 @@
 #driverCashbox .cb-close-form input { display:block; width:9ch; min-height:38px; margin:5px 0; padding:6px 9px; letter-spacing:.2em; border:1px solid #b9cdbf; border-radius:7px; background:#fbfcfb; font-size:16px; }
 #driverCashbox .cb-close-form > div { display:flex; justify-content:flex-end; gap:10px; }
 #driverCashbox .cb-subtotal { border-top:1px solid #dbe4dd; margin-top:8px; padding:7px 0 4px; font-weight:600; }
-#driverCashbox .cb-balance { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 11px; margin-top:4px; background:#eff2f0; border-radius:10px; color:#465e4e; }
-#driverCashbox .cb-balance[data-direction="pay"] { background:#eaf4ee; color:#174d36; }
-#driverCashbox .cb-balance[data-direction="collect"] { background:#f6efe4; color:#694d24; }
+#driverCashbox .cb-balance { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 11px; margin-top:4px; background:#eaf4ee; border-radius:10px; color:#174d36; }
 #driverCashbox .cb-balance > span { display:flex; gap:8px; align-items:center; font-weight:600; }
 #driverCashbox .cb-balance strong { text-align:right; font-size:clamp(17px,5.8vw,23px); line-height:1.1; letter-spacing:-.6px; overflow-wrap:anywhere; }
 #driverCashbox .cb-close { margin-top:12px; background:#fff; color:#244c38; border:1px solid #85a594; letter-spacing:.5px; font-size:12.5px; }
@@ -75,24 +73,23 @@
 #driverCashbox .cb-expense-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:10px; }
 #driverCashbox .cb-expense-options + .cb-field-note { margin-top:12px; padding-top:10px; border-top:1px solid #d9e2dc; }
 #driverCashbox .cb-expense-options button { min-height:44px; padding-inline:3px; overflow-wrap:anywhere; }
-#driverCashbox .cb-expense-options small { display:block; margin-top:2px; font-size:11px; font-weight:500; }
+#driverCashbox .cb-expense-options button[data-unpaid] { background:rgb(176 55 55 / 11%); border-color:#dbb8b8; color:#863535; }
 #driverCashbox .cb-expense-options button[data-paid] { background:rgb(48 153 92 / 12%); border-color:#b9d4c3; color:#246041; }
 #driverCashbox .cb-expense-check { margin-right:2px; font-weight:700; }
-#driverCashbox .cb-expense-options button[aria-expanded="true"] { border-color:#468a63; background:#e8f2eb; }
-#driverCashbox .cb-expense-entry section > strong { display:block; margin-bottom:8px; }
-#driverCashbox .cb-expense-entry .cb-money-field { justify-content:start; width:fit-content; }
-#driverCashbox .cb-expense-entry .cb-money-field input { min-height:26px; margin:0; padding:0; border:0; letter-spacing:normal; }
+#driverCashbox .cb-expense-entry h3 { margin:0 0 7px; font-size:18px; font-weight:650; line-height:1.2; }
+#driverCashbox .cb-expense-entry .cb-money-field { justify-content:start; }
+#driverCashbox .cb-expense-entry .cb-money-field input { flex:1; min-width:0; min-height:26px; margin:0; padding:0; border:0; letter-spacing:normal; text-align:left; }
 #driverCashbox .cb-expense-entry label + .cb-money-field { margin:4px 0 8px; }
-#driverCashbox .cb-monthly-dialog {
+#driverCashbox .cb-expense-dialog {
   position:fixed; inset:auto 0; top:calc(var(--explora-viewport-top, 0px) + var(--explora-visible-height, 100dvh) / 2);
   transform:translateY(-50%); width:min(300px,calc(100% - 28px)); max-height:calc(var(--explora-visible-height, 100dvh) - 24px);
-  margin:0 auto; overflow:auto; overscroll-behavior:contain; padding:20px; border:1px solid #c8d8ce;
+  margin:0 auto; overflow:auto; overscroll-behavior:contain; padding:14px 18px; border:1px solid #c8d8ce;
   border-radius:18px; background:#fff; color:#182820; box-shadow:0 18px 54px #102b1d35;
 }
-#driverCashbox .cb-monthly-dialog::backdrop { background:rgb(65 65 65 / 52%); }
-#driverCashbox .cb-monthly-dialog .cb-expense-entry { margin:0; padding:0; border:0; }
-#driverCashbox .cb-monthly-dialog label { font-size:16px; }
-#driverCashbox .cb-monthly-dialog input[type="password"] { width:100%; margin:6px 0 12px; }
+#driverCashbox .cb-expense-dialog::backdrop { background:rgb(65 65 65 / 52%); }
+#driverCashbox .cb-expense-dialog .cb-expense-entry { margin:0; padding:0; border:0; }
+#driverCashbox .cb-expense-dialog label { font-size:16px; }
+#driverCashbox .cb-expense-dialog .cb-notice button { display:none; }
 @media (max-width:359px) {
   #driverCashbox .cb-card { padding:14px 12px; }
 }

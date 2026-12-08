@@ -64,10 +64,9 @@ const PAGE_SIZE = 180;
 const DRIVER_CASHBOX_CLOSE_PIN = defineSecret("DRIVER_CASHBOX_CLOSE_PIN");
 const DRIVER_CASHBOX_EXPENSE_PIN = defineSecret("DRIVER_CASHBOX_EXPENSE_PIN");
 exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",
-  secrets:[DRIVER_CASHBOX_CLOSE_PIN,DRIVER_CASHBOX_EXPENSE_PIN]}, request =>
+  secrets:[DRIVER_CASHBOX_CLOSE_PIN]}, request =>
   require("./driver-cashbox").driverCashbox({db,request,businessId:PROJECT_ID,
     closePin:request.data?.action === "close" ? DRIVER_CASHBOX_CLOSE_PIN.value() : undefined,
-    expensePin:request.data?.action === "expense" && request.data.expenseMonth ? DRIVER_CASHBOX_EXPENSE_PIN.value() : undefined,
     isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
   })
 );

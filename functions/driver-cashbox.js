@@ -14,8 +14,8 @@ const {
 
 const MODEL = 'driver_net_half_v1';
 const adminMonthlyCategories = ['canon','patente'];
-const monthlyAmounts = new Map(cashboxMonthlyExpenses.map(({category,amount})=>[category,amount*100]));
-const expenseCategories = new Set(['lavadero','combustible','otro',...monthlyAmounts.keys()]);
+const adminMonthlyAmounts = new Map(cashboxMonthlyExpenses.map(({category,amount})=>[category,amount*100]));
+const expenseCategories = new Set(['lavadero','combustible','otro',...adminMonthlyAmounts.keys()]);
 const legacyExpenseFields = [
   ...monthlyExpenseOwnerFields,'expenseType','tipo','category','expensePaymentMethod','expenseMonth',
   'createdAt','createdAtMs','dayKey','amount','monto','isSimulated','createdBySimulation','verificationMode',
@@ -87,12 +87,15 @@ function normalize(data) {
       !keyPattern.test(operationId) || !Number.isSafeInteger(revision) || revision < 0) invalid('Falta identificar la operación y la versión de la caja.');
   const command = {action,cycleId,revision,operationId};
   if (action === 'close') return command;
+  if (action === 'expense' && adminMonthlyAmounts.has(data.category) && data.amount == null) {
+    invalid('Ingresá el importe del gasto. Si no aparece el campo de importe, recargá la Caja.');
+  }
   const amountCents = amountInCents(data.amount,action !== 'expenses');
   if (action === 'expenses') return {...command,amountCents};
   if (action === 'expense') {
     const {category,expenseMonth} = data;
     if (!expenseCategories.has(category)) invalid('Elegí un concepto de gasto válido.');
-    if (monthlyAmounts.has(category)) {
+    if (adminMonthlyAmounts.has(category)) {
       if (typeof expenseMonth !== 'string' || !validMonth(expenseMonth)) invalid('El gasto mensual necesita un mes válido.');
       return {...command,amountCents,category,expenseMonth};
     }
@@ -129,7 +132,7 @@ function normalizeAdmin(data) {
   if (category === 'prestamo') invalid('Los préstamos se registran en su cuenta separada.');
   if (!expenseCategories.has(category) && !expensePolicy.find(category)) invalid('Elegí un concepto de gasto válido.');
   const expenseMonth = data.expenseMonth;
-  if (monthlyAmounts.has(category) && (typeof expenseMonth !== 'string' || !validMonth(expenseMonth))) {
+  if (adminMonthlyAmounts.has(category) && (typeof expenseMonth !== 'string' || !validMonth(expenseMonth))) {
     invalid('El gasto mensual necesita el mes vigente.');
   }
   const {proofPath,withoutReceipt} = data;
@@ -141,7 +144,7 @@ function normalizeAdmin(data) {
     const name = proofPath.slice(proofBase.length);
     if (!/^[A-Za-z0-9_.-]{1,255}$/.test(name) || ['.','..'].includes(name)) invalid('El nombre del comprobante no es válido.');
   }
-  return {...command,category,expenseType,...(monthlyAmounts.has(category) ? {expenseMonth} : {}),
+  return {...command,category,expenseType,...(adminMonthlyAmounts.has(category) ? {expenseMonth} : {}),
     ...(withoutReceipt === true ? {withoutReceipt:true} : {proofPath})};
 }
 
@@ -236,16 +239,16 @@ async function addCategorizedExpense({tx,db,box,next,uid,profileId,command,recei
     }
     const paid = box.expenseMonth === expenseMonth ? box.monthlyExpenses || {} : {};
     if (Object.hasOwn(paid,category)) throw monthlyExpenseExists(command);
-    if (amountCents !== monthlyAmounts.get(category)) {
+    const attemptsRef = command.driverProfileId ? db.collection('driver_cashbox_expense_attempts').doc(uid) : null;
+    if (attemptsRef && amountCents !== adminMonthlyAmounts.get(category)) {
       throw new HttpsError('invalid-argument','Actualizá el importe del gasto mensual y volvé a confirmar.',{
         reason:'cashbox-expense-amount-mismatch'
       });
     }
-    const attemptsRef = db.collection('driver_cashbox_expense_attempts').doc(uid);
-    const attempt = await checkPin(tx,attemptsRef,expensePin,enteredPin,now,'el gasto mensual',{
+    const attempt = attemptsRef ? await checkPin(tx,attemptsRef,expensePin,enteredPin,now,'el gasto mensual',{
       reason:'cashbox-expense-pin'
-    });
-    if (attempt.error) {
+    }) : null;
+    if (attempt?.error) {
       if (attempt.update) tx.set(attemptsRef,attempt.update);
       return attempt.error;
     }
@@ -259,7 +262,7 @@ async function addCategorizedExpense({tx,db,box,next,uid,profileId,command,recei
         expenseMonth,concept:category,expenseId:receiptRef.path,amount:amountCents/100,
         operationId:command.operationId,createdAtMs:now});
     }
-    if (attempt.update) tx.set(attemptsRef,attempt.update);
+    if (attempt?.update) tx.set(attemptsRef,attempt.update);
     next.expenseMonth = expenseMonth;
     next.monthlyExpenses = {...paid,[category]:amountCents/100};
     receiptData.expenseMonth = expenseMonth;
@@ -370,12 +373,12 @@ async function checkPin(tx,ref,expected,entered,now,operation,details) {
     update:{failures,windowStartedAtMs:sameWindow ? previous.windowStartedAtMs : now,blockedUntilMs}};
 }
 
-async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin,expensePin}) {
+async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin}) {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated','Iniciá sesión para abrir la caja.');
   const token = request.auth.token || {};
   if (token.admin === true || token.isAdmin === true || !(await isEligibleDriver(uid,token))) denied();
-  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,closePin,expensePin});
+  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,closePin});
 }
 
 async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=Date.now(),businessId,expensePin,getProof}) {
