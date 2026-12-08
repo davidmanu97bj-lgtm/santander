@@ -27,6 +27,19 @@ try {
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
   const cb = name => page.locator('[data-cb="'+name+'"]');
   const expenseDialog = cb('expenseDialog');
+  let historyImports=0;
+  page.on('request',request=>{if(new URL(request.url()).pathname.endsWith('/driver-cashbox-history.js')) historyImports++;});
+  await page.addInitScript(()=>{
+    const fetchNormally=window.fetch.bind(window);
+    window.historyRequests=0;
+    window.fetch=async (url,options)=>{
+      if (url!=='/__preview__/api' || JSON.parse(options.body).input?.action!=='history') return fetchNormally(url,options);
+      window.historyRequests++;
+      const response=await fetchNormally(url,options);
+      if (window.historyRequests===1) await new Promise(resolve=>{window.releaseHistory=resolve;});
+      return response;
+    };
+  });
   await page.goto(base);
   await page.locator('#user').fill('prueba');
   await page.locator('#pass').fill('explora-prueba');
@@ -213,6 +226,18 @@ try {
   assert.equal(await cb('destinationField').isVisible(),false);
   await expenses(10000);
   await otherShows('driverShare','$20.000');
+  assert.equal(historyImports,0);
+  assert.equal(await page.evaluate(()=>window.historyRequests),0);
+  await cb('openHistory').tap();
+  await page.waitForFunction(()=>typeof window.releaseHistory==='function');
+  assert.equal(await cb('historyStatus').innerText(),'Buscando movimientos');
+  assert.equal(await cb('historyDialog').getByRole('button',{name:'Volver'}).isVisible(),true);
+  await page.evaluate(()=>window.releaseHistory());
+  await cb('historyList').getByText('Gasto · Otro',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.historyRequests),1);
+  assert.equal(historyImports,1);
+  await cb('closeHistory').tap();
+  await cb('historyDialog').waitFor({state:'hidden'});
   await expectText('direction','Tu parte');
   await expectText('driverShare','$20.000');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

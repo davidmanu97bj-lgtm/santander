@@ -229,9 +229,13 @@
     }
   },
   "protectedFiles": {
+    "firestore.indexes.json": {
+      "hash": "6bbe93acb68c06b14e55220aa0125aa3e9bbb504327c7da3af482269a84e6ea6",
+      "reason": "Movimientos consulta los recibos del chofer en orden de fecha sólo al abrir el historial. El índice permite recuperar los anteriores por páginas."
+    },
     "functions/tests/memory-firestore.js": {
-      "hash": "d3d6a8272cc18ef3ab564442ae6c1398fc16b32bca286e1ee926afcaa2cef625",
-      "reason": "El simulador transaccional de pruebas admite los filtros de propietario y la selección de campos que usa Caja para reconocer gastos mensuales históricos."
+      "hash": "8e8755d091b6b4427b3ca5dc45502446c521682f8e23f04c93b7e910ae793987",
+      "reason": "El simulador de Firestore aplica la paginación por fecha e identificador y las lecturas por lote que usa el historial de la Caja del chofer."
     },
     "firestore.rules": {
       "hash": "c44a7bb3a502c5fca8fdcef18e4b24f0692c4e76f8c69a1c530afc5934e3f098",
