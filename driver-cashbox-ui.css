@@ -126,7 +126,48 @@
 #driverCashbox :is(input,select) { scroll-margin-block:14px; }
 #driverCashbox .cb-close-form > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (pointer:coarse), (max-width:850px) {
-  #driverCashbox .cb-new-expense { padding-bottom:clamp(76px,12vh,116px); padding-bottom:clamp(76px,12svh,116px); }
+  #driverCashbox .cb-new-expense { padding-block:12px; }
+  #driverCashbox .cb-new-expense h2 { margin-bottom:6px; }
+  #driverCashbox .cb-expense-options { margin-top:0; row-gap:4px; }
+  #driverCashbox .cb-expense-options + .cb-field-note { margin:6px 0 4px; padding-top:4px; }
+  #driverCashbox .cb-history { margin-bottom:0; }
   #loginScreen { top:var(--explora-viewport-top,0px); bottom:auto; height:var(--explora-visible-height,100dvh); }
   #loginScreen :is(#user,#pass) { font-size:16px; scroll-margin-block:14px; }
+}
+
+@media (max-width:600px) and (max-height:850px) {
+  #driverCashbox .cb-header { min-height:50px; padding-block:2px; }
+  #driverCashbox .cb-header img { width:106px; }
+  #driverCashbox .cb-card { padding-block:8px; margin-bottom:6px; }
+  #driverCashbox .cb-card > :is(h1,h2) { margin-bottom:5px; }
+  #driverCashbox :is(h1,.cb-new-expense h2,.cb-history h2) { font-size:24px; }
+  #driverCashbox .cb-place { min-height:44px; padding-block:3px; }
+  #driverCashbox .cb-row { min-height:25px; }
+  #driverCashbox .cb-subtotal { margin-top:3px; padding-block:2px; }
+  #driverCashbox .cb-balance { margin-top:2px; padding-block:4px; }
+  #driverCashbox .cb-close { margin-top:5px; }
+  #driverCashbox .cb-card.cb-history { padding:0; margin-bottom:0; }
+  #driverCashbox .cb-history > h2 { margin:0; }
+  #driverCashbox .cb-history h2 button { min-height:44px; padding-block:5px; }
+}
+
+@media (max-width:600px) and (max-height:660px) and (orientation:portrait) {
+  #app.driver-view > .main { padding-bottom:calc(max(6px,env(safe-area-inset-bottom,0px)) + var(--explora-keyboard-inset,0px)); }
+  #driverCashbox .cb-header { min-height:44px; padding-block:0; }
+  #driverCashbox .cb-header img { width:96px; }
+  #driverCashbox .cb-card { padding-block:5px; margin-bottom:3px; }
+  #driverCashbox .cb-card > :is(h1,h2) { font-size:20px; margin-bottom:3px; }
+  #driverCashbox .cb-wallet { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px 8px; }
+  #driverCashbox .cb-wallet > :is(h2,button,form,.cb-notice) { grid-column:1 / -1; }
+  #driverCashbox .cb-wallet > h2, #driverCashbox .cb-history > h2 { margin:0; }
+  #driverCashbox .cb-wallet :is(.cb-row,.cb-balance) {
+    display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:0;
+    min-height:0; margin:0; padding:1px 2px; font-size:12px; line-height:1.2;
+  }
+  #driverCashbox .cb-wallet strong { font-size:16px; line-height:1.2; text-align:left; max-width:100%; }
+  #driverCashbox .cb-balance > span { gap:3px; }
+  #driverCashbox .cb-balance svg { width:13px; height:13px; }
+  #driverCashbox .cb-close { margin-top:1px; }
+  #driverCashbox .cb-expense-options { row-gap:2px; }
+  #driverCashbox .cb-expense-options + .cb-field-note { margin:2px 0; padding-top:1px; line-height:1.2; }
 }
