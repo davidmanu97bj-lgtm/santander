@@ -33,6 +33,11 @@ if (viewport) {
       keyboardModal?.removeAttribute('data-keyboard-viewport');
       keyboardModal = adjusted;
       keyboardModal?.setAttribute('data-keyboard-viewport','');
+      if (reveal && modalField && keyboardModal === modal) {
+        // WebKit may still clamp the dialog's scroll to its old height in this frame.
+        schedule(true);
+        return;
+      }
     }
     if (reveal && editing) {
       const target = modalField ? field.closest('.money-entry') || field : field;
