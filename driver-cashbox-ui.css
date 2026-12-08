@@ -81,6 +81,11 @@
 #driverCashbox .cb-notice strong { font-size:13px; letter-spacing:.25px; }
 #driverCashbox .cb-notice small { font-size:12px; }
 #driverCashbox .cb-notice .cb-text { margin-left:auto; color:inherit; font-size:12px; }
+#driverCashbox .cb-new-expense h2 { font-size:26px; }
+#driverCashbox .cb-expense-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:10px; }
+#driverCashbox .cb-expense-options + .cb-field-note { margin-top:12px; padding-top:10px; border-top:1px solid #d9e2dc; }
+#driverCashbox .cb-expense-options button { min-height:44px; padding-inline:3px; overflow-wrap:anywhere; }
+#driverCashbox .cb-paid-expenses { margin-top:10px; color:#345b49; font-size:13px; line-height:1.6; white-space:pre-line; }
 @media (max-width:359px) {
   #driverCashbox .cb-card { padding:14px 12px; }
 }

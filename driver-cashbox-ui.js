@@ -1,3 +1,5 @@
+import {todayKey} from './calendar-core.js';
+
 const pesos = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
 const formatAmount = value => '$ ' + pesos.format(Math.abs(value));
 const signedAmount = value => (value > 0 ? '+' : value < 0 ? '−' : '') + formatAmount(value);
@@ -58,8 +60,11 @@ function verifiedSnapshot(data) {
 }
 
 const successMessage = {
-  service:'Cobro registrado.', expenses:'Gastos guardados.', close:'Caja cerrada.'
+  service:'Cobro registrado.', expense:'Gasto registrado.', expenses:'Gastos guardados.', close:'Caja cerrada.'
 };
+
+const regularExpenseLabels = {lavadero:'Lavadero', combustible:'Nafta', otro:'Otro'};
+const monthlyExpenseLabels = {canon:'Canon', patente:'Patente', seguro_auto:'Seguro', licencia:'Licencia', seguro_vida:'Vida', monotributo:'Monotributo'};
 
 export function createCashboxSession({uid, call, store=durablePending, newId=()=>crypto.randomUUID(),
   isCurrent=()=>true, onChange=()=>{}, onRestore=()=>{}, onCommit=()=>{}}) {
@@ -214,6 +219,53 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let enteringPin = false;
   let lastFeedback, stopWatching;
   let expenseBase, closeBase;
+  const categoryControls = [];
+  for (const [labels,group] of [[regularExpenseLabels,refs.dailyExpenseOptions],[monthlyExpenseLabels,refs.monthlyExpenseOptions]]) {
+    group.replaceChildren();
+    for (const [category,label] of Object.entries(labels)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.expenseCategory = category;
+      button.className = 'cb-secondary';
+      button.textContent = label;
+      group.append(button);
+      categoryControls.push({category,label,button});
+    }
+  }
+  let expenseDay = todayKey(), dayTimer, expenseObserver;
+  let monthlyStatus = null, statusRequest = null, statusCheckedAt = 0;
+  function refreshExpenseStatus(force = false) {
+    if (!active() || statusRequest) return;
+    // Older payments entered by an administrator can live outside the cashbox document.
+    const requestedMonth = expenseDay.slice(0,7);
+    if (force !== true && monthlyStatus?.expenseMonth === requestedMonth && Date.now()-statusCheckedAt < 30000) return;
+    const request = call({action:'expense-status'});
+    statusRequest = request;
+    paint(session.state);
+    request.then(status => {
+      if (active()) {
+        monthlyStatus = status;
+        statusCheckedAt = Date.now();
+      }
+    }, () => {
+      // Submitting an expense also checks whether this month has already been paid.
+    }).finally(() => {
+      statusRequest = null;
+      if (!active()) return;
+      if (requestedMonth !== expenseDay.slice(0,7)) refreshExpenseStatus();
+      else paint(session.state);
+    });
+  }
+  function refreshExpenseDay() {
+    if (!active()) return;
+    const previousMonth = expenseDay.slice(0,7);
+    expenseDay = todayKey();
+    paint(session.state);
+    if (previousMonth !== expenseDay.slice(0,7)) refreshExpenseStatus();
+    clearTimeout(dayTimer);
+    const nextMidnight = Date.parse(expenseDay+'T00:00:00-03:00') + 86400000;
+    dayTimer = setTimeout(refreshExpenseDay,Math.max(1,nextMidnight-Date.now()));
+  }
   function stopWatch() { stopWatching?.(); stopWatching = null; }
   function startWatch() {
     if (!active() || !watch || stopWatching) return;
@@ -284,6 +336,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     clearRoute();
   }
   function restore(op) {
+    if (op.action === 'expense') refs.newExpenseAmount.value = pesos.format(op.amount);
     if (op.action === 'service') {
       for (const part of ['origin','destination']) { selected[part]=op[part]; pickers[part].select(op[part]); }
       routeVersion++;
@@ -304,6 +357,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     }
   }
   function committed(action) {
+    if (action === 'expense' || action === 'close') refs.newExpenseForm.reset();
     if (action === 'service' || action === 'close') resetService();
     if (action === 'expenses' || action === 'close') {
       editingExpense = false;
@@ -327,10 +381,11 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (lastFeedback === state.feedback) return;
     clearTimeout(noticeTimer);
     lastFeedback = state.feedback;
-    refs.serviceNotice.hidden = refs.cashNotice.hidden = true;
+    refs.serviceNotice.hidden = refs.cashNotice.hidden = refs.newExpenseNotice.hidden = true;
     if (!state.feedback) return;
     const {kind,action,detail} = state.feedback;
-    const panel = action === 'service' ? refs.serviceNotice : refs.cashNotice;
+    const panel = action === 'service' ? refs.serviceNotice : action === 'expense' ? refs.newExpenseNotice : refs.cashNotice;
+    if (action === 'expense' && kind === 'error') queueMicrotask(() => refreshExpenseStatus(true));
     panel.dataset.kind = kind;
     panel.replaceChildren();
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -407,9 +462,25 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.closeForm.hidden = !enteringPin;
     refs.closePin.disabled = refs.cancelClose.disabled = locked;
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
+    const expenseLocked = locked || editingExpense || enteringPin;
+    refs.newExpenseAmount.disabled = expenseLocked;
+    const month = expenseDay.slice(0,7);
+    const paid = snapshot?.expenseMonth === month ? snapshot.monthlyExpenses : null;
+    const external = snapshot && monthlyStatus?.expenseMonth === month ? monthlyStatus.monthlyExpenses : null;
+    const paidRows = [];
+    for (const {category,label,button} of categoryControls) {
+      const sharedWithAdmin = category === 'canon' || category === 'patente';
+      const paidAmount = paid?.[category] ?? (sharedWithAdmin ? external?.[category] : null);
+      const isPaid = Object.hasOwn(monthlyExpenseLabels,category) && Number.isFinite(paidAmount) && paidAmount > 0;
+      button.disabled = expenseLocked || !snapshot || (sharedWithAdmin && Boolean(statusRequest) && !external);
+      button.hidden = isPaid;
+      if (isPaid) paidRows.push(label+' · Pagado '+formatAmount(paidAmount));
+    }
+    setText(refs.paidMonthlyExpenses,paidRows.join('\n'));
+    refs.paidMonthlyExpenses.hidden = paidRows.length === 0;
     notice(state);
   }
-  for(const input of [refs.amount,refs.expenseAmount]) {
+  for(const input of [refs.amount,refs.expenseAmount,refs.newExpenseAmount]) {
     bind(input,'input',event=>formatTypedPesos(input,event));
   }
   bind(refs.docNumber,'input',event=>{
@@ -471,6 +542,24 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       });
     }
   });
+  bind(refs.newExpenseForm,'submit',event => event.preventDefault());
+  bind(refs.newExpenseAmount,'focus',refreshExpenseStatus);
+  bind(refs.newExpenseAmount,'input',() => refs.newExpenseAmount.setCustomValidity(''));
+  bind(refs.newExpenseForm,'click',event => {
+    const button = event.target.closest('button[data-expense-category]');
+    if (!button || button.disabled || button.hidden) return;
+    const amount = readPesos(refs.newExpenseAmount.value);
+    if (!amount || amount > 100000000) {
+      refs.newExpenseAmount.setCustomValidity('Ingresá un importe mayor a cero y de hasta $100.000.000.');
+      refs.newExpenseAmount.focus();
+      refs.newExpenseAmount.reportValidity();
+      return;
+    }
+    const category = button.dataset.expenseCategory;
+    const fields = {category,amount};
+    if (Object.hasOwn(monthlyExpenseLabels,category)) fields.expenseMonth = todayKey().slice(0,7);
+    session.submit('expense',fields);
+  });
   bind(refs.close,'click',()=>{
     if (refs.close.disabled) return;
     closeBase=session.state.snapshot;
@@ -492,8 +581,23 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   refs.name.textContent = name;
   resetService();
   refs.expenseForm.reset();
+  refs.newExpenseForm.reset();
+  refs.newExpenseAmount.setCustomValidity('');
   root.hidden = false;
-  paint(session.state);
+  refreshExpenseDay();
+  if ('IntersectionObserver' in window) {
+    expenseObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) refreshExpenseStatus();
+    });
+    expenseObserver.observe(refs.newExpenseForm);
+  } else refreshExpenseStatus();
+  bind(document,'visibilitychange',() => {
+    if (!document.hidden) {
+      refreshExpenseDay();
+      if (monthlyStatus) refreshExpenseStatus();
+    }
+  });
+  bind(window,'online',refreshExpenseStatus);
   bind(document,'visibilitychange',resume);
   bind(window,'online',resume);
   startWatch();
@@ -501,11 +605,13 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   return {dispose() {
     stopWatching?.();
     clearTimeout(noticeTimer);
+    clearTimeout(dayTimer);
+    expenseObserver?.disconnect();
     clearTimeout(aliasTimer);
     listeners.abort();
     root.hidden = true;
-    refs.serviceForm.reset(); refs.expenseForm.reset(); refs.closeForm.reset();
+    refs.serviceForm.reset(); refs.expenseForm.reset(); refs.closeForm.reset(); refs.newExpenseForm.reset();
     refs.name.textContent = '';
-    refs.cashNotice.hidden = refs.serviceNotice.hidden = true;
+    refs.cashNotice.hidden = refs.serviceNotice.hidden = refs.newExpenseNotice.hidden = true;
   }};
 }
