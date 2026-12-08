@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import {hostname} from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {ROOT,HOSTING_FILES} from './project.mjs';
@@ -44,7 +45,19 @@ const saved=fs.existsSync(statePath)?JSON.parse(fs.readFileSync(statePath,'utf8'
 const initialRecords=saved?.records || seed;
 const db=new MemoryStore(sharedRoles?{...profiles,...initialRecords}:initialRecords), uploads=new Map(saved?.uploadEntries||[]);
 function match(data,c) {if(c.type==='or')return c.conditions.some(item=>match(data,item));if(c.type!=='where')return true;const value=data[c.field];return c.op==='=='?value===c.value:c.op==='>='?value>=c.value:c.op==='<='?value<=c.value:c.op==='>'?value>c.value:c.op==='<'?value<c.value:true;}
-async function api(body) {
+function previewProofUrl(request) {
+  const address=request.socket.localAddress.replace(/^::ffff:/,'');
+  const ipHost=address.includes(':')?'['+address+']':address;
+  const hosts=[ipHost,hostname().toLowerCase()];
+  if(address==='127.0.0.1'||address==='::1') hosts.push('localhost');
+  const requestedHost=(request.headers.host || '').toLowerCase();
+  for(const host of hosts){
+    const url=new URL('/__preview__/proof.svg','http://'+host+':'+request.socket.localPort);
+    if(url.host===requestedHost) return url.href;
+  }
+  throw new Error('El comprobante requiere la dirección local de esta vista de prueba.');
+}
+async function api(body,request) {
   const {action,target}=body;
   const demo=sharedRoles&&Object.hasOwn(demoAccounts,body.demo)?body.demo:defaultDemo;
   const {uid}=demoAccounts[demo];
@@ -72,7 +85,7 @@ async function api(body) {
               !/^(image\/|application\/pdf$)/.test(upload.contentType || '')){
             throw Object.assign(new Error('Adjuntá una imagen o un PDF de hasta 15 MB.'),{code:'invalid-argument'});
           }
-          return {url:'/__preview__/proof.svg',mimeType:upload.contentType};
+          return {url:previewProofUrl(request),mimeType:upload.contentType};
         }
       });
     }
@@ -158,7 +171,7 @@ export const server=http.createServer(async(req,res)=>{
       if(!String(req.headers['content-type']).startsWith('application/json'))throw new Error('JSON requerido.');
       let data='';for await(const chunk of req){data+=chunk;if(data.length>23000000)throw new Error('Archivo demasiado grande.');}
       const body=JSON.parse(data);
-      const result=await api(body);
+      const result=await api(body,req);
       if(!['list','get','inspect'].includes(body.action)){
         fs.writeFileSync(statePath,JSON.stringify({records:Object.fromEntries(db.data),uploadEntries:[...uploads]}));
       }
