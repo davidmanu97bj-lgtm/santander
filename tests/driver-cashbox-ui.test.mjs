@@ -172,6 +172,30 @@ test('un saldo en vivo posterior al cierre prevalece ante la respuesta tardía d
   assert.deepEqual(s.state.snapshot,closed);
 });
 
+test('un gasto nuevo conserva importe, categoría, mes e identificador al reintentarlo',async()=>{
+  const month='2026-12';
+  const submitted=[];
+  const confirmed={...initial,revision:1,expenses:800,net:-800,toDavid:-400,expenseMonth:month,monthlyExpenses:{canon:800}};
+  const h=harness(async input=>{
+    if(input.action==='get')return initial;
+    submitted.push(input);
+    if(submitted.length===1)throw unavailable();
+    return confirmed;
+  });
+  const first=h.create();
+  await first.load();
+  await first.submit('expense',{category:'canon',amount:800,expenseMonth:month});
+  assert.equal(first.state.feedback.kind,'error');
+  const resumed=h.create();
+  await resumed.load();
+  assert.equal(resumed.state.pending.expenseMonth,month);
+  await resumed.retry();
+  assert.deepEqual(submitted[0],submitted[1]);
+  assert.deepEqual(resumed.state.feedback,{kind:'success',action:'expense',detail:'Gasto registrado.'});
+  assert.deepEqual(resumed.state.snapshot,confirmed);
+  assert.equal(await h.store.read(),null);
+});
+
 test('gastos y cierre conservan la versión que revisó el chofer antes de confirmar',async()=>{
   for(const action of ['expenses','close']) {
     const first={...initial,sequence:0};

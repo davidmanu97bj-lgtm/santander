@@ -56,6 +56,15 @@ test('un mes explícito prevalece sobre la fecha de carga y sobre detalles libre
   assert.deepEqual(reminders([expense('free-text', 'prestamo', {detail: 'Canon y patente 2026-10'})]).missing, ['canon', 'patente']);
 });
 
+test('un pago de Caja quita el aviso sólo al chofer y en el mes correspondiente', () => {
+  const cashbox = {driverUid:'driver-1', expenseMonth:month, monthlyExpenses:{canon:15000, seguro_auto:5000}};
+  const status = (uid, selectedMonth) => monthlyChargesForDriver([], uid, selectedMonth, undefined, cashbox);
+  assert.deepEqual(status('driver-1', month).missing, ['patente']);
+  assert.deepEqual(status('driver-1', month).completed, ['canon']);
+  assert.deepEqual(status('driver-2', month).completed, []);
+  assert.deepEqual(status('driver-1', '2026-11').completed, []);
+});
+
 test('los cargos existentes infieren el mes desde sus fechas estructuradas', () => {
   for (const dates of [
     {createdAtMs: stamp},
