@@ -13,6 +13,8 @@ process.env.PREVIEW_ROLE = 'driver';
 process.env.PREVIEW_REQUIRE_LOGIN = '1';
 const testPin=String(randomInt(1000,10000));
 process.env.DRIVER_CASHBOX_CLOSE_PIN=testPin;
+const testExpensePin=String(randomInt(1000,10000));
+process.env.PREVIEW_MONTHLY_EXPENSE_PIN=testExpensePin;
 const {server} = await import('../tools/preview.mjs');
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 let browser;
@@ -39,12 +41,14 @@ try {
   await page.locator('#loginBtn').click();
   const width=iphone?390:360;
   await page.setViewportSize({width,height:iphone?844:800});
-  await cb('editExpenses').waitFor({state:'visible'});
+  await cb('expenses').waitFor({state:'visible'});
+  assert.equal(await cb('editExpenses').count(),0);
   async function expectText(name, expected) {
     await page.waitForFunction(([key,text]) => document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===text,[name,expected.replace(/\s/g,'')]);
   }
-  await expectText('direction','Caja en cero');
-  assert.equal(await cb('copyAlias').isVisible(),false);
+  await expectText('direction','Tu parte');
+  assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
+  assert.equal(await cb('expenseEntryAmount').isVisible(),false);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'salida.png'),fullPage:true});
   assert.equal(await cb('destinationField').isVisible(),false);
   assert.equal(await cb('amount').isVisible(),false);
@@ -93,10 +97,12 @@ try {
     await cb('charge').click();
   }
   const expenses = async value => {
-    await cb('editExpenses').click();
-    await cb('expenseAmount').fill(String(value));
-    assert.equal(await cb('expenseAmount').inputValue(),new Intl.NumberFormat('es-AR').format(value));
-    await cb('saveExpense').click();
+    await page.locator('[data-expense-category="otro"]').click();
+    assert.equal(await cb('expenseEntryAmount').inputValue(),'');
+    assert.equal(await cb('expensePin').isVisible(),false);
+    await cb('expenseEntryAmount').fill(String(value));
+    assert.equal(await cb('expenseEntryAmount').inputValue(),new Intl.NumberFormat('es-AR').format(value));
+    await cb('confirmExpense').click();
   };
   const second = await page.context().newPage();
   await second.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
@@ -106,7 +112,7 @@ try {
   await second.locator('#loginBtn').click();
   const otherShows=(key,value)=>second.waitForFunction(([key,value])=>
     document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===value,[key,value]);
-  await otherShows('direction','Cajaencero');
+  await otherShows('direction','Tuparte');
   await service();
   await expectText('revenue','+$50.000');
   await otherShows('revenue','+$50.000');
@@ -114,51 +120,35 @@ try {
   await cb('serviceNotice').waitFor({state:'hidden',timeout:5500});
   assert.equal(await cb('destinationField').isVisible(),false);
   await expenses(10000);
-  await otherShows('toDavid','$20.000');
-  await expectText('direction','Pagá a David');
-  await expectText('toDavid','$20.000');
-  assert.equal(await cb('copyAlias').isVisible(),true);
-  // Exercise both copy paths without writing to the user's OS clipboard.
-  await page.evaluate(fallback=>{
-    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
-      async writeText(value){if(fallback)throw Error('Sin API');window.__copiedAlias=value;}
-    }});
-    if(fallback)document.execCommand=command=>{
-      if(command!=='copy')return false;
-      window.__copiedAlias=window.getSelection().toString();return true;
-    };
-  },iphone);
-  await cb('balance').tap();
-  await expectText('aliasFeedback','Copiado');
-  assert.equal(await page.evaluate(()=>window.__copiedAlias),'bna.explora');
-  await expectText('toDavid','$20.000');
+  await otherShows('driverShare','$20.000');
+  await expectText('direction','Tu parte');
+  await expectText('driverShare','$20.000');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-positiva.png'),fullPage:true});
   await page.reload();
-  await expectText('toDavid','$20.000');
-  await expenses(90000);
-  await expectText('direction','Cobrale a David');
-  assert.equal(await cb('copyAlias').isVisible(),false);
+  await expectText('driverShare','$20.000');
+  await expenses(80000);
+  await expectText('direction','Tu parte del faltante');
   await expectText('net','−$40.000');
-  await expectText('toDavid','$20.000');
+  await expectText('driverShare','−$20.000');
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-negativa.png'),fullPage:true});
   await cb('close').click();
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'pin-de-cierre.png'),fullPage:true});
   await cb('cancelClose').click();
-  await expectText('toDavid','$20.000');
+  await expectText('driverShare','−$20.000');
   await cb('close').click();
   await cb('closePin').fill('0000');
   await cb('confirmClose').click();
   await page.getByText(/PIN incorrecto/i).first().waitFor();
   await page.waitForTimeout(3200);
   assert.equal(await page.getByText(/PIN incorrecto/i).first().isVisible(),true);
-  await expectText('direction','Cobrale a David');
-  await expectText('toDavid','$20.000');
+  await expectText('direction','Tu parte del faltante');
+  await expectText('driverShare','−$20.000');
   if(!(await cb('closePin').isVisible()))await cb('close').click();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').click();
-  await expectText('direction','Caja en cero');
-  await otherShows('direction','Cajaencero');
+  await expectText('direction','Tu parte');
+  await otherShows('direction','Tuparte');
   await second.close();
   assert.equal(await cb('close').isDisabled(),true);
   await page.reload();
@@ -171,6 +161,29 @@ try {
   const trips=Object.values(records).filter(record=>record.method==='driver_collected');
   assert.equal(trips.length,1);
   assert.equal(trips[0].invoiceRequest.customer.name,'Pasajero de prueba');
+  const fixed = cb('monthlyExpenseOptions').locator('button');
+  assert.deepEqual(await fixed.evaluateAll(buttons => buttons.map(el=>el.dataset.expenseCategory)),
+    ['canon','seguro_auto','patente','licencia','seguro_vida','monotributo']);
+  const seguro = page.locator('[data-expense-category="seguro_auto"]');
+  await page.locator('[data-expense-category="lavadero"]').click();
+  await cb('expenseEntryAmount').fill('1250');
+  await seguro.click();
+  assert.equal(await cb('expenseEntryAmount').isEditable(),false);
+  assert.equal(await cb('expenseEntryAmount').inputValue(),'50.000');
+  assert.equal(await cb('expensePin').isVisible(),true);
+  assert.equal(await cb('confirmExpense').isDisabled(),true);
+  await cb('cancelExpense').click();
+  assert.equal(await cb('expenseEntryForm').isVisible(),false);
+  await expectText('expenses','$0');
+  await seguro.click();
+  await cb('expensePin').fill(testExpensePin);
+  await cb('confirmExpense').click();
+  await expectText('expenses','−$50.000');
+  assert.equal(await seguro.isDisabled(),true);
+  assert.equal(await seguro.locator('.cb-expense-check').isVisible(),true);
+  await page.reload();
+  await expectText('driverShare','−$25.000');
+  assert.equal(await seguro.isDisabled(),true);
   console.log('Recorrido móvil completo, reparto positivo y negativo, persistencia y cierre único verificados.');
 } finally {
   await browser?.close();

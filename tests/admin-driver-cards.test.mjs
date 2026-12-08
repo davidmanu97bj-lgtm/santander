@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {filterAdminRows,renderDriverCards,adminProofMarkup,mountAdminWorkspace} from '../admin-workspace.js';
 
-test('driver cards keep signed balances and scope all seven actions by stable UID',()=>{
+test('driver cards keep signed balances and scope their actions by stable UID',()=>{
   const accounts=[{uid:'one',name:'David Gómez',balance:12500},{uid:'two',name:'David Gómez',balance:-800},{uid:'three',name:'Javier Allende',balance:0}];
   const before=structuredClone(accounts),markup=renderDriverCards(accounts);
-  assert.equal((markup.match(/data-admin-driver-action=/g)||[]).length,21);
-  for(const {uid} of accounts)assert.equal((markup.match(new RegExp(`data-driver-uid="${uid}"`,'g'))||[]).length,7);
-  for(const action of ['movements','closures','receipts','accountant','invoices','digital','debt'])assert.equal((markup.match(new RegExp(`data-admin-driver-action="${action}"`,'g'))||[]).length,3);
+  const actions=['income','digital','movements','closures','receipts','accountant','invoices','debt'];
+  assert.equal((markup.match(/data-admin-driver-action=/g)||[]).length,accounts.length*actions.length);
+  for(const {uid} of accounts)assert.equal((markup.match(new RegExp(`data-driver-uid="${uid}"`,'g'))||[]).length,actions.length);
+  for(const action of actions)assert.equal((markup.match(new RegExp(`data-admin-driver-action="${action}"`,'g'))||[]).length,accounts.length);
   assert.match(markup,/Chofer debe/);assert.match(markup,/Explora debe/);assert.match(markup,/Al día/);
   assert.deepEqual(accounts,before,'rendering must not mutate financial inputs');
   assert.doesNotMatch(renderDriverCards(accounts,{ready:false}),/data-admin-driver-action/);
@@ -92,9 +93,9 @@ test('card action does not dispatch unknown drivers or bypass authorization',()=
   try{
     mountAdminWorkspace({getState:()=>({authorized,ready,accounts:[{uid:'one',name:'David',balance:0}],movements:[],closures:[]}),loadDocuments(){},openDebt(){},openDigital(){},onDriverAction:(action,uid)=>calls.push({action,uid})});
     const click=(action,uid)=>doc.getElementById('adminDriverList').listeners.click({target:{closest:()=>({dataset:{adminDriverAction:action,driverUid:uid}})}});
-    click('digital','one');click('debt','missing');click('unknown','one');
+    click('income','one');click('digital','one');click('income','missing');click('debt','missing');click('unknown','one');
     ready=false;click('invoices','one');ready=true;authorized=false;click('debt','one');
-    assert.deepEqual(calls,[{action:'digital',uid:'one'}]);
+    assert.deepEqual(calls,[{action:'income',uid:'one'},{action:'digital',uid:'one'}]);
   }finally{globalThis.document=original;}
 });
 
@@ -162,17 +163,20 @@ test('comprobantes actuales e historial comparten corte por chofer sin recortar 
     workspace.openDriverView('closures','one');assert.match(doc.getElementById('adminClosuresTable').innerHTML,/close-one/);
   }finally{globalThis.document=original;}
 });
-test('la caja abierta y los cierres calculados identifican quién entrega, quién recibe y si hay transferencia registrada',()=>{
+test('la caja abierta y los cierres muestran ingresos, gastos, neto y parte del chofer con su signo',()=>{
   const original=globalThis.document,doc=fakeDocument();globalThis.document=doc;
   try{
-    const accounts=[{uid:'uno',name:'Rosa',balance:-200,cashbox:{revenue:0,expenses:100,net:-100,toDavid:-50}}];
-    const closed={driverUid:'uno',time:Date.parse('2026-12-01T12:00:00Z'),revenue:1000,expenses:100,net:900,toDavid:450};
-    const workspace=mountAdminWorkspace({getState:()=>({authorized:true,ready:true,accounts,movements:[],closures:[],cashboxClosures:[closed,{...closed,driverUid:'otro',toDavid:100000}]}),loadDocuments(){},openDebt(){},openDigital(){}});
+    const accounts=[{uid:'uno',name:'Rosa',balance:-200,cashbox:{revenue:0,expenses:100,net:-100,toDavid:50,driverShare:-50}}];
+    const closed={driverUid:'uno',time:Date.parse('2026-12-01T12:00:00Z'),revenue:1000,expenses:100,net:900,toDavid:250,driverShare:450};
+    const workspace=mountAdminWorkspace({getState:()=>({authorized:true,ready:true,accounts,movements:[],closures:[],cashboxClosures:[closed,{...closed,driverUid:'otro',driverShare:100000}]}),loadDocuments(){},openDebt(){},openDigital(){}});
     workspace.refresh();
-    assert.match(doc.getElementById('adminDriverList').innerHTML,/Caja 50\/50 abierta · David reintegra al chofer/);
+    const cards=doc.getElementById('adminDriverList').innerHTML;
+    assert.match(cards,/Caja 50\/50 abierta/);
+    assert.match(cards,/Parte del chofer<\/dt><dd[^>]+>-[^<]+50,00/);
+    assert.match(cards,/Cuenta anterior · Explora debe/);
     workspace.openDriverView('closures','uno');
     const html=doc.getElementById('adminClosuresTable').innerHTML;
-    for(const phrase of ['Caja abierta','David reintegra al chofer','El chofer entrega a David','450','Cerrada','transferencia se realiza por separado'])assert.ok(html.includes(phrase),phrase);
-    assert.doesNotMatch(html,/100\.000|ha pagado|Pago registrado/);
+    for(const phrase of ['Caja abierta','Ingresos brutos','Gastos','Neto','Parte del chofer','450','Cerrada'])assert.ok(html.includes(phrase),phrase);
+    assert.doesNotMatch(html,/100\.000|250,00|reintegra|entrega a David|Pago registrado/);
   }finally{globalThis.document=original;}
 });
