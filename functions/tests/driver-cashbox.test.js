@@ -237,6 +237,161 @@ test('conserva el chofer histórico con ID de perfil distinto y respeta la autor
   await assert.rejects(driverCashbox({db,request:{auth:{uid},data:{action:'get'}},isEligibleDriver:async()=>false}),errorCode('permission-denied'));
 });
 
+test('los gastos por concepto se suman una vez y conservan el total previo del ciclo', async () => {
+  const {call,rows,next,db} = setup();
+  const start = await call({action:'get'});
+  const legacy = await call(next(start,'gasto-previo',{action:'expenses',amount:20}));
+  const wash = next(legacy,'lavado',{action:'expense',category:'lavadero',amount:10});
+  const fuel = next(legacy,'nafta',{action:'expense',category:'combustible',amount:21.01});
+  const other = next(legacy,'otro',{action:'expense',category:'otro',amount:3.14});
+  await Promise.all([call(wash),call(wash),call(fuel),call(other),
+    call(next(legacy,'segundo-lavado',{action:'expense',category:'lavadero',amount:10}))]);
+  const box = await call({action:'get'});
+  assert.equal(box.expenses,64.15);
+  assert.equal(box.toDavid,-32.08);
+  const receipts = rows('driver_cashbox_operations').filter(row=>row.action==='expense');
+  assert.deepEqual(receipts.map(row=>[row.category,row.amountCents]),[
+    ['lavadero',1000],['combustible',2101],['otro',314],['lavadero',1000]
+  ]);
+  assert.equal(rows('gastos').length,0);
+  await assert.rejects(call(next(box,'legacy-removal',{action:'expenses',amount:0})),errorCode('failed-precondition'));
+  const modified = await call(next(box,'legacy-update',{action:'expenses',amount:50}));
+  assert.equal(modified.expenses,50);
+  assert.equal(db.data.get('driver_cashboxes/'+uid).categorizedExpensesCents,4415);
+});
+
+test('cada concepto mensual del chofer se cobra una vez, incluso al cambiar el ciclo o el dispositivo', async () => {
+  const {call,rows,next,db} = setup();
+  const start = await call({action:'get'});
+  const month = '2026-12';
+  const monthly = category => ({action:'expense',category,expenseMonth:month,amount:15.01});
+  const canon = next(start,'canon-1',monthly('canon'));
+  const duplicated = error=>error.code==='already-exists' && error.details?.reason==='monthly-expense-already-paid';
+  const payment = await Promise.allSettled([call(canon),call(next(start,'canon-2',monthly('canon')))]);
+  assert.equal(payment.filter(item=>item.status==='fulfilled').length,1);
+  assert.ok(duplicated(payment.find(item=>item.status==='rejected').reason));
+  const all = ['canon','patente','seguro_auto','licencia','seguro_vida','monotributo'];
+  await Promise.all(all.slice(1).map(category=>call(next(start,category,monthly(category)))));
+  const box = await call({action:'get'});
+  assert.deepEqual(box.monthlyExpenses,Object.fromEntries(all.map(category=>[category,15.01])));
+  assert.equal(box.expenseMonth,month);
+  assert.equal(box.expenses,90.06);
+  assert.deepEqual(await call(canon),box);
+  const fresh = await call(next(box,'close-monthly',{action:'close'}));
+  assert.deepEqual(fresh.monthlyExpenses,box.monthlyExpenses);
+  assert.equal(fresh.expenses,0);
+  for (const category of all) await assert.rejects(call(next(fresh,'again-'+category,monthly(category))),duplicated);
+  assert.equal(rows('driver_cashbox_operations').filter(row=>row.action==='expense').length,6);
+  assert.equal(rows('driver_cashbox_closures')[0].expenses,90.06);
+  assert.equal(rows('gastos').length,0);
+
+  const other = {uid:'second'};
+  db.data.set('choferes/second',{role:'driver'});
+  const otherBox = await call({action:'get'},other);
+  assert.equal((await call(next(otherBox,'canon-1',monthly('canon')),other)).expenses,15.01);
+});
+
+test('el mes de gastos sigue la medianoche argentina y un reintento no cambia de período', async () => {
+  const {call,rows,next} = setup();
+  const before = {now:Date.parse('2027-01-01T02:59:59.999Z')};
+  const after = {now:before.now+1};
+  const auth = {uid};
+  const start = await call({action:'get'},auth,before);
+  const beforeMonth = next(start,'seguro-dic',{action:'expense',category:'seguro_auto',amount:12,expenseMonth:'2026-12'});
+  const paid = await call(beforeMonth,auth,before);
+  assert.equal(paid.expenseMonth,'2026-12');
+  assert.deepEqual(await call({action:'expense-status'},auth,after),{expenseMonth:'2027-01',monthlyExpenses:{}});
+  const late = next(paid,'seguro-caduco',{action:'expense',category:'seguro_auto',amount:150,expenseMonth:'2026-12'});
+  await assert.rejects(call(late,auth,after),error=>error.code==='failed-precondition' &&
+    error.details?.reason==='cashbox-expense-month-changed' && error.details.expenseMonth==='2027-01');
+  const january = await call(next(paid,'seguro-ene',{action:'expense',category:'seguro_auto',amount:30,
+    expenseMonth:'2027-01'}),auth,after);
+  assert.equal(january.expenses,42);
+  assert.deepEqual(january.monthlyExpenses,{seguro_auto:30});
+  await assert.rejects(call(late,auth,before),errorCode('failed-precondition'));
+  assert.deepEqual(await call(beforeMonth,auth,after),january);
+  assert.deepEqual(rows('driver_cashbox_operations').map(row=>row.expenseMonth),['2026-12','2027-01']);
+});
+
+test('detecta Canon/Patente digitales históricas por ID de perfil y respeta sus anulaciones', async () => {
+  const {db,call,rows,next} = setup();
+  const auth = {uid:'auth-legacy'};
+  const month = '2026-12';
+  db.data.set('choferes/profile-legacy',{authUid:auth.uid,role:'driver'});
+  const canon = {driverUid:'profile-legacy',expenseType:'canon_compartido',expensePaymentMethod:'digital',
+    status:'active',amount:130,createdAtMs:now};
+  db.data.set('gastos/old-canon',canon);
+  db.data.set('gastos/old-patente',{...canon,driverUid:auth.uid,expenseType:'patente_chofer',
+    expenseMonth:month,status:'cancelled',amount:5});
+  const box = await call({action:'get'},auth);
+  const status = await call({action:'expense-status'},auth);
+  assert.deepEqual(status,{expenseMonth:month,monthlyExpenses:{canon:130}});
+  assert.equal((await call({action:'get'},auth)).expenses,0);
+  await assert.rejects(call(next(box,'canon',{action:'expense',category:'canon',amount:12,expenseMonth:month}),auth),
+    error=>error.code==='already-exists' && error.details.category==='canon');
+  const paid = await call(next(box,'patente',{action:'expense',category:'patente',amount:70,expenseMonth:month}),auth);
+  assert.deepEqual(paid.monthlyExpenses,{patente:70});
+  assert.deepEqual(await call({action:'expense-status'},auth),{expenseMonth:month,monthlyExpenses:{canon:130,patente:70}});
+  assert.equal(rows('gastos').length,2);
+  assert.equal(db.data.get('admin_audit/monthly_profile-legacy_2026-12_patente').cashboxExpense,true);
+});
+
+test('reconoce los identificadores históricos y respeta el propietario explícito de otro chofer', async () => {
+  const month = '2026-12';
+  for (const alias of ['choferUid','driverId','choferId','uid','ownerUid','operatorUid']) {
+    const {db,call,next} = setup();
+    const legacy = {expensePaymentMethod:'digital',status:'active',amount:80,createdAtMs:now};
+    db.data.set('gastos/legacy-canon',{...legacy,[alias]:uid,tipo:'canon_compartido'});
+    db.data.set('gastos/otro-chofer',{...legacy,driverUid:'different',[alias]:uid,category:'patente'});
+    const box = await call({action:'get'});
+    assert.deepEqual(await call({action:'expense-status'}),{expenseMonth:month,monthlyExpenses:{canon:80}},alias);
+    await assert.rejects(call(next(box,'canon-caja',{action:'expense',category:'canon',amount:20,expenseMonth:month})),
+      error=>error.code==='already-exists' && error.details.category==='canon',alias);
+    const allowed = await call(next(box,'patente-caja',{action:'expense',category:'patente',amount:20,expenseMonth:month}));
+    assert.equal(allowed.expenses,20,alias);
+  }
+});
+
+test('una carrera Admin/Caja sólo permite un gasto de Canon cualquiera sea el orden', async () => {
+  const {commitMonthlyExpense,monthlyChargeId} = await import('../../admin-monthly-charges.js');
+  const month = '2026-12';
+  for (const adminFirst of [false,true]) {
+    const {db,call,rows,next} = setup();
+    const box = await call({action:'get'});
+    const guardRef = db.collection('admin_audit').doc(monthlyChargeId(uid,month,'canon'));
+    const expense = id=>db.collection('gastos').doc(id);
+    const admin = () => db.runTransaction(tx=>commitMonthlyExpense({tx,guardRef,expenseRef:expense('admin'),
+      expenseRefById:expense,operationId:'admin',fingerprint:'admin-fingerprint',guardData:{driverUid:uid,expenseMonth:month,concept:'canon'},
+      payload:{idempotencyKey:'admin',submissionFingerprint:'admin-fingerprint',driverUid:uid,expenseType:'canon',
+        expensePaymentMethod:'digital',expenseMonth:month,status:'active',amount:30}}));
+    const driver = () => call(next(box,'driver',{action:'expense',category:'canon',amount:20,expenseMonth:month}));
+    let queued;
+    const firstQueued = new Promise(resolve=>{queued=resolve;});
+    const runTransaction = db.runTransaction;
+    db.runTransaction = fn=>{
+      const result = runTransaction(fn);
+      queued();
+      return result;
+    };
+    const [first,second] = adminFirst ? [admin,driver] : [driver,admin];
+    const firstSave = first();
+    await firstQueued;
+    const result = await Promise.allSettled([firstSave,second()]);
+    assert.equal(result[0].status,'fulfilled');
+    assert.equal(result[1].reason.code,adminFirst?'already-exists':'monthly-charge-exists');
+    const current = await call({action:'get'});
+    assert.equal(rows('gastos').length,adminFirst?1:0);
+    assert.equal(current.expenses,adminFirst?0:20);
+    if (!adminFirst) {
+      const guard = db.data.get(guardRef.path);
+      assert.match(guard.expenseId,/^driver_cashbox_operations\/[a-f0-9]+$/);
+      assert.equal(db.data.get(guard.expenseId).operationId,'driver');
+    }
+    assert.deepEqual(await call({action:'expense-status'}),{expenseMonth:month,
+      monthlyExpenses:{canon:adminFirst?30:20}});
+  }
+});
+
 test('al cerrar al mismo tiempo que un servicio queda guardado exactamente lo que vio el chofer', async () => {
   for (const closeFirst of [false,true]) {
     const {call,rows,next} = setup();
