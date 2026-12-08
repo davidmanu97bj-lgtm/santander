@@ -1,6 +1,10 @@
 {
   "context": "Excepciones por ampliación explícita del alcance del usuario: reglas financieras, cierre único y Telegram. El baseline original se conserva. Normalizar CRLF evita diferencias propias de Windows.",
   "functions": {
+    "renderAdminPendingAction": {
+      "hash": "bd1643b9829241b809c8c0982b70a56c460f6a924eab7a3ba28b6a6d29b9f556",
+      "reason": "El símbolo de pesos del monto verificado en Uber es decorativo. El campo conserva su etiqueta y su valor actual al mostrar la revisión."
+    },
     "normalizeClosureRecord": {
       "hash": "f041b49cd1f02b29ec5d17f2cc2b60742234e82a2edde969e0875b4588362a36",
       "reason": "Solicitud de reiniciar comprobantes tras cierres finalizados: agrega exclusivamente una marca de presentación para distinguir saldos persistidos de los inferidos en cierres legacy cerrados sin totales de pago. Conserva sin cambios settlementAmount, paidAmountTotal, remainingAmount y todos los cálculos financieros; prueba ejecuta el normalizador real."
@@ -270,8 +274,8 @@
       "reason": "Resúmenes PDF de solo lectura para dueño/admin y facturas PDF del chofer sin sobrescritura ni eliminación."
     },
     "styles.css": {
-      "hash": "805736f46c47da240e0adfed7f75a3b80141ea19ff5bb22e012cac5154f797ff",
-      "reason": "David pidió corregir el recorte inferior de login y carga: contención de altura dinámica, márgenes automáticos, áreas seguras y scroll completo, sin cambios de autenticación ni cálculo."
+      "hash": "65a996ef6b9ebc4d196a16a927d8e46a663e0445d46ffc13426eb308ff889aec",
+      "reason": "Diseño común para ingresar importes, con prefijo separado y foco visible. En iPhone los modales se ajustan al espacio sobre el teclado y el cierre reserva el ancho del campo en pantallas pequeñas."
     },
     "firebase.json": {
       "hash": "18394688c9724275f63283dcea3fb6e30685c3250b36b408e6ddcb12687b9480",

@@ -112,7 +112,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Desborde en '+w);
   }
   await page.setViewportSize({width,height:iphone?844:800});
-  async function service(value=50000) {
+  async function service(value,checkAmountLayout=false) {
     await cb('origin').fill('aeropuerto iguazu');
     await cb('originMatches').getByRole('option',{name:/Aeropuerto Internacional de Puerto Iguazú.*catálogo/}).tap();
     await cb('destination').waitFor({state:'visible'});
@@ -133,6 +133,25 @@ try {
     await cb('destination').fill('Libertador');
     await cb('destinationMatches').getByRole('option',{name:/Hotel El Libertador/}).filter({hasNotText:/catálogo/}).first().click();
     await expectText('km','21 km · Google Maps');
+    if (checkAmountLayout) {
+      const viewport=page.viewportSize(), input=cb('amount'), field=input.locator('..');
+      await page.setViewportSize({...viewport,width:320});
+      await input.blur();
+      await input.scrollIntoViewIfNeeded();
+      const prefix=await field.locator('span[aria-hidden="true"]').boundingBox();
+      await page.touchscreen.tap(prefix.x+prefix.width/2,prefix.y+prefix.height/2);
+      assert.equal(await input.evaluate(el=>document.activeElement===el),true,'Tocar $ enfoca el importe del servicio');
+      await input.fill('100000000,00');
+      assert.equal(await input.inputValue(),'100.000.000,00');
+      assert.deepEqual(await input.evaluate(el=>{
+        const wrapper=el.parentElement, nodes=[wrapper,...wrapper.children];
+        const generated=nodes.flatMap(node=>['::before','::after'].map(p=>getComputedStyle(node,p).content));
+        return {above:el.labels[0].getBoundingClientRect().bottom<=wrapper.getBoundingClientRect().top,
+          fits:el.scrollWidth<=el.clientWidth+1, signs:(wrapper.innerText+generated.join('')).match(/\$/g)?.length};
+      }),{above:true,fits:true,signs:1});
+      await input.fill('');
+      await page.setViewportSize(viewport);
+    }
     await cb('amount').pressSequentially('50000,50');
     assert.equal(await cb('amount').inputValue(),'50.000,50');
     await cb('amount').fill(String(value));
@@ -185,7 +204,7 @@ try {
   const otherShows=(key,value)=>second.waitForFunction(([key,value])=>
     document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===value,[key,value]);
   await otherShows('net','$0');
-  await service();
+  await service(50000,true);
   await cb('balance').waitFor({state:'visible'});
   await expectText('revenue','+$50.000');
   await otherShows('revenue','+$50.000');
