@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { randomInt } from 'node:crypto';
 import { createCashboxSession, driverShareOf, readPesos } from '../driver-cashbox-ui.js';
 
 const initial = {cycleId:'cycle-a',revision:0,revenue:0,expenses:0,net:0,toDavid:0,serviceCount:0};
@@ -173,11 +172,11 @@ test('un saldo en vivo posterior al cierre prevalece ante la respuesta tardía d
   assert.deepEqual(s.state.snapshot,closed);
 });
 
-test('un gasto mensual conserva el importe oficial y el identificador sin persistir el PIN',async()=>{
+test('un gasto mensual conserva el monto ingresado, el mes y el identificador al reintentar',async()=>{
   const month='2026-12';
-  const pin=String(randomInt(1000,10000));
+  const amount=7573.25;
   const submitted=[];
-  const confirmed={...initial,revision:1,expenses:300000,net:-300000,toDavid:-150000,expenseMonth:month,monthlyExpenses:{canon:300000}};
+  const confirmed={...initial,revision:1,expenses:amount,net:-amount,toDavid:-3786.62,expenseMonth:month,monthlyExpenses:{canon:amount}};
   const h=harness(async input=>{
     if(input.action==='get')return initial;
     submitted.push(input);
@@ -186,17 +185,16 @@ test('un gasto mensual conserva el importe oficial y el identificador sin persis
   });
   const first=h.create();
   await first.load();
-  await first.payMonthly('canon',month,pin);
+  await first.submit('expense',{category:'canon',expenseMonth:month,amount});
   assert.equal(first.state.feedback.kind,'error');
   const resumed=h.create();
   await resumed.load();
   assert.equal(resumed.state.pending.expenseMonth,month);
   assert.equal(resumed.state.pending.pin,undefined);
-  assert.equal(submitted[0].pin,pin);
-  assert.equal(submitted[0].amount,300000);
+  assert.equal(submitted[0].pin,undefined);
+  assert.equal(submitted[0].amount,amount);
   await resumed.retry();
-  const {pin:unused,...original}=submitted[0];
-  assert.deepEqual(original,submitted[1]);
+  assert.deepEqual(submitted[0],submitted[1]);
   assert.deepEqual(resumed.state.feedback,{kind:'success',action:'expense',detail:'Gasto registrado.'});
   assert.deepEqual(resumed.state.snapshot,confirmed);
   assert.equal(await h.store.read(),null);

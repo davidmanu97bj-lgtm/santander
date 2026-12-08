@@ -15,8 +15,6 @@ process.env.PREVIEW_ROLE = 'driver';
 process.env.PREVIEW_REQUIRE_LOGIN = '1';
 const testPin=String(randomInt(1000,10000));
 process.env.DRIVER_CASHBOX_CLOSE_PIN=testPin;
-const testExpensePin=String(randomInt(1000,10000));
-process.env.PREVIEW_MONTHLY_EXPENSE_PIN=testExpensePin;
 const {server} = await import('../tools/preview.mjs');
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 let browser;
@@ -28,7 +26,7 @@ try {
   const base = 'http://127.0.0.1:'+server.address().port;
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
   const cb = name => page.locator('[data-cb="'+name+'"]');
-  const monthlyDialog = cb('monthlyExpenseDialog');
+  const expenseDialog = cb('expenseDialog');
   await page.goto(base);
   await page.locator('#user').fill('prueba');
   await page.locator('#pass').fill('explora-prueba');
@@ -57,9 +55,7 @@ try {
     const normalPadding = await page.locator('#driverCashbox .cb-card').first()
       .evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
     assert.ok(padding > normalPadding,'Nuevo gasto tiene espacio adicional debajo en móvil');
-    // Start from a low field before the software keyboard covers the bottom of the screen.
-    await field.evaluate((input,{height,offsetTop}) => {
-      if (!input.closest('dialog[open]')) window.scrollBy(0,input.getBoundingClientRect().top - (height + offsetTop));
+    await page.evaluate(({height,offsetTop}) => {
       Object.defineProperties(visualViewport,{
         height:{configurable:true,value:height},
         offsetTop:{configurable:true,value:offsetTop}
@@ -78,13 +74,10 @@ try {
         const rect=button.getBoundingClientRect();
         return button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
       });
-      const dialog=form.closest('dialog[open]');
-      if (dialog) {
-        const rect=dialog.getBoundingClientRect();
-        if (Math.abs(rect.top+rect.height/2 - (top+visualViewport.height/2))>2 ||
-            Math.abs(rect.left+rect.width/2 - innerWidth/2)>2) return false;
-      }
-      return tappable && controls.every(visible) && (form.offsetHeight+24>visualViewport.height || visible(form));
+      const rect=form.closest('dialog[open]').getBoundingClientRect();
+      const centered=Math.abs(rect.top+rect.height/2 - (top+visualViewport.height/2))<=2 &&
+        Math.abs(rect.left+rect.width/2 - innerWidth/2)<=2;
+      return centered && tappable && controls.every(visible) && (form.offsetHeight+24>visualViewport.height || visible(form));
     },fieldName,{timeout:5000});
     assert.equal(await field.evaluate(input => input === document.activeElement),true);
     assert.equal(await cb('confirmExpense').isEnabled(),true);
@@ -95,7 +88,14 @@ try {
       visualViewport.dispatchEvent(new Event('resize'));
     });
   }
-  await expectText('direction','Tu parte');
+  async function expectShareHidden() {
+    await cb('balance').waitFor({state:'hidden'});
+    for (const name of ['direction','driverShare']) assert.equal(await cb(name).isVisible(),false);
+    assert.equal(await cb('balance').locator('svg').isVisible(),false);
+    for (const name of ['revenue','expenses','net']) assert.equal(await cb(name).isVisible(),true);
+  }
+  await expectText('net','$0');
+  await expectShareHidden();
   assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
   assert.equal(await cb('expenseEntryAmount').isVisible(),false);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'salida.png'),fullPage:true});
@@ -112,7 +112,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Desborde en '+w);
   }
   await page.setViewportSize({width,height:iphone?844:800});
-  async function service() {
+  async function service(value=50000) {
     await cb('origin').fill('aeropuerto iguazu');
     await cb('originMatches').getByRole('option',{name:/Aeropuerto Internacional de Puerto Iguazú.*catálogo/}).tap();
     await cb('destination').waitFor({state:'visible'});
@@ -135,8 +135,8 @@ try {
     await expectText('km','21 km · Google Maps');
     await cb('amount').pressSequentially('50000,50');
     assert.equal(await cb('amount').inputValue(),'50.000,50');
-    await cb('amount').fill('50000');
-    assert.equal(await cb('amount').inputValue(),'50.000');
+    await cb('amount').fill(String(value));
+    assert.equal(await cb('amount').inputValue(),new Intl.NumberFormat('es-AR').format(value));
     await cb('named').check();
     await cb('customerName').fill('Pasajero de prueba');
     await cb('vat').selectOption('consumer');
@@ -145,16 +145,36 @@ try {
     assert.equal(await cb('docNumber').inputValue(),'11.111.111');
     await cb('charge').click();
   }
-  const expenses = async value => {
-    await page.locator('[data-expense-category="otro"]').click();
-    assert.equal(await monthlyDialog.isVisible(),false);
-    assert.equal(await cb('expenseEntryForm').evaluate(form => !form.closest('dialog') && !form.hidden),true);
-    assert.equal(await cb('expenseEntryAmount').inputValue(),'');
-    assert.equal(await cb('expensePin').isVisible(),false);
-    assert.equal(await cb('confirmExpense').innerText(),'Confirmar');
-    await cb('expenseEntryAmount').fill(String(value));
-    assert.equal(await cb('expenseEntryAmount').inputValue(),new Intl.NumberFormat('es-AR').format(value));
-    await cb('confirmExpense').click();
+  async function openExpense(category,label) {
+    const button=page.locator('[data-expense-category="'+category+'"]');
+    assert.equal((await button.innerText()).trim(),label);
+    await button.tap();
+    const dialog=page.getByRole('dialog',{name:label,exact:true});
+    assert.equal(await dialog.isVisible(),true);
+    assert.equal(await cb('expenseEntryTitle').isVisible(),true);
+    assert.equal(await cb('expenseEntryTitle').innerText(),label);
+    const field=dialog.getByLabel('Monto del gasto',{exact:true});
+    assert.equal(await field.isEditable(),true);
+    assert.equal(await field.inputValue(),'');
+    assert.equal(await dialog.getByLabel(/PIN/i).count(),0);
+    assert.equal(await field.evaluate(input => input===document.activeElement &&
+      input.closest('dialog')?.matches(':modal')),true,'El primer toque enfoca el campo de '+label);
+    assert.equal(await dialog.getByRole('button',{name:'Aceptar',exact:true}).isDisabled(),true);
+    assert.equal(await dialog.getByRole('button',{name:'Cancelar',exact:true}).isVisible(),true);
+    const backdrop=await dialog.evaluate(el=>getComputedStyle(el,'::backdrop').backgroundColor);
+    const channels=backdrop.match(/[\d.]+/g).map(Number);
+    assert.ok(channels.length===4 && channels[0]===channels[1] && channels[1]===channels[2] &&
+      channels[3]>0 && channels[3]<1,'Fondo gris translúcido: '+backdrop);
+    assert.equal(await dialog.evaluate(el=>document.elementFromPoint(1,1)===el),true);
+    return field;
+  }
+  const expenses = async (value,repeatClick=false) => {
+    const field=await openExpense('otro','Otro');
+    await field.fill(String(value));
+    assert.equal(await field.inputValue(),new Intl.NumberFormat('es-AR').format(value));
+    if (repeatClick) await cb('confirmExpense').evaluate(button=>{button.click();button.click();});
+    else await cb('confirmExpense').tap();
+    await expenseDialog.waitFor({state:'hidden'});
   };
   const second = await page.context().newPage();
   await second.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
@@ -164,8 +184,9 @@ try {
   await second.locator('#loginBtn').click();
   const otherShows=(key,value)=>second.waitForFunction(([key,value])=>
     document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===value,[key,value]);
-  await otherShows('direction','Tuparte');
+  await otherShows('net','$0');
   await service();
+  await cb('balance').waitFor({state:'visible'});
   await expectText('revenue','+$50.000');
   await otherShows('revenue','+$50.000');
   await cb('serviceNotice').getByText('EXITOSO').waitFor({state:'visible'});
@@ -179,28 +200,27 @@ try {
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-positiva.png'),fullPage:true});
   await page.reload();
   await expectText('driverShare','$20.000');
-  await expenses(80000);
-  await expectText('direction','Tu parte del faltante');
+  await expenses(80000,true);
   await expectText('net','−$40.000');
-  await expectText('driverShare','−$20.000');
+  await expectShareHidden();
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-negativa.png'),fullPage:true});
   await cb('close').click();
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'pin-de-cierre.png'),fullPage:true});
   await cb('cancelClose').click();
-  await expectText('driverShare','−$20.000');
+  await expectShareHidden();
   await cb('close').click();
   await cb('closePin').fill('0000');
   await cb('confirmClose').click();
   await page.getByText(/PIN incorrecto/i).first().waitFor();
   await page.waitForTimeout(3200);
   assert.equal(await page.getByText(/PIN incorrecto/i).first().isVisible(),true);
-  await expectText('direction','Tu parte del faltante');
-  await expectText('driverShare','−$20.000');
+  await expectShareHidden();
   if(!(await cb('closePin').isVisible()))await cb('close').click();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').click();
-  await expectText('direction','Tu parte');
-  await otherShows('direction','Tuparte');
+  await expectText('net','$0');
+  await expectShareHidden();
+  await otherShows('net','$0');
   await second.close();
   assert.equal(await cb('close').isDisabled(),true);
   await page.reload();
@@ -219,95 +239,106 @@ try {
   mock.method(backend,'driverCashbox',options => driverCashbox({...options,now:testTime}));
   await page.clock.setFixedTime(new Date(testTime));
   await page.reload();
-  const fixedAmounts = [
-    ['canon','300.000'],['seguro_auto','50.000'],['patente','70.000'],
-    ['licencia','70.000'],['seguro_vida','17.000'],['monotributo','45.000']
+  const monthlyExpenses = [
+    ['canon','Cannon',154321],['seguro_auto','Seguro',62341],['patente','Patente',43210],
+    ['licencia','Licencia',27450],['seguro_vida','Vida',13987],['monotributo','Monotributo',21675]
   ];
-  const monthlyButtons = cb('monthlyExpenseOptions').locator('button');
-  assert.deepEqual(await monthlyButtons.evaluateAll(buttons => buttons.map(el=>el.dataset.expenseCategory)),
-    fixedAmounts.map(([category])=>category));
-  const seguro = page.locator('[data-expense-category="seguro_auto"]');
-  await page.locator('[data-expense-category="lavadero"]').tap();
-  await cb('expenseEntryAmount').fill('1250');
-  await expectExpenseKeyboard('expenseEntryAmount',320,24);
-  for (const [category,amount] of fixedAmounts) {
-    const button = page.locator('[data-expense-category="'+category+'"]');
-    await button.tap();
-    assert.equal(await monthlyDialog.evaluate(dialog => dialog.matches(':modal')),true);
-    assert.equal(await cb('expensePin').evaluate(input => input === document.activeElement &&
-      input.closest('dialog')?.matches(':modal')),true,'El primer toque enfoca el PIN de '+category);
-    assert.equal((await button.locator('small').first().innerText()).replace(/\s/g,''),'$'+amount);
-    assert.equal(await cb('expenseEntryAmount').isVisible(),false);
-    assert.equal(await monthlyDialog.getByRole('button',{name:'Aceptar',exact:true}).count(),1);
-    assert.equal(await monthlyDialog.getByRole('button',{name:'Cancelar',exact:true}).count(),1);
-    const visibleLabels = (await monthlyDialog.innerText()).trim().split(/\s+/).sort();
-    assert.deepEqual(visibleLabels,['Aceptar','Cancelar','PIN']);
-    const backdrop = await monthlyDialog.evaluate(dialog => getComputedStyle(dialog,'::backdrop').backgroundColor);
-    const channels = backdrop.match(/[\d.]+/g).map(Number);
-    assert.ok(channels.length===4 && channels[0]===channels[1] && channels[1]===channels[2] &&
-      channels[3]>0 && channels[3]<1,'Fondo gris translúcido: '+backdrop);
-    assert.equal(await monthlyDialog.evaluate(dialog => document.elementFromPoint(1,1)===dialog),true,
-      'El modal cubre el fondo hasta el borde de la pantalla');
+  const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
+  assert.deepEqual(await monthlyButtons.evaluateAll(buttons=>buttons.map(el=>el.dataset.expenseCategory)),
+    monthlyExpenses.map(([category])=>category));
+  async function expectMonthlyState(category,paid) {
+    const state=paid?'data-paid':'data-unpaid';
+    const button=page.locator('[data-expense-category="'+category+'"]['+state+']');
+    await button.waitFor({state:'visible'});
+    const background=await button.evaluate(el=>getComputedStyle(el).backgroundColor);
+    const [red,green,blue,alpha]=background.match(/[\d.]+/g).map(Number);
+    assert.ok(alpha>0 && alpha<1 && (paid ? green>red && green>blue : red>green && red>blue),background);
+    assert.equal(await button.locator('.cb-expense-check').isVisible(),paid);
+    assert.equal(await button.isDisabled(),paid);
+    assert.doesNotMatch(await button.innerText(),/\$/);
+  }
+  for (const [category] of monthlyExpenses) await expectMonthlyState(category,false);
+  const dailyExpenses=[['lavadero','Lavadero'],['combustible','Nafta'],['otro','Otro']];
+  for (const [category] of dailyExpenses) {
+    const daily=page.locator('[data-expense-category="'+category+'"]');
+    const normal=await daily.evaluate(el=>{
+      const [r,g,b,a]=getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
+      return !el.matches('[data-paid],[data-unpaid]') && !(a>0 && a<1 && ((g>r && g>b) || (r>g && r>b)));
+    });
+    assert.ok(normal,'Color habitual de '+category);
+  }
+  for (const [category,label] of [...dailyExpenses,...monthlyExpenses]) {
+    const field=await openExpense(category,label);
+    await field.fill('0');
     assert.equal(await cb('confirmExpense').isDisabled(),true);
-    if (category==='seguro_auto') {
-      await cb('expensePin').fill(testExpensePin);
-      await expectExpenseKeyboard('expensePin',215,52);
-    }
+    await field.fill('1250');
+    if (category==='lavadero') await expectExpenseKeyboard('expenseEntryAmount',320,24);
+    if (category==='seguro_auto') await expectExpenseKeyboard('expenseEntryAmount',215,52);
     await cb('cancelExpense').tap();
-    assert.equal(await monthlyDialog.isVisible(),false);
+    await expenseDialog.waitFor({state:'hidden'});
   }
   await expectText('expenses','$0');
-  await seguro.tap();
-  await cb('expensePin').fill('0000');
-  await cb('confirmExpense').tap();
-  await monthlyDialog.getByText(/PIN incorrecto/i).waitFor({state:'visible'});
-  await expectText('expenses','$0');
-  assert.equal(await seguro.isDisabled(),false);
-  await cb('expensePin').fill(testExpensePin);
-  await cb('confirmExpense').tap();
-  await monthlyDialog.waitFor({state:'hidden'});
-  await expectText('expenses','−$50.000');
-  assert.equal(await seguro.isDisabled(),true);
-  assert.equal(await seguro.locator('.cb-expense-check').isVisible(),true);
+  const seguro=page.locator('[data-expense-category="seguro_auto"]');
+  const manualAmount=await openExpense('seguro_auto','Seguro');
+  await manualAmount.fill('53275');
+  await cb('confirmExpense').evaluate(button=>{button.click();button.click();});
+  await expenseDialog.waitFor({state:'hidden'});
+  await expectText('expenses','−$53.275');
+  await expectMonthlyState('seguro_auto',true);
   await page.reload();
-  await expectText('driverShare','−$25.000');
+  await expectText('net','−$53.275');
+  await expectShareHidden();
   assert.equal(await seguro.isDisabled(),true);
   await cb('close').tap();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();
-  await expectText('driverShare','$0');
+  await expectText('net','$0');
+  await expectShareHidden();
   await page.reload();
-  for (const key of ['revenue','expenses','net','driverShare']) await expectText(key,'$0');
-  assert.equal(await seguro.isDisabled(),true);
-  assert.equal(await seguro.locator('.cb-expense-check').isVisible(),true);
+  for (const key of ['revenue','expenses','net']) await expectText(key,'$0');
+  await expectShareHidden();
+  await expectMonthlyState('seguro_auto',true);
 
   testTime = Date.UTC(2031,0,12,15);
   await page.clock.setFixedTime(new Date(testTime));
   await page.reload();
-  await seguro.tap();
-  await cb('expensePin').fill(testExpensePin);
-  await cb('confirmExpense').tap();
-  await monthlyDialog.waitFor({state:'hidden'});
-  await expectText('expenses','−$50.000');
-  assert.equal(await seguro.isDisabled(),true);
-  for (const [category] of fixedAmounts.filter(([id]) => id!=='seguro_auto')) {
-    await page.locator('[data-expense-category="'+category+'"]').tap();
-    await cb('expensePin').fill(testExpensePin);
+  for (const [category,label,value] of monthlyExpenses) {
+    await expectMonthlyState(category,false);
+    const field=await openExpense(category,label);
+    await field.fill(String(value));
     await cb('confirmExpense').tap();
-    await monthlyDialog.waitFor({state:'hidden'});
+    await expenseDialog.waitFor({state:'hidden'});
+    await expectMonthlyState(category,true);
   }
   const inspection = await page.request.post(base+'/__preview__/api',{data:{action:'inspect'}});
   const finalRecords = (await inspection.json()).records;
   const receipts = Object.entries(finalRecords)
     .filter(([key,record]) => key.startsWith('driver_cashbox_operations/') && record.action==='expense')
     .map(([,record]) => record);
-  const monthsPaid = receipts.filter(record=>record.category==='seguro_auto').map(record=>record.expenseMonth).sort();
-  assert.deepEqual(monthsPaid,['2030-12','2031-01']);
-  for (const [category,amount] of fixedAmounts) {
+  const dailyReceipts=receipts.filter(record=>!record.expenseMonth);
+  assert.deepEqual(dailyReceipts.map(record=>[record.category,record.amountCents]).sort((a,b)=>a[1]-b[1]),
+    [['otro',1000000],['otro',8000000]]);
+  const insurance = receipts.filter(record=>record.category==='seguro_auto')
+    .map(record=>[record.expenseMonth,record.amountCents]).sort();
+  assert.deepEqual(insurance,[['2030-12',5327500],['2031-01',6234100]]);
+  for (const [category,,amount] of monthlyExpenses) {
     const paid = receipts.filter(record=>record.expenseMonth==='2031-01' && record.category===category);
-    assert.deepEqual(paid.map(record=>record.amountCents),[Number(amount.replaceAll('.',''))*100]);
+    assert.deepEqual(paid.map(record=>record.amountCents),[amount*100]);
   }
-  console.log('Recorrido móvil completo, PIN mensual, renovación, reparto y cierre verificados.');
+  // A collection equal to expenses brings the open cycle to zero; an additional trip makes the share visible again.
+  const currentExpenses=monthlyExpenses.reduce((sum,[,,amount])=>sum+amount,0);
+  await expectText('net','−$'+new Intl.NumberFormat('es-AR').format(currentExpenses));
+  await expectShareHidden();
+  await service(currentExpenses);
+  await expectText('net','$0');
+  await expectShareHidden();
+  await service(10000);
+  await expectText('net','+$10.000');
+  await cb('balance').waitFor({state:'visible'});
+  await expectText('direction','Tu parte');
+  await expectText('driverShare','$5.000');
+  assert.equal(await cb('balance').locator('svg').isVisible(),true);
+  console.log('Recorrido móvil completo, montos manuales, renovación, reparto y cierre verificados.');
 } finally {
   mock.restoreAll();
   await browser?.close();
