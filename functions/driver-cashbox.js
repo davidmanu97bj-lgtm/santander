@@ -7,6 +7,7 @@ const expensePolicy = require('./expense-policy');
 const {withinArea} = require('./google-route-service');
 const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
 const {isIgrDeparture,remisNumbers} = require('./driver-cashbox-airport');
+const {decodeHistoryCursor,driverCashboxHistory} = require('./driver-cashbox-history');
 const {
   cashboxMonthlyExpenses,monthlyChargeMonth,monthlyChargeId,monthlyChargeConcept,monthlyDigitalExpenseConcept,
   monthlyExpenseOwner,monthlyExpenseOwnerFields,validMonth
@@ -81,6 +82,7 @@ function classifyDeparture(origin,number,isPrivate) {
 function normalize(data) {
   const action = data?.action;
   if (action === 'get' || action === 'expense-status') return {action};
+  if (action === 'history') return {action,cursor:decodeHistoryCursor(data.cursor)};
   if (!['service','expense','expenses','close'].includes(action)) invalid('Operación de caja inválida.');
   const {cycleId,revision,operationId} = data;
   if (typeof cycleId !== 'string' || !keyPattern.test(cycleId) || typeof operationId !== 'string' ||
@@ -403,12 +405,13 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     const fingerprint = receiptRef && hash(adminAction ? effect : command);
     const [driver, admin, administrador, existing, receipt] = await Promise.all([
       chosen || readDriver(tx,db,uid), tx.get(db.collection('admins').doc(uid)), tx.get(db.collection('administradores').doc(uid)),
-      tx.get(boxRef), receiptRef && tx.get(receiptRef)
+      command.action==='history' ? null : tx.get(boxRef), receiptRef && tx.get(receiptRef)
     ]);
     const profile = driver.data();
     const boundUid = profile.authUid || profile.uid;
     if (admin.exists || administrador.exists || (boundUid && boundUid !== uid) || profile.admin === true ||
         profile.isAdmin === true || !(await isEligibleDriver(driver.id,profile))) denied();
+    if (command.action === 'history') return driverCashboxHistory(tx,db,uid,command.cursor);
     const name = String(profile.displayName || profile.nombreCompleto || profile.nombre || profile.username || 'Chofer');
     const box = existing.exists ? existing.data() : newCycle(uid,now);
     if (adminAction && box.driverProfileId && box.driverProfileId !== driver.id) denied();

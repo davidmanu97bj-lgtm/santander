@@ -223,6 +223,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let distance = null, routeVersion = 0, statedRouteError = false;
   let enteringPin = false;
   let lastFeedback, stopWatching;
+  let historyView, historyModule, historyEpoch = 0, historyImportFailures = 0;
   let closeBase, expenseSelection = null;
   const categoryControls = [];
   const regularItems = Object.entries(regularExpenseLabels).map(([category,label]) => ({category,label}));
@@ -426,6 +427,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   function paint(state) {
     const {snapshot,pending,busy} = state;
+    historyView?.observe(snapshot);
     const month = expenseDay.slice(0,7);
     const external = snapshot && monthlyStatus?.expenseMonth === month ? monthlyStatus.monthlyExpenses : null;
     const paid = {canon:external?.canon,patente:external?.patente,
@@ -583,6 +585,52 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (!button || button.disabled || button.hidden) return;
     openExpenseEntry(button.dataset.expenseCategory,button);
   });
+  function closeHistory() {
+    historyEpoch++;
+    historyView = null;
+    if (refs.historyDialog.open) refs.historyDialog.close();
+    refs.openHistory.setAttribute('aria-expanded','false');
+    refs.historyList.replaceChildren();
+    refs.historyDetail.textContent = '';
+    refs.historyDetail.hidden = true;
+  }
+  async function openHistory() {
+    const epoch = ++historyEpoch;
+    const isOpen = () => active() && epoch === historyEpoch && refs.historyDialog.open;
+    refs.historySpinner.hidden = false;
+    refs.historyStatus.textContent = 'Buscando movimientos';
+    refs.retryHistory.hidden = refs.moreHistory.hidden = true;
+    refs.historyList.setAttribute('aria-busy','true');
+    if (!refs.historyDialog.open) refs.historyDialog.showModal();
+    refs.openHistory.setAttribute('aria-expanded','true');
+    refs.closeHistory.focus({preventScroll:true});
+    refs.historyScroll.scrollTop = 0;
+    try {
+      // A failed ES module URL can stay failed for the document's lifetime in Safari.
+      const retry = historyImportFailures ? '&retry='+historyImportFailures : '';
+      historyModule ||= import('./driver-cashbox-history.js?v=20261208-historial'+retry).catch(error => {
+        historyModule = null;
+        historyImportFailures++;
+        throw error;
+      });
+      const {createHistoryView} = await historyModule;
+      if (!isOpen()) return;
+      historyView = createHistoryView({refs,call,isOpen,snapshot:session.state.snapshot});
+      historyView.load();
+    } catch {
+      if (!isOpen()) return;
+      refs.historyStatus.textContent = 'No se pudieron cargar los movimientos.';
+      refs.historySpinner.hidden = true;
+      refs.historyList.setAttribute('aria-busy','false');
+      refs.retryHistory.hidden = false;
+    }
+  }
+  bind(refs.openHistory,'click',openHistory);
+  bind(refs.closeHistory,'click',() => { closeHistory(); refs.openHistory.focus({preventScroll:true}); });
+  bind(refs.historyDialog,'cancel',event => { event.preventDefault(); refs.closeHistory.click(); });
+  bind(refs.moreHistory,'click',() => historyView?.older());
+  bind(refs.retryHistory,'click',() => historyView ? historyView.retry() : openHistory());
+  bind(refs.historyList,'click',event => historyView?.showDetail(event.target));
   bind(refs.close,'click',()=>{
     if (refs.close.disabled) return;
     closeBase=session.state.snapshot;
@@ -629,6 +677,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     clearTimeout(dayTimer);
     expenseObserver?.disconnect();
     listeners.abort();
+    closeHistory();
     root.hidden = true;
     refs.serviceForm.reset(); refs.closeForm.reset(); clearExpenseEntry();
     refs.name.textContent = '';

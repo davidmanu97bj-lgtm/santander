@@ -1,0 +1,96 @@
+'use strict';
+const {FieldPath} = require('firebase-admin/firestore');
+const {HttpsError} = require('firebase-functions/v2/https');
+const expensePolicy = require('./expense-policy');
+const {cashboxMonthlyExpenses} = require('./monthly-expense-policy.mjs');
+
+const PAGE_SIZE = 25;
+const MODEL = 'driver_net_half_v1';
+const documentId = /^[A-Za-z0-9_-]{1,128}$/;
+const validTimestamp = value => Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000;
+const validCents = value => Number.isSafeInteger(value) && value >= 0;
+const expenseLabels = {lavadero:'Lavadero',combustible:'Nafta',otro:'Otro'};
+const clean = value => typeof value === 'string' ? value.trim().slice(0,300) : '';
+
+function decodeHistoryCursor(value) {
+  if (value == null) return null;
+  if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,224}$/.test(value)) {
+    try {
+      const fields = JSON.parse(Buffer.from(value,'base64url').toString('utf8'));
+      if (Array.isArray(fields) && fields.length === 2 && validTimestamp(fields[0]) &&
+          typeof fields[1] === 'string' && documentId.test(fields[1])) return fields;
+    } catch {
+      // Invalid cursor payloads are rejected before querying any records.
+    }
+  }
+  throw new HttpsError('invalid-argument','No se pudo identificar la página. Volvé a abrir Movimientos.');
+}
+
+function movementKind(row) {
+  if (row?.settlementModel !== MODEL || !validTimestamp(row.createdAtMs)) return null;
+  if (row.action === 'close') return 'close';
+  if (!validCents(row.amountCents)) return null;
+  if (row.action === 'expenses') {
+    return validCents(row.previousExpensesCents) && row.previousExpensesCents !== row.amountCents ? 'adjustment' : null;
+  }
+  if (!row.amountCents) return null;
+  if (['service','income'].includes(row.action)) return 'income';
+  return row.action === 'expense' ? 'expense' : null;
+}
+
+function sourceReference(db,row) {
+  if (!['service','income','expense'].includes(row.action)) return null;
+  const expected = row.action === 'expense' ? 'gastos' : 'billing_records';
+  const id = row.action === 'service' ? row.paymentId : row.sourceCollection === expected && row.sourceId;
+  return typeof id === 'string' && documentId.test(id) ? db.collection(expected).doc(id) : null;
+}
+
+function movementView(entry,source) {
+  const {id,kind,row} = entry;
+  const item = {id,kind,createdAtMs:row.createdAtMs};
+  if (kind === 'close') return {...item,description:'Cierre de Caja',amount:null};
+  if (kind === 'adjustment') return {...item,description:'Corrección de gastos',
+    amount:(row.previousExpensesCents-row.amountCents)/100};
+  if (row.action === 'service') {
+    const origin = clean(source?.origin?.label);
+    const destination = clean(source?.destination?.label);
+    const description = [origin,destination].filter(Boolean).join(' → ') || 'Viaje cobrado';
+    return {...item,description,amount:row.amountCents/100,...(destination ? {destination} : {})};
+  }
+  if (kind === 'income') return {...item,description:clean(source?.detail) || 'Ingreso de Caja',amount:row.amountCents/100};
+  const category = typeof row.category === 'string' && documentId.test(row.category) ? row.category : '';
+  const label = cashboxMonthlyExpenses.find(expense=>expense.category===category)?.label ||
+    (Object.hasOwn(expenseLabels,category) ? expenseLabels[category] : expensePolicy.find(category)?.label) || 'Gasto';
+  return {...item,description:clean(source?.detail) || label,amount:-row.amountCents/100,...(category ? {category} : {})};
+}
+
+async function driverCashboxHistory(tx,db,uid,cursor) {
+  let query = db.collection('driver_cashbox_operations').where('driverUid','==',uid)
+    .orderBy('createdAtMs','desc').orderBy(FieldPath.documentId(),'desc');
+  if (cursor) query = query.startAfter(...cursor);
+  const snapshot = await tx.get(query.limit(PAGE_SIZE+1).select('driverUid','settlementModel','createdAtMs','action',
+    'cycleId','amountCents','previousExpensesCents','category','paymentId','sourceCollection','sourceId'));
+  const page = snapshot.docs.slice(0,PAGE_SIZE);
+  const entries = page.flatMap(doc=>{
+    const row = doc.data();
+    const kind = row.driverUid===uid ? movementKind(row) : null;
+    return kind ? [{id:doc.id,kind,row,ref:sourceReference(db,row)}] : [];
+  });
+  const refs = [...new Map(entries.filter(entry=>entry.ref).map(({ref})=>[ref.path,ref])).values()];
+  const sources = refs.length ? await tx.getAll(...refs,{fieldMask:[
+    'driverUid','settlementModel','cashboxCycleId','origin.label','destination.label','detail'
+  ]}) : [];
+  const byPath = new Map(sources.map(source=>[source.ref.path,source.data()]));
+  const items = entries.map(entry=>{
+    const source = entry.ref && byPath.get(entry.ref.path);
+    const linked = source && source.driverUid===uid && source.settlementModel===MODEL &&
+      source.cashboxCycleId===entry.row.cycleId;
+    return movementView(entry,linked ? source : null);
+  });
+  const last = page.at(-1);
+  const nextCursor = snapshot.docs.length > PAGE_SIZE
+    ? Buffer.from(JSON.stringify([last.data().createdAtMs,last.id])).toString('base64url') : null;
+  return {items,nextCursor};
+}
+
+module.exports = {decodeHistoryCursor,driverCashboxHistory};
