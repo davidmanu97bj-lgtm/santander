@@ -162,8 +162,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       let detail = state.pending
         ? 'Se conservaron los datos. Reintentá la misma operación.'
         : 'No se pudo guardar la operación en este dispositivo.';
-      const protectedAction = action === 'close' || (action === 'expense' && monthlyItems.has(op?.category));
-      const pinRateLimited = protectedAction && code === 'resource-exhausted' && error.details?.retryAfterMs > 0;
+      const pinRateLimited = action === 'close' && code === 'resource-exhausted' && error.details?.retryAfterMs > 0;
       if (op && (pinRateLimited || ['aborted','invalid-argument','failed-precondition','already-exists'].includes(code))) {
         // A rejected write has no effect. Fetch the current cycle before
         // accepting a fresh operation, especially an expense replacement/close.
@@ -185,12 +184,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
     state, load, receive,
     submit:(action,fields={},expected) => run(action,fields,false,undefined,expected),
     close:(pin,expected) => /^\d{4}$/.test(pin) ? run('close',{},false,pin,expected) : Promise.resolve(),
-    payMonthly:(category,expenseMonth,pin,expected) => {
-      const item = monthlyItems.get(category);
-      if (!item || !/^\d{4}$/.test(pin)) return Promise.resolve();
-      return run('expense',{category,amount:item.amount,expenseMonth},false,pin,expected);
-    },
-    retry:pin => state.pending ? run(state.pending.action,{},true,pin) : load()
+    retry:() => state.pending ? run(state.pending.action,{},true) : load()
   };
 }
 
@@ -234,30 +228,25 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   const regularItems = Object.entries(regularExpenseLabels).map(([category,label]) => ({category,label}));
   for (const [items,group] of [[regularItems,refs.dailyExpenseOptions],[cashboxMonthlyExpenses,refs.monthlyExpenseOptions]]) {
     group.replaceChildren();
-    for (const {category,label,amount} of items) {
+    for (const {category,label} of items) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.expenseCategory = category;
       button.className = 'cb-secondary';
-      button.setAttribute('aria-controls',amount ? 'cbMonthlyExpenseDialog' : 'cbExpenseEntry');
-      if (amount) button.setAttribute('aria-haspopup','dialog');
+      button.setAttribute('aria-controls',refs.expenseDialog.id);
+      button.setAttribute('aria-haspopup','dialog');
       button.textContent = label;
-      let paymentNote, check;
-      if (amount) {
+      let check;
+      if (monthlyItems.has(category)) {
         check = document.createElement('span');
         check.className = 'cb-expense-check';
         check.setAttribute('aria-hidden','true');
         check.textContent = '✓';
         check.hidden = true;
         button.prepend(check);
-        const price = document.createElement('small');
-        price.textContent = formatAmount(amount);
-        paymentNote = document.createElement('small');
-        paymentNote.hidden = true;
-        button.append(price,paymentNote);
       }
       group.append(button);
-      categoryControls.push({category,label,amount,button,paymentNote,check});
+      categoryControls.push({category,label,button,check});
     }
   }
   let expenseDay = todayKey(), dayTimer, expenseObserver;
@@ -364,6 +353,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     clearRoute();
   }
   function restore(op) {
+    if (expenseSelection) clearExpenseEntry();
     if (op.action === 'service') {
       for (const part of ['origin','destination']) { selected[part]=op[part]; pickers[part].select(op[part]); }
       routeVersion++;
@@ -404,8 +394,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (!state.feedback) return;
     const {kind,action,detail} = state.feedback;
     const panel = action === 'service' ? refs.serviceNotice : action === 'expense' ? refs.newExpenseNotice : refs.cashNotice;
-    if (action === 'expense' && kind === 'error' && !state.pending && refs.monthlyExpenseDialog.open)
-      refs.monthlyExpenseDialog.append(panel);
+    if (action === 'expense' && kind === 'error' && refs.expenseDialog.open)
+      refs.expenseDialog.append(panel);
     if (action === 'expense' && kind === 'error') queueMicrotask(() => refreshExpenseStatus(true));
     panel.dataset.kind = kind;
     panel.replaceChildren();
@@ -440,9 +430,11 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const external = snapshot && monthlyStatus?.expenseMonth === month ? monthlyStatus.monthlyExpenses : null;
     const paid = {canon:external?.canon,patente:external?.patente,
       ...(snapshot?.expenseMonth === month ? snapshot.monthlyExpenses : {})};
-    if (expenseSelection && !expenseSelection.pending && (paid[expenseSelection.category] > 0 ||
+    const staleExpense = expenseSelection && !expenseSelection.pending && !pending && !busy && (paid[expenseSelection.category] > 0 ||
         (expenseSelection.expenseMonth && expenseSelection.expenseMonth !== month) ||
-        expenseSelection.base.cycleId !== snapshot?.cycleId)) clearExpenseEntry();
+        expenseSelection.base?.cycleId !== snapshot?.cycleId);
+    if (staleExpense && (state.feedback === expenseSelection.feedbackAtOpen || state.feedback?.kind !== 'error'))
+      clearExpenseEntry();
     const locked = !state.draftReady || Boolean(pending) || (busy && Boolean(snapshot));
     for (const el of refs.serviceForm.querySelectorAll('input,select,button')) el.disabled = locked;
     const amount = readPesos(refs.amount.value);
@@ -469,12 +461,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
-    const direction = snapshot?.net > 0 ? 'pay' : snapshot?.net < 0 ? 'collect' : 'zero';
-    refs.balance.dataset.direction = direction;
-    refs.directionIcon.setAttribute('href','#cb-' + (direction === 'zero' ? 'check' : direction));
-    setText(refs.direction, !snapshot ? 'Consultando caja…' : direction === 'collect' ? 'Tu parte del faltante' : 'Tu parte');
-    const share = snapshot ? driverShareOf(snapshot) : 0;
-    setText(refs.driverShare, snapshot ? (share < 0 ? '−' : '')+formatAmount(share) : '—');
+    refs.balance.hidden = !(snapshot?.net > 0);
+    setText(refs.driverShare, refs.balance.hidden ? '' : formatAmount(driverShareOf(snapshot)));
     refs.close.disabled = locked || expenseSelection !== null || !snapshot || (snapshot.revenue === 0 && snapshot.expenses === 0);
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'CERRAR MI CAJA');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
@@ -483,36 +471,27 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.closePin.disabled = refs.cancelClose.disabled = locked;
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
     const expenseLocked = locked || enteringPin;
-    for (const {category,label,amount,button,paymentNote,check} of categoryControls) {
+    for (const {category,label,button,check} of categoryControls) {
       const sharedWithAdmin = category === 'canon' || category === 'patente';
       const paidAmount = paid[category];
       const isPaid = Number.isFinite(paidAmount) && paidAmount > 0;
       button.disabled = isPaid || expenseLocked || !snapshot || (sharedWithAdmin && Boolean(statusRequest) && !external);
       button.setAttribute('aria-expanded',String(expenseSelection?.category === category));
-      if (paymentNote) {
-        const differentAmount = isPaid && amount !== paidAmount;
-        const paidLabel = differentAmount ? 'Pagado '+formatAmount(paidAmount) : 'Pagado';
-        paymentNote.hidden = !differentAmount;
-        if (differentAmount) setText(paymentNote,paidLabel);
+      if (check) {
+        const unpaid = !isPaid && Boolean(snapshot) && (!sharedWithAdmin || Boolean(external));
         button.toggleAttribute('data-paid',isPaid);
+        button.toggleAttribute('data-unpaid',unpaid);
         check.hidden = !isPaid;
-        button.setAttribute('aria-label',label+' '+formatAmount(amount)+(isPaid ? ', '+paidLabel : ''));
+        button.setAttribute('aria-label',label+(isPaid ? ', pagado' : unpaid ? ', sin pagar' : ''));
       }
     }
-    refs.expenseEntryForm.hidden = !expenseSelection;
     const enteredAmount = readPesos(refs.expenseEntryAmount.value);
-    const requiresExpensePin = Boolean(expenseSelection?.expenseMonth);
-    const validAmount = requiresExpensePin || (enteredAmount > 0 && enteredAmount <= 100000000);
-    refs.expenseDetails.hidden = requiresExpensePin;
-    refs.expenseEntryAmount.disabled = requiresExpensePin || busy;
+    const validAmount = enteredAmount > 0 && enteredAmount <= 100000000;
+    refs.expenseEntryAmount.disabled = busy;
     refs.expenseEntryError.hidden = !refs.expenseEntryAmount.value || validAmount;
     refs.cancelExpense.disabled = busy;
-    refs.expensePinField.hidden = !requiresExpensePin;
-    refs.expensePin.disabled = !requiresExpensePin || busy;
-    refs.confirmExpense.disabled = !expenseSelection || busy || !validAmount ||
-      (Boolean(pending) && expenseSelection?.pending?.operationId !== pending.operationId) ||
-      (requiresExpensePin && !/^\d{4}$/.test(refs.expensePin.value));
-    setText(refs.confirmExpense,requiresExpensePin ? 'Aceptar' : expenseSelection && busy ? 'Guardando…' : 'Confirmar');
+    refs.confirmExpense.disabled = !expenseSelection || staleExpense || busy || !validAmount ||
+      (Boolean(pending) && expenseSelection?.pending?.operationId !== pending.operationId);
     notice(state);
   }
   for(const input of [refs.amount,refs.expenseEntryAmount]) {
@@ -536,36 +515,27 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   });
   function clearExpenseEntry() {
     expenseSelection = null;
-    if (refs.monthlyExpenseDialog.open) refs.monthlyExpenseDialog.close();
-    refs.expenseEntryForm.hidden = true;
+    if (refs.expenseDialog.open) refs.expenseDialog.close();
     refs.expenseEntryForm.reset();
-    if (refs.expenseEntryForm.parentElement === refs.monthlyExpenseDialog) {
-      refs.monthlyExpenseOptions.after(refs.expenseEntryForm,refs.newExpenseNotice);
-    }
+    if (refs.newExpenseNotice.parentElement === refs.expenseDialog) refs.expenseDialog.after(refs.newExpenseNotice);
   }
   function openExpenseEntry(category,opener,pending) {
     if (session.state.busy) return;
     const item = monthlyItems.get(category);
-    const group = item ? refs.monthlyExpenseOptions : refs.dailyExpenseOptions;
-    const focusField = item ? refs.expensePin : pending ? refs.confirmExpense : refs.expenseEntryAmount;
+    const focusField = pending ? refs.confirmExpense : refs.expenseEntryAmount;
     if (expenseSelection?.category === category) { focusField.focus({preventScroll:true}); return; }
     const expenseMonth = item ? (pending?.expenseMonth || todayKey().slice(0,7)) : null;
-    expenseSelection = {category,expenseMonth,pending,opener,base:session.state.snapshot};
+    expenseSelection = {category,expenseMonth,pending,opener,base:session.state.snapshot,feedbackAtOpen:session.state.feedback};
     refs.expenseEntryForm.reset();
-    if (item) refs.monthlyExpenseDialog.append(refs.expenseEntryForm);
-    else group.after(refs.expenseEntryForm,refs.newExpenseNotice);
     if (!pending && session.state.feedback?.action === 'expense') refs.newExpenseNotice.hidden = true;
-    setText(refs.expenseEntryTitle,item ? '' : regularExpenseLabels[category]);
-    if (item) refs.expenseEntryForm.removeAttribute('aria-labelledby');
-    else refs.expenseEntryForm.setAttribute('aria-labelledby','cbExpenseEntryTitle');
-    refs.expenseEntryAmount.value = !item && pending ? pesos.format(pending.amount) : '';
+    setText(refs.expenseEntryTitle,item?.label || regularExpenseLabels[category]);
+    refs.expenseEntryAmount.value = pending ? pesos.format(pending.amount) : '';
     refs.expenseEntryAmount.readOnly = Boolean(pending);
-    refs.expensePin.autofocus = Boolean(item);
+    refs.expenseEntryAmount.autofocus = !pending;
     paint(session.state);
     if (!expenseSelection) return;
-    if (item) refs.monthlyExpenseDialog.showModal();
+    refs.expenseDialog.showModal();
     focusField.focus({preventScroll:true});
-    if (!item) focusField.scrollIntoView({block:'nearest'});
   }
   function cancelExpenseEntry() {
     if (session.state.busy) return;
@@ -575,31 +545,32 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     opener?.focus({preventScroll:true});
   }
   bind(refs.cancelExpense,'click',cancelExpenseEntry);
-  bind(refs.monthlyExpenseDialog,'cancel',event => { event.preventDefault(); cancelExpenseEntry(); });
-  bind(refs.monthlyExpenseDialog,'click',event => {
-    if (event.target !== refs.monthlyExpenseDialog) return;
-    const box = refs.monthlyExpenseDialog.getBoundingClientRect();
+  bind(refs.expenseDialog,'cancel',event => { event.preventDefault(); cancelExpenseEntry(); });
+  bind(refs.expenseDialog,'click',event => {
+    if (event.target !== refs.expenseDialog) return;
+    const box = refs.expenseDialog.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) cancelExpenseEntry();
   });
-  bind(refs.expenseEntryForm,'keydown',event => { if (event.key === 'Escape') { event.preventDefault(); cancelExpenseEntry(); } });
   bind(refs.expenseEntryForm,'input',() => paint(session.state));
   bind(refs.expenseEntryForm,'submit',event => {
     event.preventDefault();
     if (refs.confirmExpense.disabled) return;
-    const {category,expenseMonth,pending,base} = expenseSelection;
-    const pin = refs.expensePin.value;
+    const selection = expenseSelection;
+    const {category,expenseMonth,pending,base} = selection;
     const amount = readPesos(refs.expenseEntryAmount.value);
-    refs.expensePin.value = '';
-    let attempt;
-    if (pending) attempt = session.retry(expenseMonth ? pin : undefined);
-    else if (expenseMonth) attempt = session.payMonthly(category,expenseMonth,pin,base);
-    else attempt = session.submit('expense',{category,amount},base);
+    const fields = {category,amount};
+    if (expenseMonth) fields.expenseMonth = expenseMonth;
+    const attempt = pending ? session.retry() : session.submit('expense',fields,base);
     attempt.then(() => {
       if (!active()) return;
-      if (session.state.pending || pending) clearExpenseEntry();
-      paint(session.state);
       watchConfirmed();
-      if (refs.monthlyExpenseDialog.open && session.state.feedback?.kind === 'error') refs.expensePin.focus({preventScroll:true});
+      if (selection !== expenseSelection || session.state.feedback?.kind !== 'error') return;
+      selection.pending = session.state.pending;
+      if (selection.base?.cycleId === session.state.snapshot?.cycleId) selection.base = session.state.snapshot;
+      refs.expenseEntryAmount.readOnly = Boolean(selection.pending);
+      paint(session.state);
+      const nextField = selection.pending ? refs.confirmExpense : refs.expenseEntryAmount;
+      nextField.focus({preventScroll:true});
     });
   });
   bind(refs.expenseEntryAmount,'focus',refreshExpenseStatus);
