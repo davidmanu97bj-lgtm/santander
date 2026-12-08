@@ -79,10 +79,20 @@
 #driverCashbox .cb-expense-options button[data-paid] { background:rgb(48 153 92 / 12%); border-color:#b9d4c3; color:#246041; }
 #driverCashbox .cb-expense-check { margin-right:2px; font-weight:700; }
 #driverCashbox .cb-expense-options button[aria-expanded="true"] { border-color:#468a63; background:#e8f2eb; }
-#driverCashbox .cb-expense-entry > strong { display:block; margin-bottom:8px; }
+#driverCashbox .cb-expense-entry section > strong { display:block; margin-bottom:8px; }
 #driverCashbox .cb-expense-entry .cb-money-field { justify-content:start; width:fit-content; }
 #driverCashbox .cb-expense-entry .cb-money-field input { min-height:26px; margin:0; padding:0; border:0; letter-spacing:normal; }
 #driverCashbox .cb-expense-entry label + .cb-money-field { margin:4px 0 8px; }
+#driverCashbox .cb-monthly-dialog {
+  position:fixed; inset:auto 0; top:calc(var(--explora-viewport-top, 0px) + var(--explora-visible-height, 100dvh) / 2);
+  transform:translateY(-50%); width:min(300px,calc(100% - 28px)); max-height:calc(var(--explora-visible-height, 100dvh) - 24px);
+  margin:0 auto; overflow:auto; overscroll-behavior:contain; padding:20px; border:1px solid #c8d8ce;
+  border-radius:18px; background:#fff; color:#182820; box-shadow:0 18px 54px #102b1d35;
+}
+#driverCashbox .cb-monthly-dialog::backdrop { background:rgb(65 65 65 / 52%); }
+#driverCashbox .cb-monthly-dialog .cb-expense-entry { margin:0; padding:0; border:0; }
+#driverCashbox .cb-monthly-dialog label { font-size:16px; }
+#driverCashbox .cb-monthly-dialog input[type="password"] { width:100%; margin:6px 0 12px; }
 @media (max-width:359px) {
   #driverCashbox .cb-card { padding:14px 12px; }
 }
@@ -95,6 +105,7 @@
 #driverCashbox .cb-money-field { min-height:44px; }
 #driverCashbox .cb-close-form > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (pointer:coarse), (max-width:850px) {
+  #driverCashbox .cb-new-expense { padding-bottom:clamp(76px,12vh,116px); padding-bottom:clamp(76px,12svh,116px); }
   #loginScreen { top:var(--explora-viewport-top,0px); bottom:auto; height:var(--explora-visible-height,100dvh); }
   #loginScreen :is(#user,#pass) { font-size:16px; scroll-margin-block:14px; }
 }
