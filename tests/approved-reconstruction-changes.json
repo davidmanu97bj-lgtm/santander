@@ -221,6 +221,10 @@
     }
   },
   "protectedFiles": {
+    "functions/tests/memory-firestore.js": {
+      "hash": "d3d6a8272cc18ef3ab564442ae6c1398fc16b32bca286e1ee926afcaa2cef625",
+      "reason": "El simulador transaccional de pruebas admite los filtros de propietario y la selección de campos que usa Caja para reconocer gastos mensuales históricos."
+    },
     "firestore.rules": {
       "hash": "d5085565a4747c4f51bc2020222b37a5154860f721dfe6b19157dbaaf7cf0af6",
       "reason": "El chofer activo puede observar únicamente el saldo de su propia caja. Administración puede listar las cajas. Las escrituras y los cierres siguen protegidos en el servidor. Se conservan las reglas de tarifas que utiliza el catálogo en producción."
