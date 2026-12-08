@@ -8,12 +8,12 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261002-retiro-disponibilidad";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261204-caja-chofer";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261208-caja-compartida";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261208-gastos";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261208-gastos-fijos";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
-import { buildAdminDigitalExpense } from "./admin-digital-expense.js?v=20261007-admin-receipts";
-import {monthlyChargeMonth,monthlyChargeConcept,monthlyChargeType,monthlyChargeId,monthlyChargesForDriver,commitMonthlyExpense} from './admin-monthly-charges.js?v=20261208-gastos';
+import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261208-gastos-fijos';
+import { cashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
 import { mountMonthlyManagement } from "./monthly-management.js?v=20261204-caja-chofer";
 import { exploraIcon, activityKind, activityRowContent, recentActivitiesMarkup, receiptCycle, currentCycleReceipts, receiptRecordedAtMs } from "./explora-ui.js?v=20261204-caja-chofer";
@@ -368,7 +368,7 @@ function randomOperationToken() {
   return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
 }
 
-function reservePendingOperation(kind, uid, fingerprint) {
+function reservePendingOperation(kind, uid, fingerprint, context) {
   const registry = safePendingRegistry(kind, uid);
   const current = registry[fingerprint];
   if (current?.operationId) return current;
@@ -376,7 +376,8 @@ function reservePendingOperation(kind, uid, fingerprint) {
   const entry = {
     operationId: `${kind}_${randomOperationToken()}`,
     createdAtMs,
-    expiresAtMs: createdAtMs + PENDING_OPERATION_TTL_MS
+    expiresAtMs: createdAtMs + PENDING_OPERATION_TTL_MS,
+    ...(context ? {context} : {})
   };
   registry[fingerprint] = entry;
   savePendingRegistry(kind, uid, registry);
@@ -7258,11 +7259,18 @@ function adminWorkspaceState() {
     const movements=[];
     for(const r of payments.filter(r=>!movementIsDeleted(r)&&!r.migrationVersion)){
       const adjustment=isSettlementAdjustment(r)||isReimbursementCompensation(r);
-      if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
+      if(r.source==='admin_cashbox')movements.push(row(r,'driver_collected','Ingreso · Caja 50/50',
+        (r.paymentMethod==='cash'?'Efectivo':'Digital')+' · Recibió '+(r.moneyHolder==='explora'?'David':'el chofer')));
+      else if(r.settlementModel==='driver_net_half_v1')movements.push(row(r,'driver_collected','Servicio · Caja 50/50','Cobrado por el chofer'));
       else if(adjustment)movements.push(row(r,'payment','Pago / compensación',r.adjustmentDirection==='driver_to_explora'?'Chofer → Explora':r.adjustmentDirection==='explora_to_driver'?'Explora → chofer':'Compensación'));
       else if(['cash','digital'].includes(r.method))movements.push({...row(r,r.method,'Cobro de viaje',r.method==='cash'?'Efectivo':'Digital'),chargeClassification:classifyRecordedCharge(r)});
     }
-    for(const r of expenses.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'expense',(r.expenseLabel||'Gasto')+(r.expenseMonth?' · Mes '+r.expenseMonth:''),r.expensePaymentMethod==='digital'?'Digital · Explora':'Efectivo · Chofer'));
+    for(const r of expenses.filter(r=>!movementIsDeleted(r))){
+      const label=(r.expenseLabel||'Gasto')+(r.expenseMonth?' · Mes '+r.expenseMonth:'');
+      const method=r.expensePaymentMethod==='digital'?'Digital':'Efectivo';
+      movements.push(row(r,'expense',label,r.source==='admin_cashbox' ? method+' · Pagó '+(r.payerRole==='explora'?'David':'el chofer')
+        : method+' · '+(method==='Digital'?'Explora':'Chofer')));
+    }
     for(const r of debts.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'debt','Deuda 100% chofer','Deuda',r.totalAmount||r.originalAmount||r.amount));
     for(const r of debtPayments.filter(r=>!movementIsDeleted(r)))movements.push({...row(r,'payment','Pago de deuda','Chofer → Explora'),receiptCycleSource:'debtPayment'});
     for(const r of uberClosures.filter(r=>!movementIsDeleted(r)))movements.push(row(r,'uber','Liquidación Uber','Efectivo y Uber',r.grossAmount??r.amount));
@@ -7312,73 +7320,166 @@ function adminExpenseMonthState(driver, month) {
   const cashbox = driver && adminDriverCashboxes.find(row => ownerId(row) === driver.id);
   return monthlyChargesForDriver(adminExpenses, driver?.id || '', month, ownerId, cashbox);
 }
-function openAdminDigitalExpense(driverUid=""){
-  if(!isAdminProfile())return;
-  renderAdminDriverOptions();$('adminDigitalExpenseForm').reset();
-  lockAdminDriverSelection('adminExpenseDriver',driverUid);
-  syncAdminReceiptChoice('adminExpenseNoReceipt','adminExpenseProof');
-  $('adminExpenseType').innerHTML='<optgroup label="Cargas mensuales"><option value="canon">Canon</option><option value="patente">Patente</option></optgroup>'+ExploraExpensePolicy.groups.map(g=>'<optgroup label="'+escapeHtml(g.groupLabel||g.label)+'">'+ExploraExpensePolicy.types.filter(t=>t.group===g.id&&!monthlyChargeConcept(t.id)).map(t=>'<option value="'+t.id+'">'+escapeHtml(t.label)+'</option>').join('')+'</optgroup>').join('');
-  $('adminExpenseMonth').value=monthlyChargeMonth();
-  const driver=driverFromAdminControl('adminExpenseDriver');
-  const missing=adminExpenseMonthState(driver,monthlyChargeMonth()).missing;
-  $('adminExpenseType').value=missing[0]||'combustible';
-  $('adminExpenseSplit').value=$('adminExpenseType').value==='canon'?'driver':'shared';
-  $('adminDigitalExpenseStatus').textContent='';$('adminDigitalExpenseStatus').className='status';$('saveAdminDigitalExpense').disabled=false;
-  renderAdminExpenseResponsibility();$('adminDigitalExpenseModal').classList.remove('hidden');
+const adminFixedExpenses = new Map(cashboxMonthlyExpenses.map(item => [item.category, item]));
+const adminCashboxCall = input => httpsCallable(functions, 'adminDriverCashbox', {timeout: 30000})(input);
+let adminCashboxIncomeDriverUid = '';
+
+function openAdminCashboxIncome(driverUid) {
+  const driver = adminDriverById(driverUid);
+  if (!isAdminProfile() || !driver || !adminDriverIsActive(driver)) return;
+  adminCashboxIncomeDriverUid = driver.id;
+  $('adminCashboxIncomeForm').reset();
+  $('adminCashboxIncomeDriver').textContent = adminDriverLabel(driver);
+  $('adminCashboxIncomeStatus').textContent = '';
+  $('adminCashboxIncomeModal').classList.remove('hidden');
+  $('adminCashboxIncomeHolder').focus();
 }
-function renderAdminExpenseResponsibility(){
-  const concept=monthlyChargeConcept($('adminExpenseType').value),driver=driverFromAdminControl('adminExpenseDriver');
-  $('adminExpenseMonthlyFields').hidden=!concept;
-  $('adminExpenseMonth').required=Boolean(concept);
-  const type=ExploraExpensePolicy.find(concept?monthlyChargeType(concept,$('adminExpenseSplit').value):$('adminExpenseType').value);
-  $('adminExpenseResponsibility').textContent=type?.group==='driver'?'100% a cargo del chofer. Se agrega como deuda, una sola vez.':type?.group==='explora'?'100% a cargo de Explora.':'50% a cargo del chofer y 50% de Explora. Ingresá el monto total pagado.';
-  const month=concept?$('adminExpenseMonth').value:monthlyChargeMonth();
-  const state=adminExpenseMonthState(driver,month);
-  const valid=/^\d{4}-(0[1-9]|1[0-2])$/.test(month);
-  $('adminExpenseMonthlyStatus').innerHTML=valid?['canon','patente'].map(c=>`<button type="button" data-monthly-concept="${c}" class="${state.completed.includes(c)?'is-loaded':''}">${c==='canon'?'Canon':'Patente'} · ${state.completed.includes(c)?'Cargado':'Falta cargar'} · ${escapeHtml(month)}</button>`).join(''):'';
+
+function openAdminDigitalExpense(driverUid = '') {
+  if (!isAdminProfile()) return;
+  renderAdminDriverOptions();
+  $('adminDigitalExpenseForm').reset();
+  lockAdminDriverSelection('adminExpenseDriver', driverUid);
+  syncAdminReceiptChoice('adminExpenseNoReceipt', 'adminExpenseProof');
+  const option = (id, label) => '<option value="' + escapeHtml(id) + '">' + escapeHtml(label) + '</option>';
+  const regular = ExploraExpensePolicy.types.filter(type => type.id !== 'prestamo' &&
+    !adminFixedExpenses.has(type.id) && !monthlyChargeConcept(type.id));
+  $('adminExpenseType').innerHTML =
+    '<optgroup label="Gastos de Caja">' + regular.map(type => option(type.id, type.label)).join('') + '</optgroup>' +
+    '<optgroup label="Cargas mensuales">' + cashboxMonthlyExpenses.map(item => option(item.category, item.label)).join('') + '</optgroup>';
+  $('adminExpenseType').value = 'combustible';
+  $('adminDigitalExpenseStatus').textContent = '';
+  $('adminDigitalExpenseStatus').className = 'status';
+  renderAdminExpenseResponsibility();
+  $('adminDigitalExpenseModal').classList.remove('hidden');
+  $('adminExpenseType').focus();
 }
-$('adminExpenseType').addEventListener('change',()=>{$('adminExpenseSplit').value=$('adminExpenseType').value==='canon'?'driver':'shared';renderAdminExpenseResponsibility();});
-for(const id of ['adminExpenseMonth','adminExpenseSplit','adminExpenseDriver'])$(id).addEventListener('change',renderAdminExpenseResponsibility);
-$('adminExpenseMonthlyStatus').addEventListener('click',event=>{const button=event.target.closest('[data-monthly-concept]');if(!button)return;$('adminExpenseType').value=button.dataset.monthlyConcept;$('adminExpenseSplit').value=button.dataset.monthlyConcept==='canon'?'driver':'shared';renderAdminExpenseResponsibility();});
-$('adminDigitalExpenseForm').addEventListener('submit',async event=>{
-  event.preventDefault();const actor=auth.currentUser,button=$('saveAdminDigitalExpense'),status=$('adminDigitalExpenseStatus');
-  if(!actor||!isAdminProfile()||button.disabled)return;
-  const withoutReceipt=$('adminExpenseNoReceipt').checked;
-  const concept=monthlyChargeConcept($('adminExpenseType').value),expenseMonth=concept?$('adminExpenseMonth').value:'';
-  const driver=driverFromAdminControl('adminExpenseDriver'),amount=parseMoneyInput($('adminExpenseAmount').value),detail=$('adminExpenseDetail').value.trim(),file=withoutReceipt?null:$('adminExpenseProof').files?.[0],typeId=concept?monthlyChargeType(concept,$('adminExpenseSplit').value):$('adminExpenseType').value;
-  if(!driver||!adminDriverIsActive(driver)||!Number.isFinite(amount)||amount<=0||amount>100000000||!detail||!ExploraExpensePolicy.find(typeId)){status.textContent='Completá el chofer, el concepto, el importe y el detalle.';return;}
-  if(!withoutReceipt&&(!file||file.size<=0||file.size>15*1024*1024||!(/^(image\/|application\/pdf$)/.test(file.type)))){status.textContent='Adjuntá una imagen o PDF de hasta 15 MB.';return;}
-  if(!dashboardLoad?.complete()){status.textContent='Esperá a que se sincronicen los datos del equipo.';return;}
-  if(concept&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(expenseMonth)){status.textContent='Seleccioná el mes al que corresponde la deuda.';return;}
-  if(concept&&adminExpenseMonthState(driver,expenseMonth).completed.includes(concept)){status.textContent=`${concept==='canon'?'El canon':'La patente'} de ${expenseMonth} ya figura como pagado para este chofer.`;status.className='status error';return;}
-  button.disabled=true;button.textContent='Guardando…';status.textContent='';
-  const controls=[...$('adminDigitalExpenseModal').querySelectorAll('input,select,[data-close],[data-monthly-concept]')];controls.forEach(c=>c.disabled=true);
-  let operation,fingerprint;
-  try{
-    fingerprint=await buildSubmissionFingerprint('admin_digital_expense',{driverUid:driver.id,amount,detail,typeId,...(concept?{expenseMonth,monthlyConcept:concept}:{}),proof:withoutReceipt?'without-receipt':await sha256Hex(await file.arrayBuffer())});
-    operation=reservePendingOperation('admin_digital_expense',actor.uid,fingerprint);
-    const expenseRef=doc(db,ROOT_COLLECTIONS.expenses,operation.operationId);
-    const existing=await getDocFromServer(expenseRef);
-    if(!assertSameCommittedOperation(existing,operation.operationId,fingerprint)){
-      let proofUrl='',proofPath='';
-      if(file){
-        proofPath='gastos/'+driver.id+'/'+operation.operationId+'/'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-        const storageRef=ref(storage,proofPath);await uploadBytes(storageRef,file,{contentType:file.type});proofUrl=await getDownloadURL(storageRef);
-      }
-      const payload=buildAdminDigitalExpense({driver:{id:driver.id,name:adminDriverLabel(driver)},actor:{uid:actor.uid,role:'admin',name:currentProfile?.displayName||currentProfile?.username||'Administrador'},amount,detail,typeId,proofUrl,proofPath,file,withoutReceipt,operation,fingerprint,businessId:BUSINESS_ID,dayKey:localDayKey()},ExploraExpensePolicy,ExploraPeriodPolicy);
-      if(concept)Object.assign(payload,{expenseMonth,monthlyConcept:concept,monthlyChargeVersion:1});
-      if(auth.currentUser?.uid!==actor.uid||!isAdminProfile())throw new Error('La sesión cambió. Volvé a ingresar.');
-      const record={...payload,...(withoutReceipt?adminReceiptWaiver(actor,operation.createdAtMs):{}),createdAt:serverTimestamp()};
-      if(concept){
-        const guardRef=doc(db,'admin_audit',monthlyChargeId(driver.id,expenseMonth,concept));
-        await runTransaction(db,tx=>commitMonthlyExpense({tx,expenseRef,guardRef,payload:record,operationId:operation.operationId,fingerprint,
-          expenseRefById:id=>doc(db,ROOT_COLLECTIONS.expenses,id),guardData:{type:'monthly_digital_expense',driverUid:driver.id,expenseMonth,monthlyConcept:concept,createdByUid:actor.uid,updatedAt:serverTimestamp()}}));
-      }else await runTransaction(db,async tx=>{const previous=await tx.get(expenseRef);if(assertSameCommittedOperation(previous,operation.operationId,fingerprint))return;tx.set(expenseRef,record);});
+
+function renderAdminExpenseResponsibility() {
+  const fixed = adminFixedExpenses.get($('adminExpenseType').value);
+  $('adminExpenseMonthlyFields').hidden = !fixed;
+  $('adminExpensePin').required = Boolean(fixed);
+  $('adminExpensePin').disabled = !fixed;
+  $('adminExpenseAmount').readOnly = Boolean(fixed);
+  const month = monthlyChargeMonth();
+  $('adminExpenseMonth').value = month;
+  const state = adminExpenseMonthState(driverFromAdminControl('adminExpenseDriver'), month);
+  $('adminExpenseMonthlyStatus').innerHTML = ['canon','patente'].map(category => {
+    const loaded = state.completed.includes(category);
+    return '<button type="button" data-monthly-concept="' + category + '" class="' + (loaded ? 'is-loaded' : '') + '">' +
+      (category === 'canon' ? 'Canon' : 'Patente') + ' · ' + (loaded ? 'Cargado' : 'Falta cargar') + ' · ' + escapeHtml(month) + '</button>';
+  }).join('');
+}
+
+function applyAdminExpenseCategory() {
+  const amount = $('adminExpenseAmount');
+  const fixed = adminFixedExpenses.get($('adminExpenseType').value);
+  if (fixed) amount.value = new Intl.NumberFormat('es-AR').format(fixed.amount);
+  else if (amount.readOnly) amount.value = '';
+  $('adminExpensePin').value = '';
+  renderAdminExpenseResponsibility();
+}
+
+$('adminExpenseType').addEventListener('change', applyAdminExpenseCategory);
+$('adminExpenseDriver').addEventListener('change', renderAdminExpenseResponsibility);
+$('adminExpenseMonthlyStatus').addEventListener('click', event => {
+  const button = event.target.closest('[data-monthly-concept]');
+  if (!button) return;
+  $('adminExpenseType').value = button.dataset.monthlyConcept;
+  applyAdminExpenseCategory();
+});
+for (const close of $('adminDigitalExpenseModal').querySelectorAll('[data-close]')) {
+  close.addEventListener('click', () => { $('adminExpensePin').value = ''; });
+}
+
+async function saveAdminCashboxMovement({movement, pin, file, button, status, modal}) {
+  const actor = auth.currentUser;
+  const driver = adminDriverById(movement.driverUid);
+  if (!actor || !isAdminProfile() || button.disabled) return;
+  status.className = 'status error';
+  if (!driver || !adminDriverIsActive(driver) || !Number.isFinite(movement.amount) ||
+      movement.amount <= 0 || movement.amount > 100000000 || !movement.detail) {
+    status.textContent = 'Completá el chofer, el importe y el detalle.';
+    return;
+  }
+  if (!dashboardLoad?.complete()) {
+    status.textContent = 'Esperá a que se sincronicen los datos del equipo.';
+    return;
+  }
+  if (movement.action === 'expense' && !movement.withoutReceipt &&
+      (!file || !file.size || file.size > 15 * 1024 * 1024 || !/^(image\/|application\/pdf$)/.test(file.type))) {
+    status.textContent = 'Adjuntá una imagen o PDF de hasta 15 MB, o elegí Sin comprobante.';
+    return;
+  }
+  if (movement.expenseMonth && !/^[0-9]{4}$/.test(pin)) {
+    status.textContent = 'Ingresá el PIN de cuatro dígitos del gasto mensual.';
+    return;
+  }
+
+  const label = button.textContent;
+  const controls = [...modal.querySelectorAll('input,select,[data-close],[data-monthly-concept]')];
+  const disabled = controls.map(control => control.disabled);
+  button.disabled = true;
+  button.textContent = 'Guardando…';
+  status.textContent = '';
+  controls.forEach(control => { control.disabled = true; });
+  const kind = 'admin_cashbox_' + movement.action;
+  let fingerprint, operation;
+  try {
+    const proof = file ? {name: file.name, hash: await sha256Hex(await file.arrayBuffer())} : null;
+    fingerprint = await buildSubmissionFingerprint(kind, {...movement, proof});
+    operation = safePendingRegistry(kind, actor.uid)[fingerprint];
+    if (!operation?.context) {
+      const {data: box} = await adminCashboxCall({action: 'load', driverUid: driver.id});
+      operation = reservePendingOperation(kind, actor.uid, fingerprint, {cycleId: box.cycleId, revision: box.revision});
     }
-    clearPendingOperation('admin_digital_expense',actor.uid,fingerprint,operation.operationId);
-    $('adminDigitalExpenseModal').classList.add('hidden');
-  }catch(error){status.textContent=error.code==='monthly-charge-exists'?'Este concepto ya figura como pagado para el chofer y el mes elegidos.':error.message||'No se pudo confirmar. Reintentá; la misma operación no se duplicará.';status.className='status error';}
-  finally{button.disabled=false;button.textContent='Confirmar pago digital';controls.forEach(c=>c.disabled=false);lockAdminDriverSelection('adminExpenseDriver',$('adminExpenseDriver').dataset.driverScope);syncAdminReceiptChoice('adminExpenseNoReceipt','adminExpenseProof');}
+    const payload = {...movement, ...operation.context, operationId: operation.operationId};
+    if (file) {
+      payload.proofPath = 'gastos/' + driver.id + '/' + operation.operationId + '/' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const storageRef = ref(storage, payload.proofPath);
+      await uploadBytes(storageRef, file, {contentType:file.type});
+    }
+    if (auth.currentUser?.uid !== actor.uid || !isAdminProfile()) throw new Error('La sesión cambió. Volvé a ingresar.');
+    if (movement.expenseMonth) payload.pin = pin;
+    await adminCashboxCall(payload);
+    clearPendingOperation(kind, actor.uid, fingerprint, operation.operationId);
+    modal.classList.add('hidden');
+  } catch (error) {
+    if (operation && error.code === 'functions/aborted') clearPendingOperation(kind, actor.uid, fingerprint, operation.operationId);
+    status.textContent = error.message || 'No se pudo guardar. Volvé a intentar.';
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+    controls.forEach((control, index) => { control.disabled = disabled[index]; });
+    if (movement.action === 'expense') syncAdminReceiptChoice('adminExpenseNoReceipt', 'adminExpenseProof');
+  }
+}
+
+$('adminCashboxIncomeForm').addEventListener('submit', event => {
+  event.preventDefault();
+  return saveAdminCashboxMovement({
+    movement: {action: 'income', driverUid: adminCashboxIncomeDriverUid, method: $('adminCashboxIncomeMethod').value,
+      holder: $('adminCashboxIncomeHolder').value, amount: parseMoneyInput($('adminCashboxIncomeAmount').value),
+      detail: $('adminCashboxIncomeDetail').value.trim()},
+    button: $('saveAdminCashboxIncome'), status: $('adminCashboxIncomeStatus'), modal: $('adminCashboxIncomeModal')
+  });
+});
+$('adminDigitalExpenseForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const category = $('adminExpenseType').value;
+  const fixed = adminFixedExpenses.get(category);
+  const pinField = $('adminExpensePin');
+  const pin = pinField.value;
+  pinField.value = '';
+  const withoutReceipt = $('adminExpenseNoReceipt').checked;
+  return saveAdminCashboxMovement({
+    movement: {action: 'expense', driverUid: driverFromAdminControl('adminExpenseDriver')?.id, category,
+      method: $('adminExpenseMethod').value, holder: $('adminExpensePayer').value, withoutReceipt,
+      amount: fixed?.amount ?? parseMoneyInput($('adminExpenseAmount').value), detail: $('adminExpenseDetail').value.trim(),
+      ...(fixed ? {expenseMonth: $('adminExpenseMonth').value} : {})},
+    pin, file: withoutReceipt ? null : $('adminExpenseProof').files?.[0],
+    button: $('saveAdminDigitalExpense'), status: $('adminDigitalExpenseStatus'), modal: $('adminDigitalExpenseModal')
+  });
 });
 
 let opsSalidasBoard = null;
@@ -7407,6 +7508,7 @@ function ensureOpsSalidasBoard() {
 }
 adminWorkspace=mountAdminWorkspace({getState:adminWorkspaceState,loadDocuments:async input=>(await httpsCallable(functions,'adminMonthlyDocuments',{timeout:300000})(input)).data,openDebt:openAdminDebt,openDigital:()=>openAdminDigitalExpense(),onDriverAction:(action,uid)=>{
   if(!isAdminProfile()||!dashboardLoad?.complete()||!adminDriverById(uid))return;
+  if(action==='income')openAdminCashboxIncome(uid);
   if(action==='invoices')showInvoices(false,uid);
   if(action==='digital')openAdminDigitalExpense(uid);
   if(action==='debt')openAdminDebt(false,uid);

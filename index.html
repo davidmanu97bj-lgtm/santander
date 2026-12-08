@@ -19,7 +19,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>import("./login-entry.js?v=20261206-ingreso");</script>
   <script type="module" src="./mobile-viewport.js"></script>
-  <link rel="modulepreload" href="./app.js?v=20261208-gastos" />
+  <link rel="modulepreload" href="./app.js?v=20261208-gastos-fijos" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -132,10 +132,10 @@
   <link rel="stylesheet" href="./movement-colors.css?v=20260919-admin-1" />
   <link rel="stylesheet" href="./explora-ui.css?v=20261015-choferes-comprobantes" />
   <link rel="stylesheet" href="./ops-salidas.css?v=20261002-retiro-disponibilidad" />
-  <link rel="stylesheet" href="./admin-workspace.css?v=20261007-monthly" />
+  <link rel="stylesheet" href="./admin-workspace.css?v=20261208-caja-compartida" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-gastos" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-gastos-fijos" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -198,7 +198,7 @@
         </section>
         <section data-admin-panel="movements" hidden class="admin-surface">
           <div class="admin-section-label"><div><h2>Movimientos · <span data-admin-scoped-name></span></h2><p>Cobros, gastos, deudas y pagos de este chofer.</p></div><button id="adminMovementsBtn" type="button" class="admin-outline">Corregir un movimiento</button></div>
-          <div class="admin-filters"><label>Mes<select id="adminActivityMonth"></select></label><label>Mostrar<select id="adminActivityType"><option value="all">Todos</option><option value="driver_collected">Servicios de caja 50/50</option><option value="cash">Cobros en efectivo</option><option value="digital">Cobros digitales</option><option value="expense">Gastos</option><option value="debt">Deudas</option><option value="payment">Pagos</option><option value="uber">Uber</option></select></label><label class="admin-search">Buscar<input id="adminActivitySearch" type="search" placeholder="Buscar un detalle"></label></div>
+          <div class="admin-filters"><label>Mes<select id="adminActivityMonth"></select></label><label>Mostrar<select id="adminActivityType"><option value="all">Todos</option><option value="driver_collected">Ingresos de Caja 50/50</option><option value="cash">Cobros en efectivo</option><option value="digital">Cobros digitales</option><option value="expense">Gastos</option><option value="debt">Deudas</option><option value="payment">Pagos</option><option value="uber">Uber</option></select></label><label class="admin-search">Buscar<input id="adminActivitySearch" type="search" placeholder="Buscar un detalle"></label></div>
           <div id="adminActivityTable" class="admin-table-scroll" tabindex="0" aria-label="Movimientos del chofer"></div><button id="adminMoreActivity" class="admin-outline" type="button" hidden>Ver más movimientos</button>
         </section>
         <section data-admin-panel="closures" hidden class="admin-surface">
@@ -216,7 +216,7 @@
           <div class="admin-filters"><label>Mes del informe<select id="adminDocumentsMonth"></select></label><p>El 40% se calcula sobre la facturación bruta. Los gastos y las deudas no reducen esa base.</p></div>
           <p id="adminDocumentsStatus" role="status"></p><div id="adminDocumentsTable" class="admin-table-scroll" tabindex="0" aria-label="Documentación del chofer"></div>
         </section>
-        <div hidden aria-hidden="true"><button id="adminDigitalExpenseBtn" disabled type="button">Carga digital</button><button id="adminAddDebtBtn" disabled type="button">Deuda 100% chofer</button></div>
+          <div hidden aria-hidden="true"><button id="adminDigitalExpenseBtn" disabled type="button">Cargar gasto</button><button id="adminAddDebtBtn" disabled type="button">Deuda 100% chofer</button></div>
       </div></div>
     </section>
 
@@ -227,7 +227,6 @@
         <symbol id="cb-pin" viewBox="0 0 24 24"><path d="M18.5 10c0 5-6.5 11-6.5 11S5.5 15 5.5 10a6.5 6.5 0 0 1 13 0Z"/><circle cx="12" cy="10" r="2"/></symbol>
         <symbol id="cb-route" viewBox="0 0 24 24"><path d="M4 18h11a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h11m-3-3 3 3-3 3"/></symbol>
         <symbol id="cb-wallet" viewBox="0 0 24 24"><path d="M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13v3M21 11h-5v4h5"/></symbol>
-        <symbol id="cb-edit" viewBox="0 0 24 24"><path d="m5 15 10-10 4 4L9 19l-5 1zM13 7l4 4"/></symbol>
         <symbol id="cb-pay" viewBox="0 0 24 24"><path d="M6 17 17 6M7 6h10v10"/></symbol>
         <symbol id="cb-collect" viewBox="0 0 24 24"><path d="M17 6 6 17m10 0H6V7"/></symbol>
         <symbol id="cb-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
@@ -268,20 +267,11 @@
       <section class="cb-card" aria-labelledby="cbWalletTitle">
         <h2 id="cbWalletTitle"><svg aria-hidden="true"><use href="#cb-wallet"/></svg> Mi caja</h2>
         <div class="cb-row"><span>Recaudación total</span><strong data-cb="revenue">—</strong></div>
-        <div class="cb-row"><span>Gastos totales</span><button type="button" data-cb="editExpenses" class="cb-edit" aria-label="Editar gastos totales" aria-controls="cbExpenseForm" aria-expanded="false" disabled><svg aria-hidden="true"><use href="#cb-edit"/></svg> <b data-cb="expenses">—</b></button></div>
-        <form id="cbExpenseForm" class="cb-expenses-form" data-cb="expenseForm" hidden>
-          <label for="cbExpensesInput">Total de gastos del período</label><input id="cbExpensesInput" data-cb="expenseAmount" inputmode="decimal" maxlength="18" autocomplete="off">
-          <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button data-cb="saveExpense" type="submit" class="cb-secondary">Guardar gastos</button></div>
-        </form>
+        <div class="cb-row"><span>Gastos totales</span><strong data-cb="expenses">—</strong></div>
         <div class="cb-row cb-subtotal"><span>Total</span><strong data-cb="net">—</strong></div>
         <div data-cb="balance" class="cb-balance">
           <span><svg aria-hidden="true"><use data-cb="directionIcon" href="#cb-check"/></svg><span data-cb="direction">Cargando caja…</span></span>
-          <strong data-cb="toDavid">—</strong>
-          <button data-cb="copyAlias" class="cb-alias" type="button" aria-label="Copiar alias de David" hidden>
-            <span data-cb="bankAlias">bna.explora</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
-            <span data-cb="aliasFeedback" role="status"></span>
-          </button>
+          <strong data-cb="driverShare">—</strong>
         </div>
         <button data-cb="close" type="button" class="cb-close" aria-controls="cbCloseForm" aria-expanded="false" disabled>CERRAR MI CAJA</button>
         <form id="cbCloseForm" data-cb="closeForm" class="cb-close-form" autocomplete="off" hidden>
@@ -292,17 +282,21 @@
         <div data-cb="cashNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </section>
       <section class="cb-card cb-new-expense" aria-labelledby="cbNewExpenseTitle">
-        <h2 id="cbNewExpenseTitle">NUEVO GASTO</h2>
-        <form data-cb="newExpenseForm" aria-describedby="cbExpenseHelp" novalidate>
-          <div class="cb-row cb-fare">
-            <label for="cbNewExpenseAmount">Importe del gasto</label>
-            <span class="cb-money-field">$ <input id="cbNewExpenseAmount" data-cb="newExpenseAmount" inputmode="decimal" maxlength="18" placeholder="0" autocomplete="off"></span>
-          </div>
-          <p id="cbExpenseHelp" class="cb-field-note">Ingresá el importe y tocá el gasto para guardarlo.</p>
+        <h2 id="cbNewExpenseTitle">Nuevo gasto</h2>
+        <div data-cb="expenseCategories">
           <div class="cb-expense-options" data-cb="dailyExpenseOptions" role="group" aria-label="Gastos habituales"></div>
           <p class="cb-field-note">Una vez por mes</p>
           <div class="cb-expense-options" data-cb="monthlyExpenseOptions" role="group" aria-label="Gastos mensuales"></div>
-          <div data-cb="paidMonthlyExpenses" class="cb-paid-expenses" hidden></div>
+        </div>
+        <form data-cb="expenseEntryForm" id="cbExpenseEntry" class="cb-close-form cb-expense-entry" aria-labelledby="cbExpenseEntryTitle" autocomplete="off" novalidate hidden>
+          <strong data-cb="expenseEntryTitle" id="cbExpenseEntryTitle"></strong>
+          <label for="cbEntryAmount">Monto del gasto</label>
+          <span class="cb-money-field">$ <input data-cb="expenseEntryAmount" id="cbEntryAmount" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
+          <p data-cb="expenseEntryError" id="cbEntryAmountHint" class="cb-field-note" role="status" hidden>Ingresá un monto mayor a cero y de hasta $100.000.000.</p>
+          <label data-cb="expensePinField" hidden>PIN para registrar el gasto
+            <input data-cb="expensePin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" enterkeyhint="done">
+          </label>
+          <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmExpense" class="cb-secondary" disabled>Confirmar</button></div>
         </form>
         <div data-cb="newExpenseNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </section>
@@ -497,21 +491,45 @@
 </div>
 
 
+<div id="adminCashboxIncomeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="adminCashboxIncomeTitle">
+ <div class="modal-card admin-digital-card">
+  <div class="modal-head"><h2 id="adminCashboxIncomeTitle">Cargar ingreso</h2><button class="x" data-close="adminCashboxIncomeModal" aria-label="Cerrar">×</button></div>
+  <p class="admin-cashbox-driver" id="adminCashboxIncomeDriver"></p>
+  <p class="admin-form-note">El monto completo se suma a la Caja del chofer. Este registro no emite una factura.</p>
+  <form id="adminCashboxIncomeForm">
+   <div class="admin-cashbox-fields">
+    <div class="field"><label for="adminCashboxIncomeHolder">Quién recibió</label><select id="adminCashboxIncomeHolder"><option value="explora">David (Explora)</option><option value="driver">Chofer</option></select></div>
+    <div class="field"><label for="adminCashboxIncomeMethod">Medio de cobro</label><select id="adminCashboxIncomeMethod"><option value="digital">Digital</option><option value="cash">Efectivo</option></select></div>
+   </div>
+   <div class="field"><label for="adminCashboxIncomeAmount">Monto cobrado</label><input id="adminCashboxIncomeAmount" class="money-input" type="text" inputmode="numeric" data-money-input autocomplete="off" placeholder="0" required></div>
+   <div class="field"><label for="adminCashboxIncomeDetail">Detalle</label><input id="adminCashboxIncomeDetail" maxlength="280" placeholder="Ej. Traslado del aeropuerto al hotel" required></div>
+   <p id="adminCashboxIncomeStatus" role="status" class="status"></p>
+   <div class="modal-actions"><button type="button" class="secondary" data-close="adminCashboxIncomeModal">Cancelar</button><button type="submit" class="save" id="saveAdminCashboxIncome">Guardar ingreso</button></div>
+  </form>
+ </div>
+</div>
+
 <div id="adminDigitalExpenseModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="adminDigitalExpenseTitle">
- <div class="modal-card admin-digital-card"><div class="modal-head"><h2 id="adminDigitalExpenseTitle">Deuda digital</h2><button class="x" data-close="adminDigitalExpenseModal" aria-label="Cerrar">×</button></div>
- <p class="admin-form-note">Registrá un gasto ya pagado por Explora. Adjuntá el comprobante o indicá que no tenés uno.</p>
+ <div class="modal-card admin-digital-card"><div class="modal-head"><h2 id="adminDigitalExpenseTitle">Cargar gasto</h2><button class="x" data-close="adminDigitalExpenseModal" aria-label="Cerrar">×</button></div>
+ <p class="admin-form-note">Registrá un gasto ya pagado. El monto completo se descuenta de la Caja del chofer.</p>
  <form id="adminDigitalExpenseForm">
   <div class="field"><label for="adminExpenseDriver">Chofer</label><select id="adminExpenseDriver" required></select></div>
+  <div class="admin-cashbox-fields">
+   <div class="field"><label for="adminExpensePayer">Quién pagó</label><select id="adminExpensePayer"><option value="explora">David (Explora)</option><option value="driver">Chofer</option></select></div>
+   <div class="field"><label for="adminExpenseMethod">Medio de pago</label><select id="adminExpenseMethod"><option value="digital">Digital</option><option value="cash">Efectivo</option></select></div>
+  </div>
   <div id="adminExpenseMonthlyStatus" class="admin-monthly-status" aria-label="Cargas mensuales"></div>
-  <div class="field"><label for="adminExpenseType">Concepto</label><select id="adminExpenseType" required></select><p id="adminExpenseResponsibility" class="file-note"></p></div>
+  <div class="field"><label for="adminExpenseType">Concepto</label><select id="adminExpenseType" required></select></div>
   <div id="adminExpenseMonthlyFields" hidden>
-   <div class="field"><label for="adminExpenseMonth">Mes al que corresponde</label><input id="adminExpenseMonth" type="month"><small class="file-note">Cada chofer tiene una carga de canon y una de patente por mes.</small></div>
-   <div class="field"><label for="adminExpenseSplit">Reparto del importe</label><select id="adminExpenseSplit"><option value="shared">50% chofer / 50% Explora</option><option value="driver">100% chofer</option></select></div>
+   <div class="admin-cashbox-fields">
+    <div class="field"><label for="adminExpenseMonth">Mes al que corresponde</label><input id="adminExpenseMonth" type="month" readonly></div>
+    <div class="field"><label for="adminExpensePin">PIN de gasto mensual</label><input id="adminExpensePin" type="password" name="explora_admin_expense_pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></div>
+   </div>
   </div>
   <div class="field"><label for="adminExpenseAmount">Monto pagado</label><input id="adminExpenseAmount" class="money-input" type="text" inputmode="numeric" data-money-input autocomplete="off" placeholder="0" required></div>
   <div class="field"><label for="adminExpenseDetail">Detalle</label><input id="adminExpenseDetail" maxlength="280" placeholder="Ej. Pago del seguro del auto" required></div>
   <div class="field"><label for="adminExpenseProof">Comprobante</label><input id="adminExpenseProof" type="file" accept="image/*,.pdf" required><label class="admin-no-receipt"><input id="adminExpenseNoReceipt" type="checkbox"> Sin comprobante</label><small class="file-note">Quedará registrado quién confirmó esta operación sin adjunto.</small></div>
-  <p id="adminDigitalExpenseStatus" role="status" class="status"></p><div class="modal-actions"><button type="button" class="secondary" data-close="adminDigitalExpenseModal">Cancelar</button><button type="submit" class="save" id="saveAdminDigitalExpense">Confirmar pago digital</button></div>
+  <p id="adminDigitalExpenseStatus" role="status" class="status"></p><div class="modal-actions"><button type="button" class="secondary" data-close="adminDigitalExpenseModal">Cancelar</button><button type="submit" class="save" id="saveAdminDigitalExpense">Guardar gasto</button></div>
  </form></div>
 </div>
 
@@ -942,6 +960,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-  <script type="module" src="./app.js?v=20261208-gastos"></script>
+  <script type="module" src="./app.js?v=20261208-gastos-fijos"></script>
 </body>
 </html>

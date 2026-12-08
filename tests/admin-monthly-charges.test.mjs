@@ -112,6 +112,20 @@ test('detecta duplicados por concepto sin contar dos veces el mismo documento', 
   assert.deepEqual(reminders([row, expense('second', 'canon_compartido'), expense('deleted', 'patente', {deleted: true})]).duplicates, ['canon']);
 });
 
+test('un gasto digital de Admin en Caja y su resumen mensual representan un solo pago', () => {
+  const cashbox = {driverUid:'driver-1',cycleId:'nuevo-ciclo',expenseMonth:month,
+    monthlyExpenses:{canon:300000,patente:70000}};
+  const status = rows => monthlyChargesForDriver(rows,'driver-1',month,undefined,cashbox);
+  const projectedExpense = {source:'admin_cashbox',settlementModel:'driver_net_half_v1',cashboxCycleId:'ciclo-cerrado'};
+  const canon = expense('canon-caja','canon_compartido',{...projectedExpense,amount:300000});
+  const patente = expense('patente-caja','patente',{...projectedExpense,amount:70000});
+  assert.deepEqual(status([canon,patente]),{month,missing:[],completed:['canon','patente'],duplicates:[]});
+  const olderCanon = expense('canon-distinto','canon',{amount:300000});
+  assert.deepEqual(status([canon,patente,olderCanon]).duplicates,['canon']);
+  assert.deepEqual(status([patente,olderCanon]).duplicates,['canon']);
+  assert.deepEqual(status([canon,{...patente,amount:90000}]).duplicates,['patente']);
+});
+
 test('los gastos simulados nunca completan un recordatorio real', () => {
   for (const simulation of [{isSimulated: true}, {createdBySimulation: true}, {verificationMode: 'simulation'}]) {
     assert.deepEqual(reminders([expense('simulation', 'canon', simulation)]).missing, ['canon', 'patente']);

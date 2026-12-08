@@ -8,7 +8,7 @@ const { defineSecret } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, FieldPath } = require("firebase-admin/firestore");
-const { getStorage } = require("firebase-admin/storage");
+const { getStorage, getDownloadURL } = require("firebase-admin/storage");
 const {
   calculateOpenBillingBalance,
   calculateTeamRealtimeSettlementBalance,
@@ -62,9 +62,36 @@ const TEAM_REALTIME_BALANCES_COLLECTION = "team_realtime_balances";
 const PAGE_SIZE = 180;
 
 const DRIVER_CASHBOX_CLOSE_PIN = defineSecret("DRIVER_CASHBOX_CLOSE_PIN");
-exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",secrets:[DRIVER_CASHBOX_CLOSE_PIN]}, request =>
+const DRIVER_CASHBOX_EXPENSE_PIN = defineSecret("DRIVER_CASHBOX_EXPENSE_PIN");
+exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",
+  secrets:[DRIVER_CASHBOX_CLOSE_PIN,DRIVER_CASHBOX_EXPENSE_PIN]}, request =>
   require("./driver-cashbox").driverCashbox({db,request,businessId:PROJECT_ID,
     closePin:request.data?.action === "close" ? DRIVER_CASHBOX_CLOSE_PIN.value() : undefined,
+    expensePin:request.data?.action === "expense" && request.data.expenseMonth ? DRIVER_CASHBOX_EXPENSE_PIN.value() : undefined,
+    isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
+  })
+);
+
+async function cashboxExpenseProof(path) {
+  const file = bucket.file(path);
+  try {
+    const [metadata] = await file.getMetadata();
+    const size = Number(metadata.size);
+    const mimeType = metadata.contentType || "";
+    if (!Number.isFinite(size) || size <= 0 || size > 15*1024*1024 ||
+        !(/^(image\/|application\/pdf$)/.test(mimeType))) {
+      throw new HttpsError("invalid-argument","Adjuntá una imagen o un PDF de hasta 15 MB.");
+    }
+    return {url:await getDownloadURL(file),mimeType};
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("failed-precondition","No se pudo verificar el comprobante en Storage.");
+  }
+}
+
+exports.adminDriverCashbox = onCall({region:"southamerica-east1",invoker:"public",secrets:[DRIVER_CASHBOX_EXPENSE_PIN]}, request =>
+  require("./driver-cashbox").adminDriverCashbox({db,request,businessId:PROJECT_ID,assertAdmin,getProof:cashboxExpenseProof,
+    expensePin:request.data?.action === "expense" && request.data.expenseMonth ? DRIVER_CASHBOX_EXPENSE_PIN.value() : undefined,
     isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
   })
 );
@@ -2396,6 +2423,7 @@ exports.adminModifyExpenseAmount = onCall({ region:"southamerica-east1", timeout
   const initialSnapshot = await expenseRef.get();
   if (!initialSnapshot.exists) throw new HttpsError("not-found", "El gasto original ya no existe en Firestore.");
   const initialData = initialSnapshot.data() || {};
+  if(initialData.settlementModel === 'driver_net_half_v1') throw new HttpsError("failed-precondition", "El gasto pertenece a una Caja y no puede modificarse desde la cuenta anterior.");
   const requestedMatches = requestedDriverUid ? await financialBelongsToDriver(initialData, requestedDriverUid) : false;
   const driverUid = requestedMatches ? requestedDriverUid : (financialDriverValues(initialData)[0] || requestedDriverUid);
   if (!driverUid) throw new HttpsError("failed-precondition", "El gasto no tiene un chofer identificable.");
@@ -2415,6 +2443,7 @@ exports.adminModifyExpenseAmount = onCall({ region:"southamerica-east1", timeout
     for (const item of closureDocuments) closureSnapshots.push({ id:item.id, ref:item.ref, snapshot:await transaction.get(item.ref) });
 
     const expenseData = expenseSnapshot.data() || {};
+    if(expenseData.settlementModel === 'driver_net_half_v1') throw new HttpsError("failed-precondition", "El gasto pertenece a una Caja y no puede modificarse desde la cuenta anterior.");
     previousAmount = Math.max(0, Math.round(financialAmountOf(expenseData)));
     if (!(previousAmount > 0)) throw new HttpsError("failed-precondition", "El gasto anterior no tiene un importe válido.");
     if (previousAmount === newAmount) return;

@@ -204,6 +204,10 @@
     "normalizePaymentRecord": {
       "hash": "209e9565f8e5081af8f117a63a4b6104dfcec1d600c1091bed351dab8848e21d",
       "reason": "Los servicios cobrados íntegramente por el chofer se identifican con su propio medio de registro y quedan fuera de las billeteras históricas."
+    },
+    "reservePendingOperation": {
+      "hash": "4147369daf5338fe45dc3e04963224444c4566522ba6517257b5b77f414bfb9c",
+      "reason": "La carga administrativa de un ingreso o gasto de Caja conserva el ciclo y su revisión para reintentar la misma operación tras un corte de conexión o un cierre."
     }
   },
   "handlers": {
@@ -226,20 +230,20 @@
       "reason": "El simulador transaccional de pruebas admite los filtros de propietario y la selección de campos que usa Caja para reconocer gastos mensuales históricos."
     },
     "firestore.rules": {
-      "hash": "d5085565a4747c4f51bc2020222b37a5154860f721dfe6b19157dbaaf7cf0af6",
-      "reason": "El chofer activo puede observar únicamente el saldo de su propia caja. Administración puede listar las cajas. Las escrituras y los cierres siguen protegidos en el servidor. Se conservan las reglas de tarifas que utiliza el catálogo en producción."
+      "hash": "c44a7bb3a502c5fca8fdcef18e4b24f0692c4e76f8c69a1c530afc5934e3f098",
+      "reason": "Los movimientos asignados a la nueva Caja se escriben junto con su saldo en el servidor. Las reglas impiden su creación, edición o eliminación directa desde un cliente para preservar el reparto del neto."
     },
     "functions/expense-policy.js": {
       "hash": "5bc6204a6212ca7c39e549e4a905b04c0031f1c859d3092e2f35d318026420ab",
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "2b3c1a5849d3c8681b44e902c882d014409645748061254e33fb692c4e383796",
-      "reason": "Expone la caja transaccional con PIN de cierre privado en el servidor, protege cobros del 50/50 de acciones históricas y remite avisos por el bruto cobrado por el chofer."
+      "hash": "fd67e40c568a24d23e79ff3cf1ac89e17fea099bf53aacae193eac1a53609113",
+      "reason": "Caja permite al administrador cargar ingresos y gastos brutos para un chofer, valida sus comprobantes y usa secretos independientes para el cierre y para los gastos mensuales fijos. Protege los movimientos de Caja ante las ediciones anteriores."
     },
     "functions/telegram-billing-balance.js": {
-      "hash": "851a35f7991f72d904af87ee352d86234744a0df2f64833628a206f88970951b",
-      "reason": "Los cobros del modelo 50/50 se contabilizan únicamente en su propia caja y no producen una segunda deuda en el cálculo de saldos anteriores."
+      "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
+      "reason": "Los ingresos y gastos ya registrados en la Caja del chofer se excluyen de las dos liquidaciones históricas para que cada movimiento tenga un único impacto."
     },
     "functions/telegram-compact.js": {
       "hash": "a964663514c6febe3793cf61d9cf50bcd3dc03fe983392a536fdb01938fa7893",

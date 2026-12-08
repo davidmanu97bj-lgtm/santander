@@ -1,8 +1,14 @@
 // Served ONLY by preview.mjs. All traffic stays on the local preview origin.
 const listeners = new Set(), authListeners = new Set();
-const user = {uid:'preview-driver',email:'prueba@explora.local',displayName:'Chofer de prueba',getIdToken:async()=> 'local-only'};
+const demoConfig = null;
+const requestedDemo=new URLSearchParams(location.search).get('demo');
+const demo=demoConfig.sharedRoles&&Object.hasOwn(demoConfig.accounts,requestedDemo)?requestedDemo:demoConfig.defaultDemo;
+const account=demoConfig.accounts[demo];
+const user = {uid:account.uid,email:'prueba@explora.local',displayName:account.name,getIdToken:async()=> 'local-only'};
 const autoLogin=true;
-const restored=!sessionStorage.getItem('explora-preview-signed-out') && (autoLogin || sessionStorage.getItem('explora-preview-authenticated')==='yes');
+const sessionSuffix=demoConfig.sharedRoles?'-'+demo:'';
+const signedOutKey='explora-preview-signed-out'+sessionSuffix, authenticatedKey='explora-preview-authenticated'+sessionSuffix;
+const restored=!sessionStorage.getItem(signedOutKey) && (autoLogin || sessionStorage.getItem(authenticatedKey)==='yes');
 const auth = {currentUser:restored ? user : null,authStateReady:async()=>{}};
 export const browserLocalPersistence={},indexedDBLocalPersistence={},browserSessionPersistence={},inMemoryPersistence={};
 export const initializeApp = () => ({name:'LOCAL_PREVIEW'});
@@ -12,11 +18,11 @@ export const getStorage = () => ({}), getFunctions = () => ({});
 export const onAuthStateChanged = (_,callback) => { authListeners.add(callback); queueMicrotask(()=>callback(auth.currentUser)); return ()=>authListeners.delete(callback); };
 export async function signInWithEmailAndPassword(_,email,password) {
   if (email !== 'prueba@explora.local' || password !== 'explora-prueba') throw new Error('UsÃ¡ prueba / explora-prueba en esta vista local.');
-  sessionStorage.removeItem('explora-preview-signed-out'); sessionStorage.setItem('explora-preview-authenticated','yes'); auth.currentUser=user;
+  sessionStorage.removeItem(signedOutKey); sessionStorage.setItem(authenticatedKey,'yes'); auth.currentUser=user;
   for(const callback of authListeners) await callback(user);
   return {user};
 }
-export async function signOut() { sessionStorage.setItem('explora-preview-signed-out','1'); auth.currentUser=null; for(const callback of authListeners) await callback(null); }
+export async function signOut() { sessionStorage.setItem(signedOutKey,'1'); sessionStorage.removeItem(authenticatedKey); auth.currentUser=null; for(const callback of authListeners) await callback(null); }
 export const collection = (parent,...parts) => ({path:[parent.path,...parts].filter(Boolean).join('/'),kind:'collection'});
 export const doc = (parent,...parts) => ({path:[parent.path,...parts].filter(Boolean).join('/')+(parts.length ? '' : '/'+crypto.randomUUID()),kind:'doc',get id(){return this.path.split('/').at(-1);}});
 export const where = (field,op,value) => ({type:'where',field,op,value});
@@ -27,7 +33,7 @@ export const query = (source,...conditions) => ({...source,conditions});
 export const serverTimestamp = () => ({seconds:Math.floor(Date.now()/1000),nanoseconds:0});
 export const deleteField = () => null;
 async function local(action,input={}) {
-  const response=await fetch('/__preview__/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...input})});
+  const response=await fetch('/__preview__/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...input,demo})});
   const body=await response.json();
   if (!response.ok) throw Object.assign(new Error(body.error),{code:body.code,details:body.details});
   return body;
@@ -47,7 +53,9 @@ export function onSnapshot(target,...args) {
   listeners.add(update);update();return()=>{active=false;listeners.delete(update);};
 }
 export const onSnapshotsInSync = () => () => {};
-const cashboxChanges = new BroadcastChannel('explora-preview-cashbox');
+const cashboxChanges = demoConfig.sharedRoles
+  ? new EventSource('/__preview__/cashbox-events')
+  : new BroadcastChannel('explora-preview-cashbox');
 cashboxChanges.onmessage = () => notify();
 async function notify(){await Promise.all([...listeners].map(callback=>callback()));}
 export async function setDoc(target,data,options) { await local('set',{target,data,options}); await notify(); }
@@ -90,7 +98,7 @@ export function uploadBytesResumable(reference,file) {
 export async function getDownloadURL() { return new URL('/__preview__/proof.svg', window.location.origin).href; }
 export const httpsCallable = (_,name) => async input => {
   const data = await local('call',{name,input});
-  if (name === 'driverCashbox' && ['service','expense','expenses','close'].includes(input.action)) {
+  if (!demoConfig.sharedRoles && ['driverCashbox','adminDriverCashbox'].includes(name) && ['service','income','expense','expenses','close'].includes(input.action)) {
     cashboxChanges.postMessage('changed');
     void notify();
   }

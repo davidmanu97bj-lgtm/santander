@@ -3,7 +3,9 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {randomInt,createHash} = require('node:crypto');
 const memoryDb = require('./memory-firestore');
-const {driverCashbox} = require('../driver-cashbox');
+const {driverCashbox,adminDriverCashbox} = require('../driver-cashbox');
+const {HttpsError} = require('firebase-functions/v2/https');
+const {cashboxMonthlyExpenses} = require('../monthly-expense-policy.mjs');
 
 const now = Date.parse('2026-12-05T01:00:00Z'); // Still Friday in Argentina.
 const origin = {id:'iguazu', label:'Puerto Iguazú', coordinates:[-54.57,-25.60], country:'AR', source:'google'};
@@ -11,16 +13,45 @@ const destination = {id:'foz', label:'Foz', coordinates:[-54.58,-25.55], country
 const trip = {action:'service', amount:100, origin, destination, distanceKm:18.4};
 const uid = 'chofer-1';
 const errorCode = code => error => error.code === code;
+const pin = value => String(value%10000).padStart(4,'0');
+const fixedExpenses = {
+  canon:300000, seguro_auto:50000, patente:70000, licencia:70000, seguro_vida:17000, monotributo:45000
+};
+const monthly = (category,expenseMonth='2026-12')=>({action:'expense',category,expenseMonth,amount:fixedExpenses[category]});
 function setup() {
   const db = memoryDb();
-  const closePin = String(randomInt(10000)).padStart(4,'0');
+  const closePin = pin(randomInt(10000));
+  const expensePin = pin(Number(closePin)+1);
   db.data.set('choferes/'+uid, {uid, nombre:'Raúl', activo:true, role:'driver'});
-  const call = (data, auth={uid}, options={}) => driverCashbox({db, now, closePin, ...options, request:{auth,data},
-    isEligibleDriver:(id,p) => id !== 'admin' && p.active !== false && p.activo !== false && p.role !== 'admin'});
+  const isEligibleDriver = (id,p) => id !== 'admin' && p.active !== false && p.activo !== false && p.role !== 'admin';
+  const call = (data, auth={uid}, options={}) => driverCashbox({db, now, closePin, expensePin, ...options, request:{auth,data},
+    isEligibleDriver});
+  const assertAdmin = ({auth}) => {
+    if (auth?.uid !== 'admin') throw new HttpsError('permission-denied','Admin requerido.');
+    return auth.uid;
+  };
+  const admin = (data, auth={uid:'admin'}, options={}) => adminDriverCashbox({db,now,expensePin,assertAdmin,isEligibleDriver,
+    request:{auth,data},getProof:async()=>null,...options});
   const rows = collection => [...db.data.entries()].filter(([key]) => key.startsWith(collection+'/')).map(([,value]) => value);
   const next = (box,operationId,fields) => ({cycleId:box.cycleId, revision:box.revision, operationId,
-    ...(fields.action === 'close' ? {pin:closePin} : {}), ...fields});
-  return {db, call, rows, next, closePin};
+    ...(fields.action === 'close' ? {pin:closePin} : fields.expenseMonth ? {pin:expensePin} : {}), ...fields});
+  return {db, call, admin, rows, next, closePin, expensePin};
+}
+
+const hash = value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function seedLegacyExpense(db,input) {
+  const {action,cycleId,revision,operationId,amount,category,expenseMonth} = input;
+  const path = 'driver_cashboxes/'+uid;
+  const box = db.data.get(path);
+  const amountCents = Math.round(amount*100);
+  const monthlyFields = expenseMonth ? {category,expenseMonth} : {};
+  const command = {action,cycleId,revision,operationId,amountCents,...monthlyFields};
+  db.data.set('driver_cashbox_operations/'+hash([uid,operationId]),{
+    ...command,driverUid:uid,fingerprint:hash(command),settlementModel:box.settlementModel,createdAtMs:now
+  });
+  const expensesCents = action==='expenses' ? amountCents : box.expensesCents+amountCents;
+  db.data.set(path,{...box,expensesCents,revision:revision+1,sequence:box.sequence+1,
+    ...(expenseMonth ? {expenseMonth,monthlyExpenses:{[category]:amount}} : {})});
 }
 
 test('el recorrido del catálogo conserva los kilómetros de la app anterior al registrar y facturar', async()=>{
@@ -44,12 +75,14 @@ test('el recorrido del catálogo conserva los kilómetros de la app anterior al 
 test('dos servicios concurrentes suman una vez cada uno y conservan el trámite fiscal', async () => {
   const {call,rows,next,db} = setup();
   const start = await call({action:'get'});
-  assert.deepEqual(start, {cycleId:start.cycleId,revision:0,sequence:0,revenue:0,expenses:0,net:0,toDavid:0,serviceCount:0});
+  assert.deepEqual(start, {cycleId:start.cycleId,revision:0,sequence:0,revenue:0,expenses:0,net:0,toDavid:0,
+    driverShare:0,davidShare:0,serviceCount:0});
   const customer = {requested:true,name:'Pasajera',documentType:'DNI',documentNumber:'12345678',vatCondition:'consumer'};
   const first = next(start,'first',{...trip, customer, driverUid:'otro-chofer', scope:'national'});
   await Promise.all([call(first), call(first), call(next(start,'second',{...trip,amount:100.01}))]);
   const box = await call({action:'get'});
-  assert.deepEqual(box, {...start, revenue:200.01,net:200.01,toDavid:100.01,revision:2,sequence:2,serviceCount:2});
+  assert.deepEqual(box, {...start,revenue:200.01,net:200.01,toDavid:100.01,driverShare:100,davidShare:100.01,
+    revision:2,sequence:2,serviceCount:2});
   const open = db.data.get('driver_cashboxes/'+uid);
   for (const [key,value] of Object.entries(box)) assert.equal(open[key],value);
   assert.equal(open.driverName,'Raúl');
@@ -77,19 +110,21 @@ test('dos servicios concurrentes suman una vez cada uno y conservan el trámite 
   await assert.rejects(call({...first,amount:111}),errorCode('already-exists'));
 });
 
-test('editar gastos reemplaza el total, admite caja negativa y cierra con histórico verificable', async () => {
+test('sumar gastos admite caja negativa y guarda un cierre con histórico verificable', async () => {
   const {call,rows,next,db} = setup();
   db.data.set('billing_records/legacy',{driverUid:uid,amount:9999});
   db.data.set('gastos/legacy',{driverUid:uid,amount:1000});
   const start = await call({action:'get'});
   const first = next(start,'trip',trip);
   const withTrip = await call(first);
-  const expense = next(withTrip,'expense',{action:'expenses',amount:40});
+  const expense = next(withTrip,'expense',{action:'expense',category:'otro',amount:40});
   const positive = await call(expense);
   assert.equal(positive.toDavid,30);
-  const negative = await call(next(positive,'edit',{action:'expenses',amount:110.01}));
+  assert.equal(positive.driverShare,30);
+  const negative = await call(next(positive,'nafta',{action:'expense',category:'combustible',amount:70.01}));
   assert.equal(negative.net,-10.01);
   assert.equal(negative.toDavid,-5.01);
+  assert.equal(negative.driverShare,-5);
   const close = next(negative,'close',{action:'close'});
   const [fresh,replay] = await Promise.all([call(close),call(close)]);
   assert.notEqual(fresh.cycleId,start.cycleId);
@@ -113,24 +148,33 @@ test('editar gastos reemplaza el total, admite caja negativa y cierra con histó
   assert.deepEqual(db.data.get('gastos/legacy'),{driverUid:uid,amount:1000});
 });
 
-test('los cierres y las ediciones caducos no pisan operaciones concurrentes ni la caja siguiente', async () => {
+test('tu parte en Caja coincide al centavo con el cierre para netos pares, impares y cero', async () => {
+  for (const [expense,net,driverShare] of [
+    [99.98,0.02,0.01],[99.99,0.01,0],[100,0,0],[100.01,-0.01,0],[100.02,-0.02,-0.01]
+  ]) {
+    const {call,rows,next} = setup();
+    const start = await call({action:'get'});
+    const charged = await call(next(start,'charge',trip));
+    const box = await call(next(charged,'expense',{action:'expense',category:'otro',amount:expense}));
+    assert.equal(box.net,net);
+    assert.equal(box.driverShare,driverShare);
+    const reopened = await call(next(box,'close',{action:'close'}));
+    assert.equal(rows('driver_cashbox_closures')[0].driverShare,driverShare);
+    assert.equal(reopened.driverShare,0);
+  }
+});
+
+test('un cierre caduco no pisa gastos concurrentes y la caja cerrada no admite nuevos gastos', async () => {
   const {call,rows,next} = setup();
   const start = await call({action:'get'});
   await assert.rejects(call(next(start,'empty',{action:'close'})),errorCode('failed-precondition'));
-  const expense = await call(next(start,'expense',{action:'expenses',amount:20}));
+  const expense = await call(next(start,'expense',{action:'expense',category:'otro',amount:20}));
   assert.equal(expense.toDavid,-10);
-  await assert.rejects(call(next(start,'stale-expense',{action:'expenses',amount:0})),errorCode('aborted'));
   await assert.rejects(call(next(start,'stale-close',{action:'close'})),errorCode('aborted'));
-  const race = await Promise.allSettled([
-    call(next(expense,'edit-a',{action:'expenses',amount:30})),call(next(expense,'edit-b',{action:'expenses',amount:0}))
-  ]);
-  assert.deepEqual(race.map(result=>result.status).sort(),['fulfilled','rejected']);
-  assert.equal(race.find(result=>result.status==='rejected').reason.code,'aborted');
-  const last = await call({action:'get'});
-  const fresh = await call(next(last,'closing',{action:'close'}));
+  const fresh = await call(next(expense,'closing',{action:'close'}));
   assert.equal(rows('driver_cashbox_closures')[0].serviceCount,0);
-  for (const fields of [trip,{action:'expenses',amount:40},{action:'close'}]) {
-    await assert.rejects(call(next(last,'late-'+fields.action,fields)),errorCode('aborted'));
+  for (const fields of [trip,{action:'expense',category:'otro',amount:40},{action:'close'}]) {
+    await assert.rejects(call(next(expense,'late-'+fields.action,fields)),errorCode('aborted'));
   }
   assert.deepEqual(await call({action:'get'}),fresh);
 });
@@ -219,7 +263,7 @@ test('el bloqueo de cierre es atómico, temporal e independiente de los servicio
   assert.equal(active.revenue,200);
   const other = {uid:'second'};
   db.data.set('choferes/second',{role:'driver'});
-  const separate = await call(next(await call({action:'get'},other),'expense',{action:'expenses',amount:10}),other);
+  const separate = await call(next(await call({action:'get'},other),'expense',{action:'expense',category:'otro',amount:10}),other);
   assert.equal((await call(next(separate,'closing',{action:'close'}),other)).expenses,0);
   const retryAt = now+15*60*1000;
   const updatedClose = next(active,'closing',{action:'close'});
@@ -240,7 +284,10 @@ test('conserva el chofer histórico con ID de perfil distinto y respeta la autor
 test('los gastos por concepto se suman una vez y conservan el total previo del ciclo', async () => {
   const {call,rows,next,db} = setup();
   const start = await call({action:'get'});
-  const legacy = await call(next(start,'gasto-previo',{action:'expenses',amount:20}));
+  const former = next(start,'gasto-previo',{action:'expenses',amount:20});
+  seedLegacyExpense(db,former);
+  const legacy = await call(former);
+  assert.equal(legacy.expenses,20);
   const wash = next(legacy,'lavado',{action:'expense',category:'lavadero',amount:10});
   const fuel = next(legacy,'nafta',{action:'expense',category:'combustible',amount:21.01});
   const other = next(legacy,'otro',{action:'expense',category:'otro',amount:3.14});
@@ -255,16 +302,16 @@ test('los gastos por concepto se suman una vez y conservan el total previo del c
   ]);
   assert.equal(rows('gastos').length,0);
   await assert.rejects(call(next(box,'legacy-removal',{action:'expenses',amount:0})),errorCode('failed-precondition'));
-  const modified = await call(next(box,'legacy-update',{action:'expenses',amount:50}));
-  assert.equal(modified.expenses,50);
-  assert.equal(db.data.get('driver_cashboxes/'+uid).categorizedExpensesCents,4415);
+  await assert.rejects(call(next(box,'legacy-update',{action:'expenses',amount:50})),errorCode('failed-precondition'));
+  assert.deepEqual(await call(former),box);
+  await assert.rejects(call({...former,amount:30}),errorCode('already-exists'));
+  assert.equal(rows('driver_cashbox_operations').filter(row=>row.action==='expenses').length,1);
 });
 
 test('cada concepto mensual del chofer se cobra una vez, incluso al cambiar el ciclo o el dispositivo', async () => {
   const {call,rows,next,db} = setup();
   const start = await call({action:'get'});
   const month = '2026-12';
-  const monthly = category => ({action:'expense',category,expenseMonth:month,amount:15.01});
   const canon = next(start,'canon-1',monthly('canon'));
   const duplicated = error=>error.code==='already-exists' && error.details?.reason==='monthly-expense-already-paid';
   const payment = await Promise.allSettled([call(canon),call(next(start,'canon-2',monthly('canon')))]);
@@ -273,22 +320,102 @@ test('cada concepto mensual del chofer se cobra una vez, incluso al cambiar el c
   const all = ['canon','patente','seguro_auto','licencia','seguro_vida','monotributo'];
   await Promise.all(all.slice(1).map(category=>call(next(start,category,monthly(category)))));
   const box = await call({action:'get'});
-  assert.deepEqual(box.monthlyExpenses,Object.fromEntries(all.map(category=>[category,15.01])));
+  assert.deepEqual(box.monthlyExpenses,fixedExpenses);
   assert.equal(box.expenseMonth,month);
-  assert.equal(box.expenses,90.06);
-  assert.deepEqual(await call(canon),box);
+  assert.equal(box.expenses,552000);
+  assert.deepEqual(await call({...canon,pin:undefined}),box);
   const fresh = await call(next(box,'close-monthly',{action:'close'}));
   assert.deepEqual(fresh.monthlyExpenses,box.monthlyExpenses);
   assert.equal(fresh.expenses,0);
   for (const category of all) await assert.rejects(call(next(fresh,'again-'+category,monthly(category))),duplicated);
   assert.equal(rows('driver_cashbox_operations').filter(row=>row.action==='expense').length,6);
-  assert.equal(rows('driver_cashbox_closures')[0].expenses,90.06);
+  assert.equal(rows('driver_cashbox_closures')[0].expenses,552000);
   assert.equal(rows('gastos').length,0);
 
   const other = {uid:'second'};
   db.data.set('choferes/second',{role:'driver'});
   const otherBox = await call({action:'get'},other);
-  assert.equal((await call(next(otherBox,'canon-1',monthly('canon')),other)).expenses,15.01);
+  assert.equal((await call(next(otherBox,'canon-1',monthly('canon')),other)).expenses,300000);
+});
+
+test('los gastos mensuales usan el catálogo fijo y su PIN sólo se verifica en el servidor', async () => {
+  assert.deepEqual(cashboxMonthlyExpenses,[
+    {category:'canon',label:'Cannon',amount:300000},
+    {category:'seguro_auto',label:'Seguro',amount:50000},
+    {category:'patente',label:'Patente',amount:70000},
+    {category:'licencia',label:'Licencia',amount:70000},
+    {category:'seguro_vida',label:'Vida',amount:17000},
+    {category:'monotributo',label:'Monotributo',amount:45000}
+  ]);
+  const {db,call,rows,next,expensePin,closePin} = setup();
+  const start = await call({action:'get'});
+  const payment = next(start,'canon-pay',monthly('canon'));
+  const {pin:inputPin,amount,...identity} = payment;
+  assert.equal(inputPin,expensePin);
+  await assert.rejects(call({...payment,amount:amount-1}),error=>error.code==='invalid-argument' &&
+    error.details?.reason==='cashbox-expense-amount-mismatch');
+  for (const wrong of [undefined,closePin,Number(expensePin),'abc']) {
+    await assert.rejects(call({...payment,pin:wrong}),error=>error.code==='invalid-argument' &&
+      error.details?.reason==='cashbox-expense-pin');
+  }
+  await assert.rejects(call(payment,{uid},{expensePin:undefined}),error=>error.code==='failed-precondition' &&
+    error.details?.reason==='cashbox-expense-pin');
+  assert.equal(rows('driver_cashbox_operations').length,0);
+  assert.equal(rows('admin_audit').length,0);
+  assert.deepEqual(await call({action:'get'}),start);
+
+  const box = await call(payment);
+  assert.equal(box.expenses,amount);
+  const [receipt] = rows('driver_cashbox_operations');
+  const {action,cycleId,revision,operationId,category,expenseMonth} = identity;
+  const normalized = {action,cycleId,revision,operationId,amountCents:amount*100,category,expenseMonth};
+  assert.equal(receipt.fingerprint,hash(normalized));
+  assert.equal(receipt.amountCents,30000000);
+  const expenseFields = JSON.stringify([...db.data.entries()].filter(([key])=>key.startsWith('driver_cashbox_') || key.startsWith('admin_audit/')));
+  assert.ok(!expenseFields.includes(`"${expensePin}"`));
+  assert.ok(!expenseFields.includes('"pin"'));
+  assert.deepEqual(await call({...payment,pin:undefined},{uid},{expensePin:undefined}),box);
+  assert.equal(rows('driver_cashbox_operations').length,1);
+});
+
+test('una operación mensual anterior conserva su importe original y su reintento sin PIN', async () => {
+  const {db,call,next,rows} = setup();
+  const start = await call({action:'get'});
+  const oldPayment = next(start,'old-insurance',{...monthly('seguro_auto'),amount:99.75,pin:undefined});
+  seedLegacyExpense(db,oldPayment);
+  const replay = await call(oldPayment,{uid},{expensePin:undefined});
+  assert.equal(replay.expenses,99.75);
+  assert.deepEqual(replay.monthlyExpenses,{seguro_auto:99.75});
+  await assert.rejects(call(next(replay,'duplicate',monthly('seguro_auto'))),error=>error.code==='already-exists' &&
+    error.details?.reason==='monthly-expense-already-paid');
+  const reopened = await call(next(replay,'close',{action:'close'}));
+  assert.deepEqual(await call(oldPayment),reopened);
+  assert.equal(rows('driver_cashbox_closures')[0].expenses,99.75);
+});
+
+test('el PIN de gastos tiene un límite independiente del cierre y de otros choferes', async () => {
+  const {db,call,rows,next,expensePin,closePin} = setup();
+  const start = await call({action:'get'});
+  const wrong = closePin;
+  assert.notEqual(wrong,expensePin);
+  const attempts = await Promise.allSettled(Array.from({length:9},(_,index)=>
+    call(next(start,'monthly-'+index,{...monthly('seguro_auto'),pin:wrong}))));
+  const limited = error=>error.code==='resource-exhausted' && error.details?.reason==='cashbox-expense-pin' &&
+    error.details.retryAfterMs>0;
+  assert.equal(attempts.filter(item=>item.reason?.code==='invalid-argument').length,4);
+  assert.equal(attempts.filter(item=>item.reason && limited(item.reason)).length,5);
+  await assert.rejects(call(next(start,'blocked',monthly('seguro_vida'))),limited);
+  assert.equal(rows('driver_cashbox_operations').length,0);
+
+  const common = await call(next(start,'lavado',{action:'expense',category:'lavadero',amount:15}));
+  const fresh = await call(next(common,'close',{action:'close'}));
+  await assert.rejects(call(next(fresh,'after-close',monthly('seguro_auto'))),limited);
+  const other = {uid:'other'};
+  db.data.set('choferes/other',{role:'driver'});
+  const otherBox = await call({action:'get'},other);
+  assert.equal((await call(next(otherBox,'s-other',monthly('seguro_auto')),other)).expenses,50000);
+  const retryAt = now+15*60*1000;
+  assert.equal((await call(next(fresh,'try-again',monthly('seguro_auto')),{uid},{now:retryAt})).expenses,50000);
 });
 
 test('el mes de gastos sigue la medianoche argentina y un reintento no cambia de período', async () => {
@@ -297,17 +424,16 @@ test('el mes de gastos sigue la medianoche argentina y un reintento no cambia de
   const after = {now:before.now+1};
   const auth = {uid};
   const start = await call({action:'get'},auth,before);
-  const beforeMonth = next(start,'seguro-dic',{action:'expense',category:'seguro_auto',amount:12,expenseMonth:'2026-12'});
+  const beforeMonth = next(start,'seguro-dic',monthly('seguro_auto'));
   const paid = await call(beforeMonth,auth,before);
   assert.equal(paid.expenseMonth,'2026-12');
   assert.deepEqual(await call({action:'expense-status'},auth,after),{expenseMonth:'2027-01',monthlyExpenses:{}});
-  const late = next(paid,'seguro-caduco',{action:'expense',category:'seguro_auto',amount:150,expenseMonth:'2026-12'});
+  const late = next(paid,'seguro-caduco',monthly('seguro_auto'));
   await assert.rejects(call(late,auth,after),error=>error.code==='failed-precondition' &&
     error.details?.reason==='cashbox-expense-month-changed' && error.details.expenseMonth==='2027-01');
-  const january = await call(next(paid,'seguro-ene',{action:'expense',category:'seguro_auto',amount:30,
-    expenseMonth:'2027-01'}),auth,after);
-  assert.equal(january.expenses,42);
-  assert.deepEqual(january.monthlyExpenses,{seguro_auto:30});
+  const january = await call(next(paid,'seguro-ene',monthly('seguro_auto','2027-01')),auth,after);
+  assert.equal(january.expenses,100000);
+  assert.deepEqual(january.monthlyExpenses,{seguro_auto:50000});
   await assert.rejects(call(late,auth,before),errorCode('failed-precondition'));
   assert.deepEqual(await call(beforeMonth,auth,after),january);
   assert.deepEqual(rows('driver_cashbox_operations').map(row=>row.expenseMonth),['2026-12','2027-01']);
@@ -327,11 +453,11 @@ test('detecta Canon/Patente digitales históricas por ID de perfil y respeta sus
   const status = await call({action:'expense-status'},auth);
   assert.deepEqual(status,{expenseMonth:month,monthlyExpenses:{canon:130}});
   assert.equal((await call({action:'get'},auth)).expenses,0);
-  await assert.rejects(call(next(box,'canon',{action:'expense',category:'canon',amount:12,expenseMonth:month}),auth),
+  await assert.rejects(call(next(box,'canon',monthly('canon')),auth),
     error=>error.code==='already-exists' && error.details.category==='canon');
-  const paid = await call(next(box,'patente',{action:'expense',category:'patente',amount:70,expenseMonth:month}),auth);
-  assert.deepEqual(paid.monthlyExpenses,{patente:70});
-  assert.deepEqual(await call({action:'expense-status'},auth),{expenseMonth:month,monthlyExpenses:{canon:130,patente:70}});
+  const paid = await call(next(box,'patente',monthly('patente')),auth);
+  assert.deepEqual(paid.monthlyExpenses,{patente:70000});
+  assert.deepEqual(await call({action:'expense-status'},auth),{expenseMonth:month,monthlyExpenses:{canon:130,patente:70000}});
   assert.equal(rows('gastos').length,2);
   assert.equal(db.data.get('admin_audit/monthly_profile-legacy_2026-12_patente').cashboxExpense,true);
 });
@@ -345,10 +471,10 @@ test('reconoce los identificadores históricos y respeta el propietario explíci
     db.data.set('gastos/otro-chofer',{...legacy,driverUid:'different',[alias]:uid,category:'patente'});
     const box = await call({action:'get'});
     assert.deepEqual(await call({action:'expense-status'}),{expenseMonth:month,monthlyExpenses:{canon:80}},alias);
-    await assert.rejects(call(next(box,'canon-caja',{action:'expense',category:'canon',amount:20,expenseMonth:month})),
+    await assert.rejects(call(next(box,'canon-caja',monthly('canon'))),
       error=>error.code==='already-exists' && error.details.category==='canon',alias);
-    const allowed = await call(next(box,'patente-caja',{action:'expense',category:'patente',amount:20,expenseMonth:month}));
-    assert.equal(allowed.expenses,20,alias);
+    const allowed = await call(next(box,'patente-caja',monthly('patente')));
+    assert.equal(allowed.expenses,70000,alias);
   }
 });
 
@@ -364,7 +490,7 @@ test('una carrera Admin/Caja sólo permite un gasto de Canon cualquiera sea el o
       expenseRefById:expense,operationId:'admin',fingerprint:'admin-fingerprint',guardData:{driverUid:uid,expenseMonth:month,concept:'canon'},
       payload:{idempotencyKey:'admin',submissionFingerprint:'admin-fingerprint',driverUid:uid,expenseType:'canon',
         expensePaymentMethod:'digital',expenseMonth:month,status:'active',amount:30}}));
-    const driver = () => call(next(box,'driver',{action:'expense',category:'canon',amount:20,expenseMonth:month}));
+    const driver = () => call(next(box,'driver',monthly('canon')));
     let queued;
     const firstQueued = new Promise(resolve=>{queued=resolve;});
     const runTransaction = db.runTransaction;
@@ -381,15 +507,120 @@ test('una carrera Admin/Caja sólo permite un gasto de Canon cualquiera sea el o
     assert.equal(result[1].reason.code,adminFirst?'already-exists':'monthly-charge-exists');
     const current = await call({action:'get'});
     assert.equal(rows('gastos').length,adminFirst?1:0);
-    assert.equal(current.expenses,adminFirst?0:20);
+    assert.equal(current.expenses,adminFirst?0:300000);
     if (!adminFirst) {
       const guard = db.data.get(guardRef.path);
       assert.match(guard.expenseId,/^driver_cashbox_operations\/[a-f0-9]+$/);
       assert.equal(db.data.get(guard.expenseId).operationId,'driver');
     }
     assert.deepEqual(await call({action:'expense-status'}),{expenseMonth:month,
-      monthlyExpenses:{canon:adminFirst?30:20}});
+      monthlyExpenses:{canon:adminFirst?30:300000}});
   }
+});
+
+test('una Caja suma importes completos de ambos roles y concilia quién los tiene sin duplicar la cuenta anterior', async () => {
+  const {db,call,admin,rows,next} = setup();
+  db.data.set('choferes/profile',{authUid:'auth-driver',active:true,role:'driver',nombre:'Chofer prueba'});
+  const auth = {uid:'auth-driver'};
+  await assert.rejects(admin({action:'load',driverUid:'profile'},auth),errorCode('permission-denied'));
+  const start = await admin({action:'load',driverUid:'profile'});
+  assert.equal(db.data.has('driver_cashboxes/auth-driver'),true);
+  assert.equal(db.data.has('driver_cashboxes/profile'),false);
+  const charge = await call(next(start,'service',trip),auth);
+  await call(next(charge,'driver-expense',{action:'expense',category:'otro',amount:20}),auth);
+  const income = next(start,'income',{driverUid:'profile',action:'income',amount:45.01,
+    method:'digital',holder:'explora',detail:'Ingreso de Administración'});
+  const expense = next(start,'expense',{driverUid:'profile',action:'expense',category:'lavadero',amount:55,
+    method:'digital',holder:'explora',detail:'Lavado',proofPath:'gastos/profile/expense/imagen.png',proofUrl:'https://arbitrary.invalid'});
+  let checks = 0;
+  const getProof = async path=>{
+    checks++;
+    assert.equal(path,expense.proofPath);
+    return {url:'https://storage.test/proof',mimeType:'image/png'};
+  };
+  await Promise.all([admin(income),admin({...income,revision:1}),admin(expense,undefined,{getProof}),
+    admin({...expense,revision:2},undefined,{getProof})]);
+  assert.equal(checks,1);
+  assert.deepEqual(await admin({action:'load',driverUid:'profile'}),await call({action:'get'},auth));
+  const mixed = await call({action:'get'},auth);
+  assert.equal(mixed.revenue,145.01);
+  assert.equal(mixed.expenses,75);
+  assert.equal(mixed.net,70.01);
+  assert.equal(mixed.driverShare,35);
+  assert.equal(mixed.davidShare,35.01);
+  assert.equal(mixed.toDavid,45);
+
+  const storedIncome = rows('billing_records').find(row=>row.source==='admin_cashbox');
+  assert.equal(storedIncome.moneyHolder,'explora');
+  assert.equal(storedIncome.type,'cashbox_income');
+  assert.equal(storedIncome.excludeFromBillingGross,true);
+  assert.equal(storedIncome.suppressTelegram,true);
+  assert.equal(storedIncome.invoiceRequest,undefined);
+  assert.equal(storedIncome.cashboxCycleId,start.cycleId);
+  const [storedExpense] = rows('gastos');
+  assert.equal(storedExpense.payerRole,'explora');
+  assert.equal(storedExpense.autoApplyToBilling,false);
+  assert.equal(storedExpense.proofUrl,'https://storage.test/proof');
+  assert.equal(storedExpense.cashboxCycleId,start.cycleId);
+
+  const {calculateOpenBillingBalance,calculateTeamRealtimeSettlementBalance} = require('../telegram-billing-balance');
+  assert.deepEqual(calculateOpenBillingBalance({records:[storedIncome],expenses:[storedExpense]}),calculateOpenBillingBalance({}));
+  assert.deepEqual(calculateTeamRealtimeSettlementBalance({records:[storedIncome],expenses:[storedExpense]}),
+    calculateTeamRealtimeSettlementBalance({}));
+  const {quoteFromInput} = require('../period-closure');
+  const legacyInput = {records:[],expenses:[],closures:[],uberWeeks:[],debts:[]};
+  assert.deepEqual(quoteFromInput(auth.uid,{...legacyInput,records:[{...storedIncome,id:'admin-income'}],
+    expenses:[{...storedExpense,id:'admin-expense'}]}),quoteFromInput(auth.uid,legacyInput));
+
+  const closed = await call(next(mixed,'close',{action:'close'}),auth);
+  assert.notEqual(closed.cycleId,mixed.cycleId);
+  const [snapshot] = rows('driver_cashbox_closures');
+  assert.equal(snapshot.driverShare,mixed.driverShare);
+  assert.equal(snapshot.davidShare,mixed.davidShare);
+  assert.equal(snapshot.toDavid,mixed.toDavid);
+  assert.deepEqual(await admin(income),closed);
+  await assert.rejects(admin({...expense,operationId:'late',withoutReceipt:true,proofPath:undefined}),errorCode('aborted'));
+  assert.equal(rows('driver_cashbox_closures').length,1);
+});
+
+test('un ingreso administrativo alcanza para cerrar y su titular puede ser el chofer', async () => {
+  const {call,admin,rows,next} = setup();
+  const box = await admin({action:'load',driverUid:uid});
+  const income = next(box,'income-only',{driverUid:uid,action:'income',amount:40,method:'digital',holder:'driver',detail:'Cobró el chofer'});
+  const saved = await admin(income);
+  assert.equal(saved.serviceCount,0);
+  assert.equal(saved.toDavid,20);
+  const close = await call(next(saved,'close-income-only',{action:'close'}));
+  assert.equal(close.revenue,0);
+  assert.equal(rows('driver_cashbox_closures')[0].revenue,40);
+});
+
+test('Admin y chofer comparten pagos mensuales, PIN, ciclo, idempotencia y ámbito de origen', async () => {
+  const {admin,call,db,rows,next,expensePin} = setup();
+  const box = await call({action:'get'});
+  const fields = {driverUid:uid,holder:'explora',method:'cash',detail:'Canon mensual',withoutReceipt:true};
+  const monthlyAdmin = next(box,'canon-admin',{...monthly('canon'),...fields,category:'canon_compartido'});
+  await assert.rejects(admin({...monthlyAdmin,pin:undefined}),error=>error.details?.reason==='cashbox-expense-pin');
+  const correct = await admin({...monthlyAdmin,pin:expensePin});
+  assert.equal(correct.expenses,300000);
+  assert.equal(correct.driverShare,-150000);
+  assert.equal(correct.toDavid,150000);
+  assert.equal(rows('gastos')[0].receiptWaived,true);
+  assert.equal(rows('gastos')[0].expenseType,'canon_compartido');
+  assert.equal(rows('gastos')[0].expensePaymentMethod,'cash');
+  assert.deepEqual(await admin({...monthlyAdmin,pin:undefined}),correct);
+  await assert.rejects(call(next(correct,'canon-driver',monthly('canon'))),error=>error.details?.reason==='monthly-expense-already-paid');
+
+  const legacy = {driverUid:uid,amount:35,payerRole:'explora',expensePaymentMethod:'digital',registeredByAdmin:true,
+    createdByRole:'admin',status:'active',createdAtMs:now,autoApplyToBilling:true};
+  db.data.set('gastos/legacy-operation',legacy);
+  const sameSource = next(correct,'legacy-operation',{...fields,action:'expense',category:'otro',amount:35});
+  await assert.rejects(admin(sameSource),errorCode('already-exists'));
+  await assert.rejects(admin({...sameSource,operationId:'loan',category:'prestamo'}),errorCode('invalid-argument'));
+  await assert.rejects(admin({...sameSource,operationId:'proof',withoutReceipt:false,
+    proofPath:'gastos/other-driver/proof/document.pdf'}),errorCode('invalid-argument'));
+  assert.deepEqual(await admin({action:'load',driverUid:uid}),correct);
+  assert.deepEqual(db.data.get('gastos/legacy-operation'),legacy);
 });
 
 test('al cerrar al mismo tiempo que un servicio queda guardado exactamente lo que vio el chofer', async () => {

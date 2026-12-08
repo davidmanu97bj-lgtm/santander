@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import {hostname} from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {ROOT,HOSTING_FILES} from './project.mjs';
@@ -9,23 +10,58 @@ const require=createRequire(import.meta.url);
 const mapsSecretPath=path.join(ROOT,'.env.maps.local');
 if(fs.existsSync(mapsSecretPath))process.loadEnvFile(mapsSecretPath);
 const port=Number(process.env.PORT || 8080);
-const previewAdmin=process.env.PREVIEW_ROLE==='admin';
+const defaultDemo=process.env.PREVIEW_ROLE==='admin'?'admin':'chofer';
+const sharedRoles=process.env.PREVIEW_SHARED_ROLES==='1';
+const demoAccounts={
+  chofer:{uid:'preview-driver',name:defaultDemo==='admin'&&!sharedRoles?'Javier de prueba':'Chofer de prueba'},
+  chofer2:{uid:'preview-marcelo',name:'Marcelo de prueba'},
+  admin:{uid:'preview-admin',name:'Admin de prueba'}
+};
+const eventClients=new Set();
 const demoRoutes=process.env.PREVIEW_ROUTE_FIXTURES==='1';
-const uid=previewAdmin?'preview-admin':'preview-driver', now=Date.now();
-const profile={uid,driverUid:uid,username:'prueba',displayName:previewAdmin?'Admin de prueba':'Chofer de prueba',nombre:previewAdmin?'Admin de prueba':'Chofer de prueba',role:previewAdmin?'admin':'driver',active:true,createdAtMs:now};
-const seed={['usuarios/'+uid]:profile,['choferes/'+uid]:profile};
-if(previewAdmin)for(const [id,nombre] of [['preview-driver','Javier de prueba'],['preview-marcelo','Marcelo de prueba'],['preview-nicolas','Nicolás de prueba']])for(const col of ['usuarios','choferes'])seed[col+'/'+id]={uid:id,nombre,displayName:nombre,role:'driver',active:true};
+const expensePin = process.env.PREVIEW_MONTHLY_EXPENSE_PIN;
+if (expensePin !== undefined && !/^[0-9]{4}$/.test(expensePin)) {
+  throw new Error('PREVIEW_MONTHLY_EXPENSE_PIN debe tener cuatro dígitos.');
+}
+const now=Date.now();
+const profiles={};
+const members=sharedRoles||defaultDemo==='admin' ? Object.entries(demoAccounts) : [[defaultDemo,demoAccounts[defaultDemo]]];
+for(const [demo,{uid,name}] of members){
+  const profile={uid,driverUid:uid,username:'prueba',displayName:name,nombre:name,role:demo==='admin'?'admin':'driver',active:true,createdAtMs:now};
+  profiles['usuarios/'+uid]=profile;
+  profiles['choferes/'+uid]=profile;
+}
+const seed={...profiles};
+if(defaultDemo==='admin'||sharedRoles) {
+  for(const col of ['usuarios','choferes']) seed[col+'/preview-nicolas']={uid:'preview-nicolas',nombre:'Nicolás de prueba',displayName:'Nicolás de prueba',role:'driver',active:true};
+}
 for(const [index,method,amount,detail] of [[1,'cash',136000,'Traslado Aeropuerto → Hotel'],[2,'digital',284000,'Viaje a Cataratas'],[3,'digital',92000,'Traslado de pasajeros']]) {
   seed['billing_records/demo-'+index]={driverUid:'preview-driver',uid:'preview-driver',method,paymentMethod:method,amount,service:detail,detail:method==='cash'?'Cobro en efectivo':'Cobro digital',type:method==='cash'?'billing':'payment',status:'completed',settlementRuleVersion:'net_wallets_cashbox_10_v1',createdAtMs:now-(4-index)*3600000};
 }
 // Illustrative local-only example requested for reviewing the settlement screen.
 seed['deudas_choferes/demo-multa']={driverUid:'preview-driver',uid:'preview-driver',type:'admin_debt',amount:50000,remainingAmount:50000,status:'active',detail:'Multa',createdAtMs:now-3600000};
-const statePath=path.resolve(process.env.PREVIEW_STATE_PATH||path.join(ROOT,'..',previewAdmin?'preview-admin-state.json':'preview-state.json'));
+const statePath=path.resolve(process.env.PREVIEW_STATE_PATH||path.join(ROOT,'..',defaultDemo==='admin'?'preview-admin-state.json':'preview-state.json'));
 const saved=fs.existsSync(statePath)?JSON.parse(fs.readFileSync(statePath,'utf8')):null;
-const db=new MemoryStore(saved?.records||seed), uploads=new Map(saved?.uploadEntries||[]);
+const initialRecords=saved?.records || seed;
+const db=new MemoryStore(sharedRoles?{...profiles,...initialRecords}:initialRecords), uploads=new Map(saved?.uploadEntries||[]);
 function match(data,c) {if(c.type==='or')return c.conditions.some(item=>match(data,item));if(c.type!=='where')return true;const value=data[c.field];return c.op==='=='?value===c.value:c.op==='>='?value>=c.value:c.op==='<='?value<=c.value:c.op==='>'?value>c.value:c.op==='<'?value<c.value:true;}
-async function api(body) {
+function previewProofUrl(request) {
+  const address=request.socket.localAddress.replace(/^::ffff:/,'');
+  const ipHost=address.includes(':')?'['+address+']':address;
+  const hosts=[ipHost,hostname().toLowerCase()];
+  if(address==='127.0.0.1'||address==='::1') hosts.push('localhost');
+  const requestedHost=(request.headers.host || '').toLowerCase();
+  for(const host of hosts){
+    const url=new URL('/__preview__/proof.svg','http://'+host+':'+request.socket.localPort);
+    if(url.host===requestedHost) return url.href;
+  }
+  throw new Error('El comprobante requiere la dirección local de esta vista de prueba.');
+}
+async function api(body,request) {
   const {action,target}=body;
+  const demo=sharedRoles&&Object.hasOwn(demoAccounts,body.demo)?body.demo:defaultDemo;
+  const {uid}=demoAccounts[demo];
+  const previewAdmin=demo==='admin';
   if(action==='get')return {data:db.data.get(target.path)||null};
   if(action==='list')return {rows:[...db.data].filter(([p,data])=>p.startsWith(target.path+'/')&&p.split('/').length===target.path.split('/').length+1&&(target.conditions||[]).every(c=>match(data,c))).map(([path,data])=>({path,data}))};
   if(action==='set'){db.data.set(target.path,body.options?.merge?{...db.data.get(target.path),...body.data}:body.data);return {};}
@@ -34,9 +70,29 @@ async function api(body) {
   if(action==='inspect')return {records:Object.fromEntries(db.data),uploads:[...uploads.keys()]};
   if(action==='reset'){db.data=new Map(Object.entries(structuredClone(seed)));uploads.clear();return {};}
   if(action==='call') {
+    if(body.name==='adminDriverCashbox'){
+      const {adminDriverCashbox}=require('../functions/driver-cashbox.js');
+      return adminDriverCashbox({db,request:{auth:{uid,token:{}},data:body.input},expensePin,
+        assertAdmin:async()=>{
+          if(!previewAdmin) throw Object.assign(new Error('Se requiere un administrador de prueba.'),{code:'permission-denied'});
+          return uid;
+        },
+        isEligibleDriver:(id,profile)=>id!==demoAccounts.admin.uid&&profile?.active!==false&&profile?.role!=='admin',
+        getProof:async path=>{
+          const upload=uploads.get(path);
+          if(!upload)throw Object.assign(new Error('Primero cargá el comprobante de prueba.'),{code:'failed-precondition'});
+          if(!Number.isFinite(upload.size)||upload.size<=0||upload.size>15*1024*1024||
+              !/^(image\/|application\/pdf$)/.test(upload.contentType || '')){
+            throw Object.assign(new Error('Adjuntá una imagen o un PDF de hasta 15 MB.'),{code:'invalid-argument'});
+          }
+          return {url:previewProofUrl(request),mimeType:upload.contentType};
+        }
+      });
+    }
     if(body.name==='driverCashbox') {
       const {driverCashbox}=require('../functions/driver-cashbox.js');
-      return driverCashbox({db,request:{auth:{uid,token:{}},data:body.input},closePin:process.env.DRIVER_CASHBOX_CLOSE_PIN,isEligibleDriver:()=>!previewAdmin});
+      return driverCashbox({db,request:{auth:{uid,token:{}},data:body.input},
+        closePin:process.env.DRIVER_CASHBOX_CLOSE_PIN,expensePin,isEligibleDriver:()=>!previewAdmin});
     }
     if(body.name==='driverConfirmAdminUberWeeklyClosure') {
       if(previewAdmin)throw Object.assign(new Error('El chofer debe aceptar desde su cuenta de prueba.'),{code:'permission-denied'});
@@ -90,6 +146,13 @@ export const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; form-action 'self'; base-uri 'none'; frame-src 'none'");
   try {
+    if(sharedRoles&&pathname==='/__preview__/cashbox-events'&&req.method==='GET'){
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
+      res.write('data: connected\n\n');
+      eventClients.add(res);
+      res.on('close',()=>eventClients.delete(res));
+      return;
+    }
     if(pathname==='/__preview__/maps-setup'){
       if(req.method==='POST'){
         if(req.headers.origin!==`http://${req.headers.host}`||!String(req.headers['content-type']).startsWith('application/json'))throw new Error('Origen no permitido.');
@@ -107,7 +170,15 @@ export const server=http.createServer(async(req,res)=>{
       if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)throw new Error('Origen no permitido.');
       if(!String(req.headers['content-type']).startsWith('application/json'))throw new Error('JSON requerido.');
       let data='';for await(const chunk of req){data+=chunk;if(data.length>23000000)throw new Error('Archivo demasiado grande.');}
-      const result=await api(JSON.parse(data));fs.writeFileSync(statePath,JSON.stringify({records:Object.fromEntries(db.data),uploadEntries:[...uploads]}));res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
+      const body=JSON.parse(data);
+      const result=await api(body,req);
+      if(!['list','get','inspect'].includes(body.action)){
+        fs.writeFileSync(statePath,JSON.stringify({records:Object.fromEntries(db.data),uploadEntries:[...uploads]}));
+      }
+      if(body.action==='call'&&['driverCashbox','adminDriverCashbox'].includes(body.name)&&['service','income','expense','expenses','close'].includes(body.input?.action)) {
+        for(const client of eventClients) client.write('data: changed\n\n');
+      }
+      res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
     }
     if(pathname==='/__preview__/proof.svg'){res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250"><rect width="400" height="250" fill="#e8f2ff"/><text x="30" y="110" font-family="sans-serif" font-size="20">COMPROBANTE DE PRUEBA</text><text x="30" y="145" font-family="sans-serif">Sin valor · Solo vista local</text></svg>');return;}
     const file=pathname==='/'?'index.html':decodeURIComponent(pathname).slice(1);
@@ -115,7 +186,7 @@ export const server=http.createServer(async(req,res)=>{
     let bytes=fs.readFileSync(path.join(ROOT,file==='__preview__/firebase.js'?'tools/preview/firebase.js':file));
     if(/\.(js|html)$/.test(file)) {
       let source=bytes.toString().replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^"']+\.js/g,'/__preview__/firebase.js');
-      if(previewAdmin&&file==='__preview__/firebase.js')source=source.replaceAll('preview-driver','preview-admin').replaceAll('Chofer de prueba','Admin de prueba');
+      if(file==='__preview__/firebase.js')source=source.replace('const demoConfig = null;',()=> 'const demoConfig = '+JSON.stringify({sharedRoles,defaultDemo,accounts:demoAccounts})+';');
       if(process.env.PREVIEW_REQUIRE_LOGIN==='1'&&file==='__preview__/firebase.js')source=source.replace('const autoLogin=true;','const autoLogin=false;');
       if(file==='index.html')source=source.replace(/<link[^>]+rel="preconnect"[^>]*>/g,'').replace('<body>','<body><div style="background:#183758;color:white;text-align:center;font:11px sans-serif;padding:5px" role="note">VISTA LOCAL · Datos de prueba · Sin conexión a producción</div>');
       if(file==='index.html'&&demoRoutes)source=source.replace('Sin conexión a producción','Recorrido de prueba: Aeropuerto → Hotel El Libertador · 21 km de ejemplo');
