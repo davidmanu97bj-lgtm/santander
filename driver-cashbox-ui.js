@@ -438,6 +438,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const locked = !state.draftReady || Boolean(pending) || (busy && Boolean(snapshot));
     for (const el of refs.serviceForm.querySelectorAll('input,select,button')) el.disabled = locked;
     const amount = readPesos(refs.amount.value);
+    const validServiceAmount = amount > 0 && amount <= 100000000;
+    refs.amount.setAttribute('aria-invalid',String(Boolean(refs.amount.value) && !validServiceAmount));
     const requiresReceiver = amount >= 10000000;
     if (requiresReceiver) refs.named.checked = true;
     refs.named.disabled = locked || requiresReceiver;
@@ -455,7 +457,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.destinationField.hidden = !selected.origin;
     refs.destination.disabled = locked || !selected.origin;
     refs.serviceDetails.hidden = !(selected.origin && selected.destination);
-    refs.charge.disabled = locked || !snapshot || !distance || !amount || amount > 100000000 || expenseSelection !== null || enteringPin || !validCustomer(customer());
+    refs.charge.disabled = locked || !snapshot || !distance || !validServiceAmount || expenseSelection !== null || enteringPin || !validCustomer(customer());
     setText(refs.charge, busy && pending?.action === 'service' ? 'Guardando cobro…' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
@@ -487,8 +489,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     }
     const enteredAmount = readPesos(refs.expenseEntryAmount.value);
     const validAmount = enteredAmount > 0 && enteredAmount <= 100000000;
+    const invalidExpenseAmount = Boolean(refs.expenseEntryAmount.value) && !validAmount;
+    refs.expenseEntryAmount.setAttribute('aria-invalid',String(invalidExpenseAmount));
     refs.expenseEntryAmount.disabled = busy;
-    refs.expenseEntryError.hidden = !refs.expenseEntryAmount.value || validAmount;
+    refs.expenseEntryError.hidden = !invalidExpenseAmount;
     refs.cancelExpense.disabled = busy;
     refs.confirmExpense.disabled = !expenseSelection || staleExpense || busy || !validAmount ||
       (Boolean(pending) && expenseSelection?.pending?.operationId !== pending.operationId);

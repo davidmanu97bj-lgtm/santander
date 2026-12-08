@@ -225,44 +225,91 @@ textarea:focus {
   box-shadow: 0 2px 5px rgba(15, 23, 42, .06);
 }
 
-.money-input {
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  font-weight: 850;
-  letter-spacing: .01em;
-}
-
 .money-entry {
+  position: relative;
   display: flex;
-  min-height: 52px;
-  align-items: center;
-  overflow: hidden;
-  border: 1.5px solid var(--line);
-  border-radius: 16px;
-  background: #fafbfe;
-  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  border: 1px solid #a0b7aa;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px #173e2c0a;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 
 .money-entry:focus-within {
-  border-color: #929aa7;
-  background: #fff;
-  box-shadow: 0 2px 5px rgba(15, 23, 42, .06);
+  border-color: #20734e;
+  box-shadow: 0 0 0 3px var(--money-focus-ring, #23764e26);
 }
 
-.money-entry > span {
-  padding-left: 15px;
-  color: var(--muted);
-  font-size: 18px;
-  font-weight: 900;
+.money-entry > span[aria-hidden="true"] {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #e9f3ed;
+  color: #275c42;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1;
+  pointer-events: none;
 }
 
-.money-entry .money-input,
-.money-entry .money-input:focus {
-  min-height: 49px;
+.money-entry > input.money-input,
+.money-entry > input.money-input:focus {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 7px 12px 7px 50px;
   border: 0;
-  border-radius: 0;
+  border-radius: inherit;
+  outline: 0;
   background: transparent;
   box-shadow: none;
+  color: #183c2b;
+  caret-color: #20734e;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-align: start;
+}
+.money-entry > input.money-input::placeholder {
+  color: #697c70;
+  opacity: 1;
+}
+.money-entry:has(> input:read-only) {
+  background: #f3f6f4;
+  border-color: #c1cec6;
+}
+.money-entry:has(> input:disabled) {
+  background: #f3f5f4;
+  border-color: #d0d9d3;
+}
+.money-entry:has(> input[aria-invalid="true"]),
+.money-entry:has(> input:user-invalid) {
+  border-color: #ad463b;
+  --money-focus-ring: #ad463b26;
+}
+@media (prefers-reduced-motion: reduce) {
+  .money-entry { transition: none; }
+}
+@media (forced-colors: active) {
+  .money-entry:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
 }
 
 input[type="file"] {
@@ -1894,6 +1941,8 @@ a.proof:hover { background: #e3e7f0; }
 }
 
 @media (max-width: 380px) {
+  .amount-with-action { grid-template-columns: minmax(0, 1fr); }
+  .amount-with-action button { justify-self: end; min-height: 44px; padding-inline: 14px; }
   .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .panel-head { padding: 11px 8px; }
   .panel-total { font-size: 19px; }
@@ -3069,10 +3118,9 @@ a.proof:hover { background: #e3e7f0; }
   color: var(--operation-ink);
 }
 
-.modal[data-tone] input:focus,
+.modal[data-tone] input:where(:not(.money-input)):focus,
 .modal[data-tone] select:focus,
-.modal[data-tone] textarea:focus,
-.modal[data-tone] .money-entry:focus-within {
+.modal[data-tone] textarea:focus {
   border-color: #929aa7;
   box-shadow: 0 2px 5px rgba(15, 23, 42, .06);
 }
@@ -6672,8 +6720,6 @@ body.proof-image-viewer-open {
   font-weight: 950;
 }
 
-.uber-money-entry input { min-height: 58px; font-size: 25px; font-weight: 950; }
-.uber-money-entry > span { font-size: 22px; font-weight: 950; }
 
 .operation-preview-uber-breakdown .operation-preview-uber-total {
   margin: 2px -2px -2px;
@@ -6963,11 +7009,8 @@ body:has(:is(#chargeModal, #managementModal, #expenseModal, #uberModal):not(.hid
 :is(#chargeForm, #managementForm, #expenseForm) { display:grid; gap:14px; }
 :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel { margin:0; padding:20px; background:white; border:1px solid #e3eaf4; border-radius:19px; box-shadow:0 5px 18px #152d6110; }
 :is(#chargeModal, #managementModal, #expenseModal, #uberModal) h3, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel > label { display:block; color:#10164c; margin:0 0 14px; font-size:20px; font-weight:700; letter-spacing:-.4px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) input, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select { color:#10164c; background:#f9fbff; border:1px solid #ccd8ed; border-radius:10px; width:100%; min-width:0; font:inherit; padding:12px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:focus, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select:focus { outline:none; border-color:#929aa7; box-shadow:0 2px 5px rgba(15,23,42,.06); }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .money-entry { border:1px solid #ccd8ed; background:#f9fbff; border-radius:12px; padding:7px 14px; display:flex; align-items:center; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .money-entry span { font-size:38px; color:#10164c; font-weight:700; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) :is(#chargeAmount, #managementAmount, #expenseAmount) { font-size:42px; font-weight:700; letter-spacing:-1.5px; border:0; background:transparent; padding:4px; }
+:is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:where(:not(.money-input)), :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select { color:#10164c; background:#f9fbff; border:1px solid #ccd8ed; border-radius:10px; width:100%; min-width:0; font:inherit; padding:12px; }
+:is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:where(:not(.money-input)):focus, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select:focus { outline:none; border-color:#929aa7; box-shadow:0 2px 5px rgba(15,23,42,.06); }
 .charge-two-columns { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
 :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-trip .field { margin-bottom:12px; }
 :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-trip label { color:#64779f; font-size:13px; }
@@ -7000,12 +7043,11 @@ body:has(:is(#chargeModal, #managementModal, #expenseModal, #uberModal):not(.hid
   .charge-icon svg { width:31px; height:31px; }
   :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel { padding:15px; border-radius:16px; }
   :is(#chargeModal, #managementModal, #expenseModal, #uberModal) h3, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel > label { font-size:18px; }
-  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) :is(#chargeAmount, #managementAmount, #expenseAmount) { font-size:35px; }
   .charge-two-columns { gap:10px; }
   .charge-account strong { font-size:17px; overflow-wrap:anywhere; }
   .charge-account span, .charge-account small { font-size:11px; }
   .charge-breakdown > div { font-size:14px; }
-  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) input, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select { font-size:16px; }
+  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:where(:not(.money-input)), :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select { font-size:16px; }
 }
 
 /* Cobros y gastos: cada paso queda completo en el alto del teléfono.
@@ -7026,9 +7068,6 @@ body:has(:is(#chargeModal, #managementModal, #expenseModal, #uberModal):not(.hid
   :is(#chargeModal, #expenseModal) .charge-step { gap:8px; }
   :is(#chargeModal, #expenseModal) .charge-panel { padding:11px; border-radius:14px; }
   :is(#chargeModal, #expenseModal) h3, :is(#chargeModal, #expenseModal) .charge-panel > label { margin-bottom:7px; font-size:16px; }
-  :is(#chargeModal, #expenseModal) :is(#chargeAmount, #expenseAmount) { font-size:30px; }
-  :is(#chargeModal, #expenseModal) .money-entry { padding:4px 10px; }
-  :is(#chargeModal, #expenseModal) .money-entry span { font-size:29px; }
   :is(#chargeModal, #expenseModal) .field { margin:0; }
   :is(#chargeModal, #expenseModal) .modal-actions { margin-top:auto; padding-top:7px; }
   :is(#chargeModal, #expenseModal) :is(#saveChargeBtn, #saveExpenseBtn) { min-height:48px; font-size:17px; }
@@ -7166,9 +7205,6 @@ body:has(#invoicesModal:not(.hidden)) { overflow:hidden; }
 #managementModal .photo-source-action:focus-visible { outline:2px solid var(--charge-accent); outline-offset:3px; }
 @media(max-width:520px) { #managementModal .photo-source-actions { grid-template-columns:1fr; } }
 
-/* Un único borde de enfoque para el importe, sin recuadro dentro del campo. */
-body .money-entry:focus-within { border-color:#929aa7; background:#fff; box-shadow:0 2px 5px rgba(15,23,42,.06); }
-body .money-entry input:focus { outline:none !important; border-color:transparent !important; box-shadow:none !important; background:transparent; }
 
 #expenseModal { --charge-accent:#f66b16; --charge-tint:#fff0e6; }
 #expenseModal .expense-proof-picker { padding:10px; border:0; background:#f8fafc; }
@@ -7406,4 +7442,26 @@ body:has(#tripCalendarModal:not(.hidden)) { overflow: hidden; }
   .trip-calendar-question button { flex-basis: 120px; }
   .trip-booking-form { padding: 14px; }
   .trip-booking-actions button { padding: 12px 8px; font-size: 13px !important; }
+}
+
+/* Safari can leave fixed forms taller than the area above its keyboard. */
+.modal[data-keyboard-viewport] {
+  top: var(--explora-viewport-top);
+  bottom: auto;
+  height: var(--explora-visible-height);
+  overscroll-behavior: contain;
+}
+.modal[data-keyboard-viewport] > .modal-card:not(.charge-screen-card) {
+  min-height: 0;
+  max-height: 100%;
+}
+.admin-uber-net-dialog[data-keyboard-viewport] {
+  position: fixed;
+  inset: auto 0;
+  top: calc(var(--explora-viewport-top) + var(--explora-visible-height) / 2);
+  transform: translateY(-50%);
+  margin: 0 auto;
+  max-height: calc(var(--explora-visible-height) - 24px);
+  box-sizing: border-box;
+  overscroll-behavior: contain;
 }

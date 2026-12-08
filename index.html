@@ -18,8 +18,8 @@
   <link rel="modulepreload" href="./auth-session.js?v=20260914-web-only-1" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>import("./login-entry.js?v=20261206-ingreso");</script>
-  <script type="module" src="./mobile-viewport.js?v=20261208-teclado-gastos"></script>
-  <link rel="modulepreload" href="./app.js?v=20261208-popup-gasto-detalle" />
+  <script type="module" src="./mobile-viewport.js?v=20261208-campos-importe"></script>
+  <link rel="modulepreload" href="./app.js?v=20261208-campos-importe" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -128,14 +128,14 @@
       .service-option{min-height:80px;padding:13px 11px}.service-option strong{font-size:12px}.service-option span{font-size:16px}
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=20261002-login-uber" />
+  <link rel="stylesheet" href="./styles.css?v=20261208-campos-importe" />
   <link rel="stylesheet" href="./movement-colors.css?v=20260919-admin-1" />
   <link rel="stylesheet" href="./explora-ui.css?v=20261015-choferes-comprobantes" />
   <link rel="stylesheet" href="./ops-salidas.css?v=20261002-retiro-disponibilidad" />
   <link rel="stylesheet" href="./admin-workspace.css?v=20261208-caja-compartida" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-popup-gasto-detalle" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-campos-importe" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -250,9 +250,12 @@
           </div>
           <div data-cb="serviceDetails" hidden>
             <div class="cb-km"><svg aria-hidden="true"><use href="#cb-route"/></svg><span data-cb="km" role="status">Distancia automática</span><button type="button" class="cb-text" data-cb="routeRetry" hidden>Reintentar</button></div>
-            <div class="cb-row cb-fare"><label for="cbAmount">Importe del servicio</label><span class="cb-money-field">$ <input id="cbAmount" data-cb="amount" inputmode="decimal" maxlength="18" placeholder="0" autocomplete="off"></span></div>
+            <div class="cb-fare">
+              <label for="cbAmount">Importe del servicio</label>
+              <span class="cb-money-field money-entry"><span aria-hidden="true">$</span><input id="cbAmount" class="money-input" data-cb="amount" inputmode="decimal" maxlength="18" placeholder="0" autocomplete="off" aria-describedby="cbAmountNote"></span>
+            </div>
             <label class="cb-invoice"><input data-cb="named" type="checkbox" aria-controls="cbCustomerFields" aria-expanded="false">Factura a nombre del pasajero</label>
-            <p data-cb="amountNote" class="cb-field-note" role="status" hidden></p>
+            <p data-cb="amountNote" id="cbAmountNote" class="cb-field-note" role="status" hidden></p>
             <fieldset id="cbCustomerFields" data-cb="customerFields" hidden>
               <label>Nombre o razón social<input data-cb="customerName" maxlength="160" autocomplete="off"></label>
               <label>Condición frente al IVA<select data-cb="vat"><option value="">Elegí una opción</option><option value="consumer">Consumidor final</option><option value="registered">Responsable inscripto</option><option value="monotributo">Monotributista</option><option value="exempt">Exento</option></select></label>
@@ -292,7 +295,7 @@
             <h3 data-cb="expenseEntryTitle" id="cbExpenseEntryTitle"></h3>
             <section data-cb="expenseDetails">
               <label for="cbEntryAmount">Monto del gasto</label>
-              <span class="cb-money-field">$ <input data-cb="expenseEntryAmount" id="cbEntryAmount" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
+              <span class="cb-money-field money-entry"><span aria-hidden="true">$</span><input data-cb="expenseEntryAmount" id="cbEntryAmount" class="money-input" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
               <p data-cb="expenseEntryError" id="cbEntryAmountHint" class="cb-field-note" role="status" hidden>Ingresá un monto mayor a cero y de hasta $100.000.000.</p>
             </section>
             <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmExpense" class="cb-secondary" disabled>Aceptar</button></div>
@@ -501,7 +504,7 @@
     <div class="field"><label for="adminCashboxIncomeHolder">Quién recibió</label><select id="adminCashboxIncomeHolder"><option value="explora">David (Explora)</option><option value="driver">Chofer</option></select></div>
     <div class="field"><label for="adminCashboxIncomeMethod">Medio de cobro</label><select id="adminCashboxIncomeMethod"><option value="digital">Digital</option><option value="cash">Efectivo</option></select></div>
    </div>
-   <div class="field"><label for="adminCashboxIncomeAmount">Monto cobrado</label><input id="adminCashboxIncomeAmount" class="money-input" type="text" inputmode="numeric" data-money-input autocomplete="off" placeholder="0" required></div>
+   <div class="field"><label for="adminCashboxIncomeAmount">Monto cobrado</label><div class="money-entry"><span aria-hidden="true">$</span><input id="adminCashboxIncomeAmount" class="money-input" type="text" inputmode="numeric" data-money-input autocomplete="off" placeholder="0" required></div></div>
    <div class="field"><label for="adminCashboxIncomeDetail">Detalle</label><input id="adminCashboxIncomeDetail" maxlength="280" placeholder="Ej. Traslado del aeropuerto al hotel" required></div>
    <p id="adminCashboxIncomeStatus" role="status" class="status"></p>
    <div class="modal-actions"><button type="button" class="secondary" data-close="adminCashboxIncomeModal">Cancelar</button><button type="submit" class="save" id="saveAdminCashboxIncome">Guardar ingreso</button></div>
@@ -526,7 +529,7 @@
     <div class="field"><label for="adminExpensePin">PIN de gasto mensual</label><input id="adminExpensePin" type="password" name="explora_admin_expense_pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></div>
    </div>
   </div>
-  <div class="field"><label for="adminExpenseAmount">Monto pagado</label><input id="adminExpenseAmount" class="money-input" type="text" inputmode="numeric" data-money-input autocomplete="off" placeholder="0" required></div>
+  <div class="field"><label for="adminExpenseAmount">Monto pagado</label><div class="money-entry"><span aria-hidden="true">$</span><input id="adminExpenseAmount" class="money-input" type="text" inputmode="numeric" data-money-input autocomplete="off" placeholder="0" required></div></div>
   <div class="field"><label for="adminExpenseDetail">Detalle</label><input id="adminExpenseDetail" maxlength="280" placeholder="Ej. Pago del seguro del auto" required></div>
   <div class="field"><label for="adminExpenseProof">Comprobante</label><input id="adminExpenseProof" type="file" accept="image/*,.pdf" required><label class="admin-no-receipt"><input id="adminExpenseNoReceipt" type="checkbox"> Sin comprobante</label><small class="file-note">Quedará registrado quién confirmó esta operación sin adjunto.</small></div>
   <p id="adminDigitalExpenseStatus" role="status" class="status"></p><div class="modal-actions"><button type="button" class="secondary" data-close="adminDigitalExpenseModal">Cancelar</button><button type="submit" class="save" id="saveAdminDigitalExpense">Guardar gasto</button></div>
@@ -542,7 +545,7 @@
         <label for="debtDriver">Chofer</label>
         <select id="debtDriver" required></select>
       </div>
-      <div class="field"><label id="debtAmountLabel" for="debtAmount">Importe de la deuda</label><input id="debtAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div>
+      <div class="field"><label id="debtAmountLabel" for="debtAmount">Importe de la deuda</label><div class="money-entry"><span aria-hidden="true">$</span><input id="debtAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div></div>
       <div class="field"><label for="debtDetail">Detalle / motivo</label><input id="debtDetail" placeholder="Ej. Diferencia de caja" required></div>
       <div class="field"><label for="debtProof">Comprobante</label><input id="debtProof" type="file" accept="image/*,.pdf" required><label id="debtNoReceiptChoice" class="admin-no-receipt"><input id="debtNoReceipt" type="checkbox"> Sin comprobante</label><div class="file-note">El chofer verá el comprobante o la indicación de que administración registró la deuda sin adjunto.</div></div>
       <div id="groupDebtPreview" class="group-debt-preview" hidden aria-live="polite"></div><div id="debtStatus" class="status"></div>
@@ -615,7 +618,7 @@
           <option value="debt_payment">Pago de deuda del chofer</option>
         </select>
       </div>
-      <div class="field"><label for="adjustmentAmount">Importe</label><input id="adjustmentAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div>
+      <div class="field"><label for="adjustmentAmount">Importe</label><div class="money-entry"><span aria-hidden="true">$</span><input id="adjustmentAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div></div>
       <div class="field"><label for="adjustmentDetail">Motivo / detalle</label><input id="adjustmentDetail" placeholder="Ej. Pago parcial" required></div>
       <div class="field"><label for="adjustmentProof">Comprobante</label><input id="adjustmentProof" type="file" accept="image/*,.pdf" required><label class="admin-no-receipt"><input id="adjustmentNoReceipt" type="checkbox"> Sin comprobante</label><small class="file-note">Quedará registrado quién confirmó esta operación sin adjunto.</small></div>
       <div id="adminAdjustmentStatus" class="status"></div>
@@ -644,7 +647,7 @@
       <input id="financialEditDocumentId" type="hidden">
       <input id="financialEditType" type="hidden">
       <input id="financialEditDriverId" type="hidden">
-      <div class="field"><label for="financialEditAmount">Nuevo importe</label><input id="financialEditAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" required></div>
+      <div class="field"><label for="financialEditAmount">Nuevo importe</label><div class="money-entry"><span aria-hidden="true">$</span><input id="financialEditAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" required></div></div>
       <div class="field"><label for="financialEditReason">Motivo de la corrección</label><input id="financialEditReason" placeholder="Ej. Se digitó un cero de más" required></div>
       <div class="admin-financial-note">La operación original conserva trazabilidad administrativa y Telegram recibe el detalle de la corrección.</div>
       <div id="financialEditStatus" class="status"></div>
@@ -674,7 +677,7 @@
       <section data-expense-step="0" class="charge-step"><div id="expenseTypeGroups"></div><aside class="expense-attention"><strong>ATENCIÓN</strong><p>Explora no reconoce pagos personales: monotributo, seguro de vida, credenciales PSA, licencias de conducir. Solo gastos relacionados al auto.</p></aside></section>
       <section data-expense-step="1" class="charge-step hidden charge-panel">
         <div class="expense-selection" data-expense-selection></div>
-        <div class="field"><label for="expenseAmount">Monto del gasto</label><div class="money-entry"><span>$</span><input id="expenseAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div></div>
+        <div class="field"><label for="expenseAmount">Monto del gasto</label><div class="money-entry"><span aria-hidden="true">$</span><input id="expenseAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div></div>
         <input id="expensePaymentMethod" type="hidden" value="cash"><p class="expense-cash-note">Se descuenta de tu billetera de efectivo.</p><div class="field"><label for="expenseDetail">Detalle <span class="expense-optional">(opcional)</span></label><input id="expenseDetail" placeholder="Ej. Carga en YPF" maxlength="280"></div>
       </section>
       <section data-expense-step="2" class="charge-step hidden charge-panel"><h3>Foto del comprobante</h3><p class="expense-photo-note">Obligatoria para registrar el gasto.</p><div class="photo-source-picker expense-proof-picker" data-photo-picker="expense">
@@ -886,7 +889,7 @@
         <div id="driverCloseAmountField" class="field hidden">
           <label for="driverCloseAmount">¿Cuánto dinero querés usar para achicar la deuda?</label>
           <div class="amount-with-action">
-            <input id="driverCloseAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off">
+            <div class="money-entry"><span aria-hidden="true">$</span><input id="driverCloseAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off"></div>
             <button id="driverUseFullAmount" type="button">Usar total</button>
           </div>
           <div id="driverCloseLimit" class="file-note"></div>
@@ -939,7 +942,7 @@
         <div class="field">
           <label for="adminPaymentAmount">Importe que paga Explora</label>
           <div class="amount-with-action">
-            <input id="adminPaymentAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required>
+            <div class="money-entry"><span aria-hidden="true">$</span><input id="adminPaymentAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" autocomplete="off" required></div>
             <button id="adminUseFullAmount" type="button">Usar total</button>
           </div>
           <div id="adminPaymentLimit" class="file-note"></div>
@@ -960,6 +963,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-  <script type="module" src="./app.js?v=20261208-popup-gasto-detalle"></script>
+  <script type="module" src="./app.js?v=20261208-campos-importe"></script>
 </body>
 </html>
