@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {randomInt} from 'node:crypto';
+import {mock} from 'node:test';
 
 // Uses a private, empty local account and deterministic routes. Never contacts Firebase or Google.
 const temp = await mkdtemp(path.join(tmpdir(),'explora-cashbox-browser-'));
@@ -26,6 +27,7 @@ try {
   const base = 'http://127.0.0.1:'+server.address().port;
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
   const cb = name => page.locator('[data-cb="'+name+'"]');
+  const monthlyDialog = cb('monthlyExpenseDialog');
   await page.goto(base);
   await page.locator('#user').fill('prueba');
   await page.locator('#pass').fill('explora-prueba');
@@ -98,6 +100,8 @@ try {
   }
   const expenses = async value => {
     await page.locator('[data-expense-category="otro"]').click();
+    assert.equal(await monthlyDialog.isVisible(),false);
+    assert.equal(await cb('expenseEntryForm').evaluate(form => !form.closest('dialog') && !form.hidden),true);
     assert.equal(await cb('expenseEntryAmount').inputValue(),'');
     assert.equal(await cb('expensePin').isVisible(),false);
     await cb('expenseEntryAmount').fill(String(value));
@@ -161,31 +165,74 @@ try {
   const trips=Object.values(records).filter(record=>record.method==='driver_collected');
   assert.equal(trips.length,1);
   assert.equal(trips[0].invoiceRequest.customer.name,'Pasajero de prueba');
-  const fixed = cb('monthlyExpenseOptions').locator('button');
-  assert.deepEqual(await fixed.evaluateAll(buttons => buttons.map(el=>el.dataset.expenseCategory)),
-    ['canon','seguro_auto','patente','licencia','seguro_vida','monotributo']);
+  let testTime = Date.UTC(2030,11,12,15);
+  mock.method(Date,'now',() => testTime);
+  await page.clock.setFixedTime(new Date(testTime));
+  await page.reload();
+  const fixedAmounts = [
+    ['canon','300.000'],['seguro_auto','50.000'],['patente','70.000'],
+    ['licencia','70.000'],['seguro_vida','17.000'],['monotributo','45.000']
+  ];
+  const monthlyButtons = cb('monthlyExpenseOptions').locator('button');
+  assert.deepEqual(await monthlyButtons.evaluateAll(buttons => buttons.map(el=>el.dataset.expenseCategory)),
+    fixedAmounts.map(([category])=>category));
   const seguro = page.locator('[data-expense-category="seguro_auto"]');
-  await page.locator('[data-expense-category="lavadero"]').click();
+  await page.locator('[data-expense-category="lavadero"]').tap();
   await cb('expenseEntryAmount').fill('1250');
-  await seguro.click();
-  assert.equal(await cb('expenseEntryAmount').isEditable(),false);
-  assert.equal(await cb('expenseEntryAmount').inputValue(),'50.000');
-  assert.equal(await cb('expensePin').isVisible(),true);
-  assert.equal(await cb('confirmExpense').isDisabled(),true);
-  await cb('cancelExpense').click();
-  assert.equal(await cb('expenseEntryForm').isVisible(),false);
+  for (const [category,amount] of fixedAmounts) {
+    const button = page.locator('[data-expense-category="'+category+'"]');
+    await button.tap();
+    assert.equal(await monthlyDialog.evaluate(dialog => dialog.matches(':modal')),true);
+    assert.equal(await cb('expensePin').evaluate(input => input === document.activeElement &&
+      input.closest('dialog')?.matches(':modal')),true,'El primer toque enfoca el PIN de '+category);
+    assert.equal(await cb('expenseEntryAmount').isEditable(),false);
+    assert.equal(await cb('expenseEntryAmount').inputValue(),amount);
+    assert.equal(await cb('confirmExpense').isDisabled(),true);
+    await cb('cancelExpense').tap();
+    assert.equal(await monthlyDialog.isVisible(),false);
+  }
   await expectText('expenses','$0');
-  await seguro.click();
+  await seguro.tap();
+  await cb('expensePin').fill('0000');
+  await cb('confirmExpense').tap();
+  await monthlyDialog.getByText(/PIN incorrecto/i).waitFor({state:'visible'});
+  await expectText('expenses','$0');
+  assert.equal(await seguro.isDisabled(),false);
   await cb('expensePin').fill(testExpensePin);
-  await cb('confirmExpense').click();
+  await cb('confirmExpense').tap();
+  await monthlyDialog.waitFor({state:'hidden'});
   await expectText('expenses','−$50.000');
   assert.equal(await seguro.isDisabled(),true);
   assert.equal(await seguro.locator('.cb-expense-check').isVisible(),true);
   await page.reload();
   await expectText('driverShare','−$25.000');
   assert.equal(await seguro.isDisabled(),true);
-  console.log('Recorrido móvil completo, reparto positivo y negativo, persistencia y cierre único verificados.');
+  await cb('close').tap();
+  await cb('closePin').fill(testPin);
+  await cb('confirmClose').tap();
+  await expectText('driverShare','$0');
+  await page.reload();
+  for (const key of ['revenue','expenses','net','driverShare']) await expectText(key,'$0');
+  assert.equal(await seguro.isDisabled(),true);
+  assert.equal(await seguro.locator('.cb-expense-check').isVisible(),true);
+
+  testTime = Date.UTC(2031,0,12,15);
+  await page.clock.setFixedTime(new Date(testTime));
+  await page.reload();
+  await seguro.tap();
+  await cb('expensePin').fill(testExpensePin);
+  await cb('confirmExpense').tap();
+  await expectText('expenses','-$50.000');
+  assert.equal(await seguro.isDisabled(),true);
+  const inspection = await page.request.post(base+'/__preview__/api',{data:{action:'inspect'}});
+  const finalRecords = (await inspection.json()).records;
+  const monthsPaid = Object.entries(finalRecords)
+    .filter(([key,record]) => key.startsWith('driver_cashbox_operations/') && record.action==='expense' && record.category==='seguro_auto')
+    .map(([,record]) => record.expenseMonth).sort();
+  assert.deepEqual(monthsPaid,['2030-12','2031-01']);
+  console.log('Recorrido móvil completo, PIN mensual, renovación, reparto y cierre verificados.');
 } finally {
+  mock.restoreAll();
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
   await rm(temp,{recursive:true,force:true});
