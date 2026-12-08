@@ -18,13 +18,15 @@ const fixedExpenses = {
   canon:300000, seguro_auto:50000, patente:70000, licencia:70000, seguro_vida:17000, monotributo:45000
 };
 const monthly = (category,expenseMonth='2026-12')=>({action:'expense',category,expenseMonth,amount:fixedExpenses[category]});
+const adminMonthly = (category,driverUid=uid)=>({...monthly(category),driverUid,holder:'explora',method:'digital',
+  detail:'Pago mensual de Administración',withoutReceipt:true});
 function setup() {
   const db = memoryDb();
   const closePin = pin(randomInt(10000));
   const expensePin = pin(Number(closePin)+1);
   db.data.set('choferes/'+uid, {uid, nombre:'Raúl', activo:true, role:'driver'});
   const isEligibleDriver = (id,p) => id !== 'admin' && p.active !== false && p.activo !== false && p.role !== 'admin';
-  const call = (data, auth={uid}, options={}) => driverCashbox({db, now, closePin, expensePin, ...options, request:{auth,data},
+  const call = (data, auth={uid}, options={}) => driverCashbox({db, now, closePin, ...options, request:{auth,data},
     isEligibleDriver});
   const assertAdmin = ({auth}) => {
     if (auth?.uid !== 'admin') throw new HttpsError('permission-denied','Admin requerido.');
@@ -34,7 +36,7 @@ function setup() {
     request:{auth,data},getProof:async()=>null,...options});
   const rows = collection => [...db.data.entries()].filter(([key]) => key.startsWith(collection+'/')).map(([,value]) => value);
   const next = (box,operationId,fields) => ({cycleId:box.cycleId, revision:box.revision, operationId,
-    ...(fields.action === 'close' ? {pin:closePin} : fields.expenseMonth ? {pin:expensePin} : {}), ...fields});
+    ...(fields.action === 'close' ? {pin:closePin} : fields.expenseMonth && fields.driverUid ? {pin:expensePin} : {}), ...fields});
   return {db, call, admin, rows, next, closePin, expensePin};
 }
 
@@ -338,7 +340,29 @@ test('cada concepto mensual del chofer se cobra una vez, incluso al cambiar el c
   assert.equal((await call(next(otherBox,'canon-1',monthly('canon')),other)).expenses,300000);
 });
 
-test('los gastos mensuales usan el catálogo fijo y su PIN sólo se verifica en el servidor', async () => {
+test('el chofer carga el importe que pagó sin PIN y su reintento no lo duplica', async () => {
+  const {call,rows,next,expensePin} = setup();
+  const start = await call({action:'get'});
+  const payment = next(start,'driver-pay',{...monthly('canon'),amount:73419.89});
+  assert.ok(!Object.hasOwn(payment,'pin'));
+  for (const amount of [0,-2,3.001,'123',100000001]) {
+    await assert.rejects(call({...payment,amount}),errorCode('invalid-argument'));
+  }
+  await assert.rejects(call({...payment,amount:undefined,pin:expensePin}),error=>error.code==='invalid-argument' &&
+    /Ingresá el importe/.test(error.message));
+  assert.deepEqual(await call({action:'get'}),start);
+  const saved = await call(payment);
+  assert.equal(saved.expenses,73419.89);
+  assert.deepEqual(saved.monthlyExpenses,{canon:73419.89});
+  assert.deepEqual(await call({...payment,pin:expensePin,driverProfileId:'otro-chofer'}),saved);
+  const [receipt] = rows('driver_cashbox_operations');
+  assert.equal(receipt.amountCents,7341989);
+  assert.ok(!Object.hasOwn(receipt,'pin'));
+  assert.equal(rows('driver_cashbox_expense_attempts').length,0);
+  await assert.rejects(call({...payment,operationId:'second-payment',amount:2}),error=>error.details?.reason==='monthly-expense-already-paid');
+});
+
+test('Administración conserva el catálogo fijo y verifica su PIN sólo en el servidor', async () => {
   assert.deepEqual(cashboxMonthlyExpenses,[
     {category:'canon',label:'Cannon',amount:300000},
     {category:'seguro_auto',label:'Seguro',amount:50000},
@@ -347,34 +371,31 @@ test('los gastos mensuales usan el catálogo fijo y su PIN sólo se verifica en 
     {category:'seguro_vida',label:'Vida',amount:17000},
     {category:'monotributo',label:'Monotributo',amount:45000}
   ]);
-  const {db,call,rows,next,expensePin,closePin} = setup();
+  const {db,call,admin,rows,next,expensePin,closePin} = setup();
   const start = await call({action:'get'});
-  const payment = next(start,'canon-pay',monthly('canon'));
-  const {pin:inputPin,amount,...identity} = payment;
+  const payment = next(start,'canon-pay',adminMonthly('canon'));
+  const {pin:inputPin,amount} = payment;
   assert.equal(inputPin,expensePin);
-  await assert.rejects(call({...payment,amount:amount-1}),error=>error.code==='invalid-argument' &&
+  await assert.rejects(admin({...payment,amount:amount-1}),error=>error.code==='invalid-argument' &&
     error.details?.reason==='cashbox-expense-amount-mismatch');
   for (const wrong of [undefined,closePin,Number(expensePin),'abc']) {
-    await assert.rejects(call({...payment,pin:wrong}),error=>error.code==='invalid-argument' &&
+    await assert.rejects(admin({...payment,pin:wrong}),error=>error.code==='invalid-argument' &&
       error.details?.reason==='cashbox-expense-pin');
   }
-  await assert.rejects(call(payment,{uid},{expensePin:undefined}),error=>error.code==='failed-precondition' &&
+  await assert.rejects(admin(payment,undefined,{expensePin:undefined}),error=>error.code==='failed-precondition' &&
     error.details?.reason==='cashbox-expense-pin');
   assert.equal(rows('driver_cashbox_operations').length,0);
   assert.equal(rows('admin_audit').length,0);
   assert.deepEqual(await call({action:'get'}),start);
 
-  const box = await call(payment);
+  const box = await admin(payment);
   assert.equal(box.expenses,amount);
   const [receipt] = rows('driver_cashbox_operations');
-  const {action,cycleId,revision,operationId,category,expenseMonth} = identity;
-  const normalized = {action,cycleId,revision,operationId,amountCents:amount*100,category,expenseMonth};
-  assert.equal(receipt.fingerprint,hash(normalized));
   assert.equal(receipt.amountCents,30000000);
   const expenseFields = JSON.stringify([...db.data.entries()].filter(([key])=>key.startsWith('driver_cashbox_') || key.startsWith('admin_audit/')));
   assert.ok(!expenseFields.includes(`"${expensePin}"`));
   assert.ok(!expenseFields.includes('"pin"'));
-  assert.deepEqual(await call({...payment,pin:undefined},{uid},{expensePin:undefined}),box);
+  assert.deepEqual(await admin({...payment,pin:undefined},undefined,{expensePin:undefined}),box);
   assert.equal(rows('driver_cashbox_operations').length,1);
 });
 
@@ -383,7 +404,7 @@ test('una operación mensual anterior conserva su importe original y su reintent
   const start = await call({action:'get'});
   const oldPayment = next(start,'old-insurance',{...monthly('seguro_auto'),amount:99.75,pin:undefined});
   seedLegacyExpense(db,oldPayment);
-  const replay = await call(oldPayment,{uid},{expensePin:undefined});
+  const replay = await call(oldPayment);
   assert.equal(replay.expenses,99.75);
   assert.deepEqual(replay.monthlyExpenses,{seguro_auto:99.75});
   await assert.rejects(call(next(replay,'duplicate',monthly('seguro_auto'))),error=>error.code==='already-exists' &&
@@ -393,29 +414,30 @@ test('una operación mensual anterior conserva su importe original y su reintent
   assert.equal(rows('driver_cashbox_closures')[0].expenses,99.75);
 });
 
-test('el PIN de gastos tiene un límite independiente del cierre y de otros choferes', async () => {
-  const {db,call,rows,next,expensePin,closePin} = setup();
+test('el límite del PIN de Administración no bloquea cargas del chofer ni sus cierres', async () => {
+  const {db,call,admin,rows,next,expensePin,closePin} = setup();
   const start = await call({action:'get'});
   const wrong = closePin;
   assert.notEqual(wrong,expensePin);
   const attempts = await Promise.allSettled(Array.from({length:9},(_,index)=>
-    call(next(start,'monthly-'+index,{...monthly('seguro_auto'),pin:wrong}))));
+    admin(next(start,'monthly-'+index,{...adminMonthly('seguro_auto'),pin:wrong}))));
   const limited = error=>error.code==='resource-exhausted' && error.details?.reason==='cashbox-expense-pin' &&
     error.details.retryAfterMs>0;
   assert.equal(attempts.filter(item=>item.reason?.code==='invalid-argument').length,4);
   assert.equal(attempts.filter(item=>item.reason && limited(item.reason)).length,5);
-  await assert.rejects(call(next(start,'blocked',monthly('seguro_vida'))),limited);
+  await assert.rejects(admin(next(start,'blocked',adminMonthly('seguro_vida'))),limited);
   assert.equal(rows('driver_cashbox_operations').length,0);
 
-  const common = await call(next(start,'lavado',{action:'expense',category:'lavadero',amount:15}));
-  const fresh = await call(next(common,'close',{action:'close'}));
-  await assert.rejects(call(next(fresh,'after-close',monthly('seguro_auto'))),limited);
+  const manual = await call(next(start,'seguro-vida',{...monthly('seguro_vida'),amount:16.25}));
+  assert.equal(manual.expenses,16.25);
+  const fresh = await call(next(manual,'close',{action:'close'}));
+  await assert.rejects(admin(next(fresh,'after-close',adminMonthly('seguro_auto'))),limited);
   const other = {uid:'other'};
   db.data.set('choferes/other',{role:'driver'});
   const otherBox = await call({action:'get'},other);
-  assert.equal((await call(next(otherBox,'s-other',monthly('seguro_auto')),other)).expenses,50000);
+  assert.equal((await admin(next(otherBox,'s-other',adminMonthly('seguro_auto',other.uid)))).expenses,50000);
   const retryAt = now+15*60*1000;
-  assert.equal((await call(next(fresh,'try-again',monthly('seguro_auto')),{uid},{now:retryAt})).expenses,50000);
+  assert.equal((await admin(next(fresh,'try-again',adminMonthly('seguro_auto')),undefined,{now:retryAt})).expenses,50000);
 });
 
 test('el mes de gastos sigue la medianoche argentina y un reintento no cambia de período', async () => {
