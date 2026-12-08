@@ -27,7 +27,8 @@ async function readInputs(db,tx,uid) {
   return input;
 }
 function quoteFromInput(uid,input) {
-  input={...input,records:input.records.filter(row=>row.settlementModel!=='driver_net_half_v1')};
+  const outsideCashbox=row=>row.settlementModel!=='driver_net_half_v1';
+  input={...input,records:input.records.filter(outsideCashbox),expenses:input.expenses.filter(outsideCashbox)};
   const model=calculateTeamRealtimeSettlementBalance(input);
   const previous=input.closures.filter(r=>r.closureWorkflowVersion===WORKFLOW&&r.status==='completed').sort((a,b)=>ms(b)-ms(a))[0];
   const cutoff=Math.max(Number(previous?.createdAtMs||0),model.effectiveCutoffMs||0);

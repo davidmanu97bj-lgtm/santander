@@ -1,4 +1,13 @@
 const concepts = Object.freeze(['canon', 'patente']);
+export const cashboxMonthlyExpenses = Object.freeze([
+  {category:'canon', label:'Cannon', amount:300000},
+  {category:'seguro_auto', label:'Seguro', amount:50000},
+  {category:'patente', label:'Patente', amount:70000},
+  {category:'licencia', label:'Licencia', amount:70000},
+  {category:'seguro_vida', label:'Vida', amount:17000},
+  {category:'monotributo', label:'Monotributo', amount:45000}
+].map(Object.freeze));
+
 const monthFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit'
 });
@@ -85,16 +94,24 @@ export function monthlyDigitalExpenseConcept(row, month) {
 export function monthlyChargesForDriver(expenses = [], driverUid = '', month = monthlyChargeMonth(), ownerFn = monthlyExpenseOwner, cashbox) {
   const uid = text(driverUid);
   const found = {canon: new Set(), patente: new Set()};
-  if (uid && validMonth(month)) for (const row of Array.isArray(expenses) ? expenses : []) {
+  const hasMonth = uid && validMonth(month);
+  const paidInBox = hasMonth && cashbox?.expenseMonth === month && text(ownerFn(cashbox)) === uid
+    ? cashbox.monthlyExpenses : null;
+  const representedInExpenses = new Set();
+  if (hasMonth) for (const row of Array.isArray(expenses) ? expenses : []) {
     const concept = monthlyDigitalExpenseConcept(row, month);
     if (concept && text(ownerFn(row)) === uid) {
       found[concept].add(text(row.id || row.documentId) || row);
+      // Caja keeps the month's payment after a close. The source expense
+      // can therefore refer to an earlier cycle of the same driver and month.
+      if (row.source === 'admin_cashbox' && row.settlementModel === 'driver_net_half_v1' &&
+          text(row.cashboxCycleId) && paidInBox?.[concept] === Number(row.amount ?? row.monto)) {
+        representedInExpenses.add(concept);
+      }
     }
   }
-  if (uid && validMonth(month) && cashbox?.expenseMonth === month && text(ownerFn(cashbox)) === uid) {
-    for (const concept of concepts) {
-      if (cashbox.monthlyExpenses?.[concept] > 0) found[concept].add(cashbox);
-    }
+  for (const concept of concepts) {
+    if (paidInBox?.[concept] > 0 && !representedInExpenses.has(concept)) found[concept].add(cashbox);
   }
   return {
     month,

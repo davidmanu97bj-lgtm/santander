@@ -3,18 +3,19 @@ const {randomUUID, createHash, timingSafeEqual} = require('node:crypto');
 const {Filter, Timestamp} = require('firebase-admin/firestore');
 const {HttpsError} = require('firebase-functions/v2/https');
 const {localDate} = require('./arca-invoice');
+const expensePolicy = require('./expense-policy');
 const {withinArea} = require('./google-route-service');
 const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
 const {isIgrDeparture,remisNumbers} = require('./driver-cashbox-airport');
 const {
-  monthlyChargeMonth,monthlyChargeId,monthlyDigitalExpenseConcept,
+  cashboxMonthlyExpenses,monthlyChargeMonth,monthlyChargeId,monthlyChargeConcept,monthlyDigitalExpenseConcept,
   monthlyExpenseOwner,monthlyExpenseOwnerFields,validMonth
 } = require('./monthly-expense-policy.mjs');
 
 const MODEL = 'driver_net_half_v1';
 const adminMonthlyCategories = ['canon','patente'];
-const monthlyCategories = new Set([...adminMonthlyCategories,'seguro_auto','licencia','seguro_vida','monotributo']);
-const expenseCategories = new Set(['lavadero','combustible','otro',...monthlyCategories]);
+const monthlyAmounts = new Map(cashboxMonthlyExpenses.map(({category,amount})=>[category,amount*100]));
+const expenseCategories = new Set(['lavadero','combustible','otro',...monthlyAmounts.keys()]);
 const legacyExpenseFields = [
   ...monthlyExpenseOwnerFields,'expenseType','tipo','category','expensePaymentMethod','expenseMonth',
   'createdAt','createdAtMs','dayKey','amount','monto','isSimulated','createdBySimulation','verificationMode',
@@ -91,7 +92,7 @@ function normalize(data) {
   if (action === 'expense') {
     const {category,expenseMonth} = data;
     if (!expenseCategories.has(category)) invalid('Elegí un concepto de gasto válido.');
-    if (monthlyCategories.has(category)) {
+    if (monthlyAmounts.has(category)) {
       if (typeof expenseMonth !== 'string' || !validMonth(expenseMonth)) invalid('El gasto mensual necesita un mes válido.');
       return {...command,amountCents,category,expenseMonth};
     }
@@ -108,6 +109,42 @@ function normalize(data) {
     ...classifyDeparture(origin,data.remisNumber,data.viajePrivado)};
 }
 
+function normalizeAdmin(data) {
+  const {action,driverUid} = data || {};
+  if (typeof driverUid !== 'string' || !driverUid || driverUid.length > 128 ||
+      driverUid.includes('/') || ['.','..'].includes(driverUid)) invalid('Elegí el chofer de la Caja.');
+  if (action === 'load') return {action:'get',driverProfileId:driverUid};
+  if (!['income','expense'].includes(action)) invalid('Operación de administración inválida.');
+  const {cycleId,revision,operationId,holder,method} = data;
+  if (typeof cycleId !== 'string' || !keyPattern.test(cycleId) || typeof operationId !== 'string' ||
+      !keyPattern.test(operationId) || !Number.isSafeInteger(revision) || revision < 0) invalid('Falta identificar la operación y la versión de la Caja.');
+  if (!['explora','driver'].includes(holder) || !['cash','digital'].includes(method)) invalid('Elegí quién recibió o pagó y el medio de pago.');
+  const amountCents = amountInCents(data.amount,true);
+  const detail = requiredText(data.detail,300,'Ingresá un detalle de la operación de hasta 300 caracteres.');
+  const command = {action,cycleId,revision,operationId,driverProfileId:driverUid,holder,method,amountCents,detail};
+  if (action === 'income') return command;
+
+  const expenseType = data.category;
+  const category = monthlyChargeConcept(expenseType) || expenseType;
+  if (category === 'prestamo') invalid('Los préstamos se registran en su cuenta separada.');
+  if (!expenseCategories.has(category) && !expensePolicy.find(category)) invalid('Elegí un concepto de gasto válido.');
+  const expenseMonth = data.expenseMonth;
+  if (monthlyAmounts.has(category) && (typeof expenseMonth !== 'string' || !validMonth(expenseMonth))) {
+    invalid('El gasto mensual necesita el mes vigente.');
+  }
+  const {proofPath,withoutReceipt} = data;
+  const proofBase = 'gastos/'+driverUid+'/'+operationId+'/';
+  if (withoutReceipt === true) {
+    if (proofPath) invalid('Seleccioná un comprobante o Sin comprobante.');
+  } else {
+    if (typeof proofPath !== 'string' || !proofPath.startsWith(proofBase)) invalid('Adjuntá el comprobante de esta operación.');
+    const name = proofPath.slice(proofBase.length);
+    if (!/^[A-Za-z0-9_.-]{1,255}$/.test(name) || ['.','..'].includes(name)) invalid('El nombre del comprobante no es válido.');
+  }
+  return {...command,category,expenseType,...(monthlyAmounts.has(category) ? {expenseMonth} : {}),
+    ...(withoutReceipt === true ? {withoutReceipt:true} : {proofPath})};
+}
+
 function newCycle(uid,now) {
   return {driverUid:uid, settlementModel:MODEL, cycleId:randomUUID(), openedAtMs:now,
     revision:0, revenueCents:0, expensesCents:0, serviceCount:0};
@@ -120,9 +157,21 @@ function davidShareCents(netCents) {
 
 function summary(box) {
   const netCents = box.revenueCents - box.expensesCents;
+  const davidShare = davidShareCents(netCents);
+  const driverShare = netCents-davidShare;
+  const driverMoney = (box.driverRevenueCents ?? box.revenueCents) - (box.driverExpensesCents ?? box.expensesCents);
   return {cycleId:box.cycleId, revision:box.revision, sequence:box.sequence ?? box.revision, revenue:box.revenueCents / 100,
-    expenses:box.expensesCents / 100, net:netCents / 100, toDavid:davidShareCents(netCents) / 100, serviceCount:box.serviceCount,
+    expenses:box.expensesCents / 100, net:netCents / 100, toDavid:(driverMoney-driverShare) / 100,
+    driverShare:driverShare / 100, davidShare:davidShare / 100,
+    serviceCount:box.serviceCount,
     ...monthlySnapshot(box)};
+}
+
+function incrementGross(box,key,driverKey,amountCents,holder) {
+  const total = box[key]+amountCents;
+  if (!Number.isSafeInteger(total)) invalid('El total de la Caja excede el importe admitido.');
+  box[driverKey] = (box[driverKey] ?? box[key]) + (holder==='explora' ? 0 : amountCents);
+  box[key] = total;
 }
 
 function monthlySnapshot(box) {
@@ -176,7 +225,7 @@ async function adminPaidExpenses(tx,db,uid,profileId,month,categories) {
   return paid;
 }
 
-async function addCategorizedExpense({tx,db,box,next,uid,profileId,command,receiptRef,receiptData,now}) {
+async function addCategorizedExpense({tx,db,box,next,uid,profileId,command,receiptRef,receiptData,now,expensePin,enteredPin}) {
   const {category,expenseMonth,amountCents} = command;
   if (expenseMonth) {
     const currentMonth = monthlyChargeMonth(now);
@@ -187,6 +236,19 @@ async function addCategorizedExpense({tx,db,box,next,uid,profileId,command,recei
     }
     const paid = box.expenseMonth === expenseMonth ? box.monthlyExpenses || {} : {};
     if (Object.hasOwn(paid,category)) throw monthlyExpenseExists(command);
+    if (amountCents !== monthlyAmounts.get(category)) {
+      throw new HttpsError('invalid-argument','Actualizá el importe del gasto mensual y volvé a confirmar.',{
+        reason:'cashbox-expense-amount-mismatch'
+      });
+    }
+    const attemptsRef = db.collection('driver_cashbox_expense_attempts').doc(uid);
+    const attempt = await checkPin(tx,attemptsRef,expensePin,enteredPin,now,'el gasto mensual',{
+      reason:'cashbox-expense-pin'
+    });
+    if (attempt.error) {
+      if (attempt.update) tx.set(attemptsRef,attempt.update);
+      return attempt.error;
+    }
     if (adminMonthlyCategories.includes(category)) {
       const adminPaid = await adminPaidExpenses(tx,db,uid,profileId,expenseMonth,[category]);
       if (Object.hasOwn(adminPaid,category)) throw monthlyExpenseExists(command);
@@ -197,14 +259,14 @@ async function addCategorizedExpense({tx,db,box,next,uid,profileId,command,recei
         expenseMonth,concept:category,expenseId:receiptRef.path,amount:amountCents/100,
         operationId:command.operationId,createdAtMs:now});
     }
+    if (attempt.update) tx.set(attemptsRef,attempt.update);
     next.expenseMonth = expenseMonth;
     next.monthlyExpenses = {...paid,[category]:amountCents/100};
     receiptData.expenseMonth = expenseMonth;
   }
-  next.expensesCents += amountCents;
-  next.categorizedExpensesCents = (next.categorizedExpensesCents ?? 0) + amountCents;
-  if (!Number.isSafeInteger(next.expensesCents)) invalid('El total de gastos excede el importe admitido.');
+  incrementGross(next,'expensesCents','driverExpensesCents',amountCents,command.holder);
   receiptData.category = category;
+  return null;
 }
 
 function openSnapshot(box,name,now,profileId) {
@@ -240,6 +302,36 @@ function billingRecord({uid,name,command,now,businessId,before,after}) {
   };
 }
 
+function adminMovementRecord({uid,profileId,name,actorUid,command,now,businessId,proof}) {
+  const amount = command.amountCents/100;
+  const timestamp = Timestamp.fromMillis(now);
+  const base = {
+    driverUid:uid,choferUid:uid,uid,driverProfileId:profileId,driverName:name,operatorName:name,
+    amount,monto:amount,detail:command.detail,createdByUid:actorUid,createdByRole:'admin',registeredByAdmin:true,
+    source:'admin_cashbox',settlementModel:MODEL,cashboxCycleId:command.cycleId,currency:'ARS',
+    clientOperationId:command.operationId,idempotencyKey:command.operationId,
+    dayKey:localDate(new Date(now)),createdAtMs:now,createdAt:timestamp,...(businessId ? {businessId} : {})
+  };
+  if (command.action === 'income') return {
+    ...base,type:'cashbox_income',status:'completed',method:command.method,paymentMethod:command.method,
+    moneyHolder:command.holder,excludeFromBillingGross:true,excludeFromCashbox:true,suppressTelegram:true
+  };
+  const expenseLabel = cashboxMonthlyExpenses.find(item=>item.category===command.category)?.label ||
+    expensePolicy.find(command.expenseType)?.label || 'Otro';
+  const attachment = command.withoutReceipt ? {
+    receiptRequired:false,receiptStatus:'waived_by_admin',receiptWaived:true,receiptWaivedByUid:actorUid,
+    receiptWaivedByRole:'admin',receiptWaivedAtMs:now,receiptWaivedAt:timestamp
+  } : {
+    proofPath:command.proofPath,receiptPath:command.proofPath,proofUrl:proof.url,receiptUrl:proof.url,
+    proofMimeType:proof.mimeType,proofFileName:command.proofPath.split('/').at(-1)
+  };
+  return {
+    ...base,...attachment,type:'expense',status:'active',expenseType:command.expenseType,category:command.category,
+    expenseLabel,payerRole:command.holder,expensePaymentMethod:command.method,autoApplyToBilling:false,
+    billingImpactMode:'cashbox',...(command.expenseMonth ? {expenseMonth:command.expenseMonth,monthlyConcept:command.category} : {})
+  };
+}
+
 async function readDriver(tx,db,uid) {
   const profiles = db.collection('choferes');
   const direct = await tx.get(profiles.doc(uid));
@@ -253,41 +345,61 @@ async function readDriver(tx,db,uid) {
   denied();
 }
 
-const closeAttemptWindow = 15 * 60 * 1000;
+const pinAttemptWindow = 15 * 60 * 1000;
 const fourDigits = value => typeof value === 'string' && value.length === 4 && /^[0-9]{4}$/.test(value);
-const locked = retryAfterMs => new HttpsError('resource-exhausted','Demasiados intentos de PIN. Podés volver a intentar el cierre en '+Math.ceil(retryAfterMs/60000)+' min.',{retryAfterMs});
 
-async function checkClosePin(tx,ref,expected,entered,now) {
-  if (!fourDigits(expected)) throw new HttpsError('failed-precondition','El PIN de cierre todavía no está configurado.');
+async function checkPin(tx,ref,expected,entered,now,operation,details) {
+  const locked = retryAfterMs => new HttpsError('resource-exhausted',
+    'Demasiados intentos de PIN. Podés volver a intentar '+operation+' en '+Math.ceil(retryAfterMs/60000)+' min.',
+    {...details,retryAfterMs});
+  if (!fourDigits(expected)) {
+    throw new HttpsError('failed-precondition','El PIN para '+operation+' todavía no está configurado.',details);
+  }
   const snap = await tx.get(ref);
   const previous = snap.data() || {};
-  if (previous.blockedUntilMs > now) return locked(previous.blockedUntilMs-now);
-  const incorrect = new HttpsError('invalid-argument','PIN incorrecto. Ingresá el PIN de cierre de cuatro dígitos.');
-  if (!fourDigits(entered)) return incorrect;
+  if (previous.blockedUntilMs > now) return {error:locked(previous.blockedUntilMs-now)};
+  const incorrect = new HttpsError('invalid-argument','PIN incorrecto. Ingresá el PIN de cuatro dígitos para '+operation+'.',details);
+  if (!fourDigits(entered)) return {error:incorrect};
   if (timingSafeEqual(Buffer.from(expected,'ascii'),Buffer.from(entered,'ascii'))) {
-    if (snap.exists) tx.set(ref,{failures:0,windowStartedAtMs:now,blockedUntilMs:0});
-    return null;
+    return {update:snap.exists ? {failures:0,windowStartedAtMs:now,blockedUntilMs:0} : null};
   }
-  const sameWindow = Number.isFinite(previous.windowStartedAtMs) && now < previous.windowStartedAtMs+closeAttemptWindow;
+  const sameWindow = Number.isFinite(previous.windowStartedAtMs) && now < previous.windowStartedAtMs+pinAttemptWindow;
   const failures = (sameWindow ? previous.failures : 0) + 1;
-  const blockedUntilMs = failures >= 5 ? now+closeAttemptWindow : 0;
-  tx.set(ref,{failures,windowStartedAtMs:sameWindow ? previous.windowStartedAtMs : now,blockedUntilMs});
-  return blockedUntilMs ? locked(blockedUntilMs-now) : incorrect;
+  const blockedUntilMs = failures >= 5 ? now+pinAttemptWindow : 0;
+  return {error:blockedUntilMs ? locked(blockedUntilMs-now) : incorrect,
+    update:{failures,windowStartedAtMs:sameWindow ? previous.windowStartedAtMs : now,blockedUntilMs}};
 }
 
-async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin}) {
+async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin,expensePin}) {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated','Iniciá sesión para abrir la caja.');
   const token = request.auth.token || {};
   if (token.admin === true || token.isAdmin === true || !(await isEligibleDriver(uid,token))) denied();
-  const command = normalize(request.data);
-  const boxRef = db.collection('driver_cashboxes').doc(uid);
-  const operationKey = command.operationId && hash([uid,command.operationId]);
-  const receiptRef = operationKey && db.collection('driver_cashbox_operations').doc(operationKey);
-  const fingerprint = receiptRef && hash(command);
+  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,closePin,expensePin});
+}
+
+async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=Date.now(),businessId,expensePin,getProof}) {
+  const actorUid = await assertAdmin(request);
+  const command = normalizeAdmin(request.data);
+  return recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,expensePin,getProof});
+}
+
+async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,closePin,expensePin,getProof}) {
+  const adminAction = Boolean(command.driverProfileId);
+  let proofRequest;
   const result = await db.runTransaction(async tx => {
+    const chosen = adminAction ? await tx.get(db.collection('choferes').doc(command.driverProfileId)) : null;
+    if (chosen && !chosen.exists) throw new HttpsError('not-found','No encontramos al chofer seleccionado.');
+    const chosenProfile = chosen?.data();
+    const uid = chosen ? chosenProfile.authUid || chosenProfile.uid || chosen.id : actorUid;
+    if (typeof uid !== 'string' || !uid || uid.includes('/') || ['.','..'].includes(uid)) denied();
+    const boxRef = db.collection('driver_cashboxes').doc(uid);
+    const operationKey = command.operationId && hash([uid,command.operationId]);
+    const receiptRef = operationKey && db.collection('driver_cashbox_operations').doc(operationKey);
+    const {revision,...effect} = command;
+    const fingerprint = receiptRef && hash(adminAction ? effect : command);
     const [driver, admin, administrador, existing, receipt] = await Promise.all([
-      readDriver(tx,db,uid), tx.get(db.collection('admins').doc(uid)), tx.get(db.collection('administradores').doc(uid)),
+      chosen || readDriver(tx,db,uid), tx.get(db.collection('admins').doc(uid)), tx.get(db.collection('administradores').doc(uid)),
       tx.get(boxRef), receiptRef && tx.get(receiptRef)
     ]);
     const profile = driver.data();
@@ -296,6 +408,7 @@ async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),busines
         profile.isAdmin === true || !(await isEligibleDriver(driver.id,profile))) denied();
     const name = String(profile.displayName || profile.nombreCompleto || profile.nombre || profile.username || 'Chofer');
     const box = existing.exists ? existing.data() : newCycle(uid,now);
+    if (adminAction && box.driverProfileId && box.driverProfileId !== driver.id) denied();
     if (command.action === 'get') {
       if (!existing.exists) tx.create(boxRef,openSnapshot(box,name,now,driver.id));
       return summary(box);
@@ -312,44 +425,60 @@ async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),busines
       if (!existing.exists) throw new HttpsError('failed-precondition','No se encontró la caja de esta operación.');
       return summary(box);
     }
+    if (command.action === 'expenses') {
+      throw new HttpsError('failed-precondition','Los gastos totales se calculan con los gastos cargados por concepto.');
+    }
     if (!existing.exists || command.cycleId !== box.cycleId || command.revision > box.revision ||
-        (['expenses','close'].includes(command.action) && command.revision !== box.revision)) {
+        (command.action === 'close' && command.revision !== box.revision)) {
       throw new HttpsError('aborted','La caja cambió. Actualizá los importes antes de confirmar.');
     }
     let next = {...box, revision:box.revision+1};
     const receiptData = {driverUid:uid,cycleId:box.cycleId,operationId:command.operationId,action:command.action,
       fingerprint,settlementModel:MODEL,createdAtMs:now,createdAt:Timestamp.fromMillis(now)};
+    let sourceRef, proof;
+    if (adminAction) {
+      sourceRef = command.action==='income' ? db.collection('billing_records').doc('cashbox_'+operationKey) :
+        db.collection('gastos').doc(command.operationId);
+      if ((await tx.get(sourceRef)).exists) {
+        throw new HttpsError('already-exists','La operación ya existe en Movimientos. No se registró otra vez.');
+      }
+      if (command.proofPath) {
+        proofRequest ??= getProof(command.proofPath);
+        proof = await proofRequest;
+        if (!proof?.url) throw new HttpsError('failed-precondition','No se encontró el comprobante de esta operación.');
+      }
+      Object.assign(receiptData,{actorUid,actorRole:'admin',holder:command.holder,method:command.method,
+        sourceCollection: command.action==='income' ? 'billing_records' : 'gastos',sourceId:sourceRef.id});
+    }
     if (command.action === 'service') {
-      next.revenueCents += command.amountCents;
-      if (!Number.isSafeInteger(next.revenueCents)) invalid('El total de la caja excede el importe admitido.');
+      incrementGross(next,'revenueCents','driverRevenueCents',command.amountCents,'driver');
       next.serviceCount++;
       const paymentRef = db.collection('billing_records').doc('cashbox_'+operationKey);
       tx.create(paymentRef,billingRecord({uid,name,command,now,businessId,before:summary(box),after:summary(next)}));
       receiptData.paymentId = paymentRef.id;
+    } else if (command.action === 'income') {
+      incrementGross(next,'revenueCents','driverRevenueCents',command.amountCents,command.holder);
     } else if (command.action === 'expense') {
-      await addCategorizedExpense({tx,db,box,next,uid,profileId:driver.id,command,receiptRef,receiptData,now});
-    } else if (command.action === 'expenses') {
-      if (command.amountCents < (box.categorizedExpensesCents ?? 0)) {
-        throw new HttpsError('failed-precondition','El total no puede quedar por debajo de los gastos registrados por concepto.');
-      }
-      receiptData.previousExpensesCents = box.expensesCents;
-      next.expensesCents = command.amountCents;
-    } else {
-      if (!box.serviceCount && !box.expensesCents) throw new HttpsError('failed-precondition','La caja está vacía.');
-      const attemptsRef = db.collection('driver_cashbox_close_attempts').doc(uid);
-      const pinError = await checkClosePin(tx,attemptsRef,closePin,request.data.pin,now);
-      // Commit the failed-attempt counter before returning an error to the caller.
+      const pinError = await addCategorizedExpense({tx,db,box,next,uid,profileId:driver.id,command,
+        receiptRef,receiptData,now,expensePin,enteredPin:request.data.pin});
       if (pinError) return pinError;
+    } else {
+      if (!box.revenueCents && !box.expensesCents) throw new HttpsError('failed-precondition','La caja está vacía.');
+      const attemptsRef = db.collection('driver_cashbox_close_attempts').doc(uid);
+      const attempt = await checkPin(tx,attemptsRef,closePin,request.data.pin,now,'el cierre');
+      if (attempt.update) tx.set(attemptsRef,attempt.update);
+      // Commit the failed-attempt counter before returning an error to the caller.
+      if (attempt.error) return attempt.error;
       const closed = summary(box);
-      const netCents = box.revenueCents - box.expensesCents;
       const closureRef = db.collection('driver_cashbox_closures').doc(box.cycleId);
-      tx.create(closureRef,{...closed,driverUid:uid,driverName:name,driverShare:(netCents-davidShareCents(netCents))/100,
+      tx.create(closureRef,{...closed,driverUid:uid,driverName:name,
         settlementModel:MODEL,status:'closed',currency:'ARS',openedAtMs:box.openedAtMs,closedAtMs:now,
         closedAt:Timestamp.fromMillis(now),operationId:command.operationId});
       receiptData.closureId = closureRef.id;
       next = {...newCycle(uid,now),...monthlySnapshot(box)};
     }
     if (command.action !== 'close') receiptData.amountCents = command.amountCents;
+    if (sourceRef) tx.create(sourceRef,adminMovementRecord({uid,profileId:driver.id,name,actorUid,command,now,businessId,proof}));
     // This sequence also advances across a close, when the per-cycle revision resets.
     next.sequence = (box.sequence ?? box.revision) + 1;
     tx.set(boxRef,openSnapshot(next,name,now,driver.id));
@@ -360,4 +489,4 @@ async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),busines
   return result;
 }
 
-module.exports = {driverCashbox};
+module.exports = {driverCashbox,adminDriverCashbox};
