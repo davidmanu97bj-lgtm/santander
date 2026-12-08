@@ -11,13 +11,16 @@ const safeUrl=value=>/^https?:\/\//i.test(value||'')?esc(value):'';
 const empty=message=>`<div class="admin-empty-state">${esc(message)}</div>`;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const actions=[
+  ['income','Cargar ingreso','cash'],['digital','Cargar gasto','expense'],
   ['movements','Movimientos','management'],['closures','Cierre / achique','wallet'],
   ['receipts','Comprobantes','upload'],['accountant','Contadora','expense'],
-  ['invoices','Facturas ARCA','expense'],['digital','Deuda digital','digital'],
+  ['invoices','Facturas ARCA','expense'],
   ['debt','100% chofer deuda','debt']
 ];
 const scopedViews=new Set(['movements','closures','receipts','accountant']);
-const cashboxDirection=amount=>amount>0?'El chofer entrega a David':amount<0?'David reintegra al chofer':'Sin importe a rendir';
+const cashboxTotals=[
+  ['Ingresos brutos','revenue'],['Gastos','expenses'],['Neto','net'],['Parte del chofer','driverShare']
+];
 
 export function filterAdminRows(rows,{month,type='all',search='',driverUid=null}={}){
   const query=normalize(search);
@@ -33,13 +36,14 @@ export function renderDriverCards(accounts,{ready=true}={}){
     const label=balance>0.5?'Chofer debe':balance<-.5?'Explora debe':'Al día';
     return `<article class="admin-driver-card ${state}" data-admin-driver="${esc(d.uid)}" aria-label="Cuenta de ${esc(d.name)}">
       <div class="admin-driver-identity"><h2>${esc(d.name)}</h2>
-        ${d.cashbox?`<div class="admin-driver-card-balance"><span>Caja 50/50 abierta · ${cashboxDirection(d.cashbox.toDavid)}</span><strong>${money(Math.abs(d.cashbox.toDavid))}</strong></div>`:''}
         <div class="admin-driver-card-balance"><span>${d.cashbox?'Cuenta anterior · ':''}${label}</span><strong>${money(Math.abs(balance))}</strong></div></div>
+      <div class="admin-driver-summary">
+      ${d.cashbox?`<div class="admin-cashbox-card" aria-label="Caja 50/50 abierta"><strong>Caja 50/50 abierta</strong><dl>${cashboxTotals.map(([title,key])=>`<div><dt>${title}</dt><dd data-admin-cashbox-total="${key}">${money(d.cashbox[key])}</dd></div>`).join('')}</dl></div>`:''}
       <div class="admin-driver-actions" role="group" aria-label="Acciones de ${esc(d.name)}">${actions.map(([action,label,icon])=>{
         const missing=action==='digital'?d.monthlyCharges?.missing:undefined;
         const note=missing?(missing.length?'Falta: '+missing.map(c=>c==='canon'?'Canon':'Patente').join(' + '):'Canon y patente cargados'):'';
         return `<button type="button" class="admin-driver-action action-${action}${missing?.length?' monthly-missing':''}" data-admin-driver-action="${action}" data-driver-uid="${esc(d.uid)}" aria-label="${esc(label)} · ${esc(d.name)}${note?' · '+esc(note):''}"><span class="admin-driver-action-icon">${exploraIcon(icon)}</span><span>${label}</span>${note?`<small class="admin-monthly-note">${esc(note)}</small>`:''}</button>`;
-      }).join('')}</div>
+      }).join('')}</div></div>
     </article>`;
   }).join('');
 }
@@ -119,8 +123,8 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     const history=filterAdminRows(state.cashboxClosures||[],{driverUid:selectedDriverUid||''});
     let cashboxHistory='';
     if(cashbox||history.length){
-      const summary=r=>`<td class="number">${money(r.revenue)}</td><td class="number">${money(r.expenses)}</td><td class="number">${money(r.net)}</td><td>${cashboxDirection(r.toDavid)}<strong>${money(Math.abs(r.toDavid))}</strong></td>`;
-      cashboxHistory=`<h3>Caja 50/50</h3><p>El cierre guarda el reparto calculado. La transferencia se realiza por separado.</p><table class="admin-table"><thead><tr><th>Período</th><th class="number">Cobrado</th><th class="number">Gastos</th><th class="number">Neto</th><th>Quién paga</th></tr></thead><tbody>
+      const summary=r=>cashboxTotals.map(([,key])=>`<td class="number">${money(r[key])}</td>`).join('');
+      cashboxHistory=`<h3>Caja 50/50</h3><table class="admin-table"><thead><tr><th>Período</th>${cashboxTotals.map(([title])=>`<th class="number">${title}</th>`).join('')}</tr></thead><tbody>
         ${cashbox?`<tr><td><strong>Caja abierta</strong></td>${summary(cashbox)}</tr>`:''}
         ${history.slice(0,count).map(r=>`<tr><td>Cerrada · ${date(r.time)}</td>${summary(r)}</tr>`).join('')}
         </tbody></table>${moreRecords(history,'cierres de caja')}<h3>Cierres de la cuenta anterior</h3>`;

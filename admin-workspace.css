@@ -35,12 +35,20 @@
 .admin-driver-card-balance>strong{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.025em;font-variant-numeric:tabular-nums;color:#b14a47;overflow-wrap:anywhere;}
 .admin-driver-card.explora-owes .admin-driver-card-balance>strong{color:#2d7692;}
 .admin-driver-card.balanced .admin-driver-card-balance>strong{color:#277957;}
-.admin-driver-actions{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;min-width:0;}
+.admin-driver-summary{min-width:0;}
+.admin-cashbox-card{color:#24495c;background:#f5f8fa;border:1px solid #e0e7ed;border-radius:11px;padding:12px;margin:0 0 10px;}
+.admin-cashbox-card>strong{font-size:12px;}
+.admin-cashbox-card dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0 0;}
+.admin-cashbox-card dt{font-size:11px;color:#637e90;}
+.admin-cashbox-card dd{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin:3px 0 0;overflow-wrap:anywhere;}
+.admin-driver-actions{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;min-width:0;}
 .admin-driver-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-width:0;min-height:86px;padding:12px 5px;border:1px solid #e0e7ed;border-radius:11px;background:#f8fafc;color:#2b4b60;line-height:1.35;font-size:11px;font-weight:650;text-align:center;cursor:pointer;transition:background .15s,border-color .15s;}
 .admin-driver-action>span:last-child{display:flex;align-items:center;justify-content:center;min-height:30px;max-width:100%;}
 .admin-driver-action-icon{display:grid;place-items:center;width:26px;height:26px;}
 .admin-driver-action svg{height:23px;width:23px;fill:none;stroke:currentColor;stroke-width:1.55;}
 .admin-driver-action:hover{border-color:#a3b9c9;background:#edf4f8;}
+.admin-driver-action.action-income{background:#edf8f2;border-color:#d4eadc;color:#277957;}
+.admin-driver-action.action-income:hover{background:#e4f4eb;border-color:#badcca;}
 .admin-driver-action.action-digital{background:#edf7f7;border-color:#d3e9e9;color:#337d84;}
 .admin-driver-action.action-digital:hover{background:#e0f1f1;border-color:#8fbfc2;}
 .admin-driver-action.action-digital.monthly-missing{background:#fff0ef;border:2px solid #cd403a;color:#a42220;}
@@ -90,6 +98,10 @@
 .admin-operations-tools>.uber-fleet-entry{flex:1;min-width:210px;margin:0;}
 #adminDocumentsStatus{font-size:13px;color:#637e90;}
 .admin-form-note{color:#6f8190;font-size:13px;line-height:1.6;margin:0 0 20px;}
+.admin-cashbox-driver{margin:0 0 7px;color:#24495c;font-size:15px;font-weight:700;}
+.admin-cashbox-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.admin-cashbox-fields .field{min-width:0;}
+.admin-cashbox-fields input,.admin-cashbox-fields select{width:100%;max-width:100%;min-width:0;box-sizing:border-box;}
 .field .admin-no-receipt,.admin-no-receipt{display:flex;align-items:center;gap:10px;min-height:44px;width:fit-content;max-width:100%;margin:6px 0 0;padding:8px 0;box-sizing:border-box;cursor:pointer;font-size:13px;font-weight:600;color:#24495c;line-height:1.4;}
 .field .admin-no-receipt input[type="checkbox"],.admin-no-receipt input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;display:block;flex:0 0 18px;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;padding:0;margin:0;border-radius:3px;accent-color:#24495c;cursor:pointer;}
 .admin-no-receipt input[type="checkbox"]:focus-visible{outline:3px solid #4380a5;outline-offset:3px;}
@@ -101,7 +113,7 @@
 .admin-charge-classification{display:inline-block;margin-top:6px;padding:4px 8px;border:1px solid #ccd8e1;border-radius:8px;background:#f0f5f8;color:#24485b;font-size:12px;font-weight:600;line-height:1.4;white-space:normal;overflow-wrap:anywhere;}
 @media(max-width:1100px){
  .admin-driver-card{grid-template-columns:160px minmax(0,1fr);padding:20px 16px;gap:14px;}
- .admin-driver-actions{gap:6px;}.admin-driver-action{font-size:10px;padding:10px 3px;}.admin-driver-identity{padding-right:12px;}.admin-driver-identity h2{font-size:15px;}.admin-driver-card-balance>strong{font-size:20px;}
+ .admin-driver-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}.admin-driver-action{font-size:10px;padding:10px 3px;}.admin-driver-identity{padding-right:12px;}.admin-driver-identity h2{font-size:15px;}.admin-driver-card-balance>strong{font-size:20px;}
 }
 @media(max-width:850px){
  .admin-driver-card{grid-template-columns:1fr;gap:17px;}
@@ -113,8 +125,9 @@
  .admin-dashboard{padding:20px 0 0;}.admin-workspace-heading{margin-bottom:20px;gap:14px;}.admin-workspace-heading h1{font-size:26px;}.admin-workspace-heading p{font-size:12px;}.admin-exit{padding:10px 12px;}.admin-eyebrow{font-size:9px;}
  .admin-primary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:24px;}.admin-primary-actions>button{flex-direction:column;gap:7px;padding:11px 4px;font-size:11px;line-height:1.35;min-height:73px;}
  .admin-driver-card{padding:17px 13px;border-radius:15px;}.admin-driver-identity{gap:8px;}.admin-driver-identity h2{font-size:15px;}.admin-driver-card-balance>span{font-size:10px;}.admin-driver-card-balance>strong{font-size:19px;}
- .admin-driver-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}.admin-driver-action{font-size:11px;min-height:85px;padding:10px 5px;gap:6px;}
- .admin-driver-action.action-debt{grid-column:span 3;min-height:48px;flex-direction:row;gap:8px;}.admin-driver-action.action-debt>span:last-child{min-height:0;}
+ .admin-cashbox-card dl{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .admin-driver-actions{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}.admin-driver-action{grid-column:span 2;font-size:11px;min-height:85px;padding:10px 5px;gap:6px;}
+ .admin-driver-action.action-income,.admin-driver-action.action-digital{grid-column:span 3;}
  .admin-surface{padding:17px 13px;}.admin-section-label{display:block;}.admin-section-label>button{margin-top:13px;width:100%;}.admin-filters{gap:12px;}.admin-filters label{flex:1 1 130px;}.admin-filters .admin-search{flex-basis:100%;}.admin-filters select,.admin-filters input{width:100%;font-size:16px;}
  .admin-toolbar>*{flex:1 1 145px;}.admin-metrics{grid-template-columns:1fr;gap:8px;}.admin-metrics article{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;}.admin-metrics strong{margin:0;font-size:20px;}
  .admin-digital-card{max-height:calc(100dvh - 24px);overflow:auto;}
