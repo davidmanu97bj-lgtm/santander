@@ -3,7 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {chromium,webkit} from 'playwright';
+import {chromium,devices,webkit} from 'playwright';
 import {randomInt} from 'node:crypto';
 import {mock} from 'node:test';
 
@@ -60,14 +60,49 @@ try {
   async function expectText(name, expected) {
     await page.waitForFunction(([key,text]) => document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===text,[name,expected.replace(/\s/g,'')]);
   }
+  async function expectCashboxFits() {
+    const original=page.viewportSize();
+    // The local preview adds a banner above the app which is absent on the iPhone site.
+    const previewBanner=page.locator('body > [role="note"]');
+    const wasHidden=await previewBanner.evaluate(el=>{const before=el.hidden; el.hidden=true; return before;});
+    try {
+      const viewports=[{width:320,height:568},{width:375,height:550},{width:375,height:667},{width:390,height:844},
+        devices['iPhone 14 Pro Max'].viewport,devices['iPhone 17 Pro Max'].viewport];
+      for (const {width,height} of viewports) {
+        await page.setViewportSize({width,height});
+        await page.waitForFunction(h=>{
+          const root=document.documentElement;
+          return root.clientHeight===h && Math.abs(visualViewport.height-h)<1 &&
+            parseFloat(root.style.getPropertyValue('--explora-visible-height'))===h &&
+            parseFloat(root.style.getPropertyValue('--explora-keyboard-inset'))===0;
+        },height,{timeout:6000});
+        await page.evaluate(()=>{window.scrollTo(0,0);});
+        const layout=await cb('openHistory').evaluate(button=>{
+          const root=button.closest('#driverCashbox'), rect=button.getBoundingClientRect();
+          const first=root.querySelector('.cb-header').getBoundingClientRect();
+          const expenses=[...root.querySelectorAll('[data-expense-category]')].map(el=>el.getBoundingClientRect());
+          const doc=document.scrollingElement;
+          return {top:first.top,bottom:rect.bottom,screenTop:visualViewport.offsetTop,
+            screenBottom:visualViewport.offsetTop+visualViewport.height,expensesAbove:expenses.every(el=>el.bottom<=rect.top),
+            count:expenses.length,minHeight:Math.min(...expenses.map(el=>el.height)),
+            overflowX:doc.scrollWidth-doc.clientWidth,overflowY:doc.scrollHeight-doc.clientHeight,
+            accessible:button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))};
+        });
+        const size=width+'×'+height;
+        assert.equal(layout.count,9,'Deben verse los nueve gastos en '+size);
+        assert.ok(layout.minHeight>=44,'Altura mínima de los gastos en '+size+': '+layout.minHeight);
+        assert.deepEqual([layout.overflowX,layout.overflowY],[0,0],'Desborde horizontal o vertical en '+size);
+        assert.ok(layout.top>=layout.screenTop-1 && layout.bottom<=layout.screenBottom+1 &&
+          layout.expensesAbove && layout.accessible,'Caja completa desde arriba en '+size+': '+JSON.stringify(layout));
+      }
+    } finally {
+      await previewBanner.evaluate((el,hidden)=>{el.hidden=hidden;},wasHidden);
+      await page.setViewportSize(original);
+    }
+  }
   async function expectExpenseKeyboard(fieldName,height,offsetTop) {
     const field = cb(fieldName);
     assert.equal(await field.evaluate(input => input === document.activeElement),true);
-    const card = page.locator('#driverCashbox .cb-new-expense');
-    const padding = await card.evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
-    const normalPadding = await page.locator('#driverCashbox .cb-card').first()
-      .evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
-    assert.ok(padding > normalPadding,'Nuevo gasto tiene espacio adicional debajo en móvil');
     await page.evaluate(({height,offsetTop}) => {
       Object.defineProperties(visualViewport,{
         height:{configurable:true,value:height},
@@ -94,7 +129,6 @@ try {
     },fieldName,{timeout:5000});
     assert.equal(await field.evaluate(input => input === document.activeElement),true);
     assert.equal(await cb('confirmExpense').isEnabled(),true);
-    assert.equal(await card.evaluate(el => parseFloat(getComputedStyle(el).paddingBottom)),padding);
     await page.evaluate(() => {
       delete visualViewport.height;
       delete visualViewport.offsetTop;
@@ -109,6 +143,7 @@ try {
   }
   await expectText('net','$0');
   await expectShareHidden();
+  await expectCashboxFits();
   assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
   assert.equal(await cb('expenseEntryAmount').isVisible(),false);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'salida.png'),fullPage:true});
@@ -224,6 +259,7 @@ try {
   await cb('serviceNotice').getByText('EXITOSO').waitFor({state:'visible'});
   await cb('serviceNotice').waitFor({state:'hidden',timeout:5500});
   assert.equal(await cb('destinationField').isVisible(),false);
+  await expectCashboxFits();
   await expenses(10000);
   await otherShows('driverShare','$20.000');
   assert.equal(historyImports,0);
