@@ -288,13 +288,15 @@
           <p class="cb-field-note">Una vez por mes</p>
           <div class="cb-expense-options" data-cb="monthlyExpenseOptions" role="group" aria-label="Gastos mensuales"></div>
         </div>
-        <dialog id="cbMonthlyExpenseDialog" data-cb="monthlyExpenseDialog" class="cb-monthly-dialog" aria-labelledby="cbExpenseEntryTitle"></dialog>
+        <dialog id="cbMonthlyExpenseDialog" data-cb="monthlyExpenseDialog" class="cb-monthly-dialog" aria-labelledby="cbExpensePinLabel"></dialog>
         <form data-cb="expenseEntryForm" id="cbExpenseEntry" class="cb-close-form cb-expense-entry" aria-labelledby="cbExpenseEntryTitle" autocomplete="off" novalidate hidden>
-          <strong data-cb="expenseEntryTitle" id="cbExpenseEntryTitle"></strong>
-          <label for="cbEntryAmount">Monto del gasto</label>
-          <span class="cb-money-field">$ <input data-cb="expenseEntryAmount" id="cbEntryAmount" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
-          <p data-cb="expenseEntryError" id="cbEntryAmountHint" class="cb-field-note" role="status" hidden>Ingresá un monto mayor a cero y de hasta $100.000.000.</p>
-          <label data-cb="expensePinField" hidden>PIN para registrar el gasto
+          <section data-cb="expenseDetails">
+            <strong data-cb="expenseEntryTitle" id="cbExpenseEntryTitle"></strong>
+            <label for="cbEntryAmount">Monto del gasto</label>
+            <span class="cb-money-field">$ <input data-cb="expenseEntryAmount" id="cbEntryAmount" inputmode="decimal" maxlength="18" enterkeyhint="done" placeholder="0" autocomplete="off" aria-describedby="cbEntryAmountHint" required></span>
+            <p data-cb="expenseEntryError" id="cbEntryAmountHint" class="cb-field-note" role="status" hidden>Ingresá un monto mayor a cero y de hasta $100.000.000.</p>
+          </section>
+          <label data-cb="expensePinField" hidden><span id="cbExpensePinLabel">PIN</span>
             <input data-cb="expensePin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" enterkeyhint="done">
           </label>
           <div><button type="button" data-cb="cancelExpense" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmExpense" class="cb-secondary" disabled>Confirmar</button></div>
