@@ -22,6 +22,14 @@
         {"fieldPath": "status", "order": "ASCENDING"},
         {"fieldPath": "createdAtMs", "order": "ASCENDING"}
       ]
+    },
+    {
+      "collectionGroup": "driver_cashbox_operations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath":"driverUid","order":"ASCENDING"},
+        {"fieldPath":"createdAtMs","order":"DESCENDING"}
+      ]
     }
   ],
   "fieldOverrides": []
