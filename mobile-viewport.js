@@ -20,10 +20,18 @@ if (viewport) {
       const top = viewport.offsetTop+12;
       const space = field.matches('[role="combobox"]') ? Math.min(100,viewport.height*0.22) : 12;
       const bottom = viewport.offsetTop+viewport.height-space;
-      const delta = rect.top < top ? rect.top-top : Math.max(0,rect.bottom-bottom);
+      let start = rect.top, end = rect.bottom;
+      const expense = field.closest('#cbExpenseEntry');
+      const dialog = expense?.closest('dialog[open]');
+      if (expense && !dialog) {
+        const entry = expense.getBoundingClientRect();
+        // Keep the expense and its confirmation buttons together above the keyboard.
+        if (entry.height <= bottom-top) start = entry.top;
+        if (entry.bottom-start <= bottom-top) end = entry.bottom;
+      }
+      const delta = start < top ? start-top : Math.max(0,end-bottom);
       if (Math.abs(delta)>1) {
-        // The login is a fixed scrolling panel. The driver's screen scrolls with the page.
-        const scroller=form.id==='loginScreen' ? form : window;
+        const scroller=dialog || (form.id==='loginScreen' ? form : window);
         scroller.scrollBy(0,delta);
       }
     }

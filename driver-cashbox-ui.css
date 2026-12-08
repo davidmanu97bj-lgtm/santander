@@ -105,6 +105,7 @@
 #driverCashbox .cb-money-field { min-height:44px; }
 #driverCashbox .cb-close-form > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (pointer:coarse), (max-width:850px) {
+  #driverCashbox .cb-new-expense { padding-bottom:clamp(76px,12vh,116px); padding-bottom:clamp(76px,12svh,116px); }
   #loginScreen { top:var(--explora-viewport-top,0px); bottom:auto; height:var(--explora-visible-height,100dvh); }
   #loginScreen :is(#user,#pass) { font-size:16px; scroll-margin-block:14px; }
 }
