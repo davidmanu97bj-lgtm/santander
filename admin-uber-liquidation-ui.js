@@ -64,7 +64,10 @@ export function mountAdminUberLiquidation({isAuthorized,getDrivers,register,onCo
       <p id="adminUberNetWeek" class="admin-uber-net-week"></p>
       <p>Importes de la liquidación de Uber, con su comisión ya descontada.</p>
       <fieldset id="adminUberNetFields"><label>Chofer<select id="adminUberNetDriver" required></select></label>
-      <div class="admin-uber-net-grid"><label>Efectivo retenido por el chofer<input id="adminUberNetCash" inputmode="decimal" type="text" placeholder="0,00" autocomplete="off" required></label><label>Digital neto de Explora<input id="adminUberNetDigital" inputmode="decimal" type="text" placeholder="0,00" autocomplete="off" required></label></div>
+      <div class="admin-uber-net-grid">
+        <label for="adminUberNetCash">Efectivo retenido por el chofer<span class="money-entry"><span aria-hidden="true">$</span><input id="adminUberNetCash" class="money-input" inputmode="decimal" type="text" placeholder="0,00" autocomplete="off" required></span></label>
+        <label for="adminUberNetDigital">Digital neto de Explora<span class="money-entry"><span aria-hidden="true">$</span><input id="adminUberNetDigital" class="money-input" inputmode="decimal" type="text" placeholder="0,00" autocomplete="off" required></span></label>
+      </div>
       </fieldset>
       <div id="adminUberNetReview" aria-live="polite"></div><p id="adminUberNetStatus" role="status" aria-live="polite"></p>
       <footer><button type="button" id="adminUberNetCancel">Cancelar</button><button type="submit" id="adminUberNetSave" class="save">Enviar al chofer</button></footer></form>`;

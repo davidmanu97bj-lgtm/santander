@@ -10,8 +10,8 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261208-caja-compartida";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261208-popup-gasto-detalle";
-import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261002-uber-confirmation";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261208-campos-importe";
+import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261208-campos-importe";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261208-gastos-fijos';
 import { cashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
@@ -3866,7 +3866,7 @@ function renderAdminPendingAction(candidate) {
         <div><span>Monto informado por el chofer</span><strong>${money(submittedAmount)}</strong></div>
         ${proofUrl ? `<button type="button" class="admin-uber-proof" data-proof-preview="${escapeHtml(proofUrl)}" data-proof-alt="Comprobante semanal de Uber de ${escapeHtml(item.operatorName || item.driverName || "Chofer")}">Ver comprobante completo</button>` : `<div class="admin-proof-notice">No se encontró el comprobante. Rechazá este cierre.</div>`}
       </div>
-      <div class="field"><label for="adminUberVerifiedAmount">Monto verificado por David</label><div class="money-entry"><span>$</span><input id="adminUberVerifiedAmount" class="money-input" type="text" inputmode="decimal" value="${escapeHtml(new Intl.NumberFormat("es-AR",{maximumFractionDigits:2}).format(submittedAmount))}" placeholder="0" autocomplete="off"></div><div class="file-note">Si el comprobante muestra otro total, corregilo antes de confirmar.</div></div>
+      <div class="field"><label for="adminUberVerifiedAmount">Monto verificado por David</label><div class="money-entry"><span aria-hidden="true">$</span><input id="adminUberVerifiedAmount" class="money-input" type="text" inputmode="decimal" value="${escapeHtml(new Intl.NumberFormat("es-AR",{maximumFractionDigits:2}).format(submittedAmount))}" placeholder="0" autocomplete="off"></div><div class="file-note">Si el comprobante muestra otro total, corregilo antes de confirmar.</div></div>
       <label class="admin-uber-verified"><input id="adminUberVerified" type="checkbox"><span>Comprobante y semana verificados</span></label>
       <div id="adminUberCalculation" class="admin-uber-calculation"></div>`;
     approve.textContent = "Confirmar cierre";
