@@ -230,12 +230,12 @@
   },
   "protectedFiles": {
     "firestore.indexes.json": {
-      "hash": "6bbe93acb68c06b14e55220aa0125aa3e9bbb504327c7da3af482269a84e6ea6",
-      "reason": "Movimientos consulta los recibos del chofer en orden de fecha sólo al abrir el historial. El índice permite recuperar los anteriores por páginas."
+      "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
+      "reason": "Movimientos usa un índice por chofer, ciclo de caja y fecha para paginar únicamente las operaciones de la caja abierta."
     },
     "functions/tests/memory-firestore.js": {
-      "hash": "8e8755d091b6b4427b3ca5dc45502446c521682f8e23f04c93b7e910ae793987",
-      "reason": "El simulador de Firestore aplica la paginación por fecha e identificador y las lecturas por lote que usa el historial de la Caja del chofer."
+      "hash": "a5d75317b457dbbc305218f6cf7c29b83ce0aa526f9b13d6be37d732f66dbc47",
+      "reason": "El simulador de Firestore combina los filtros por chofer y ciclo antes de paginar, para probar que un cierre separa los movimientos de ambas cajas."
     },
     "firestore.rules": {
       "hash": "c44a7bb3a502c5fca8fdcef18e4b24f0692c4e76f8c69a1c530afc5934e3f098",

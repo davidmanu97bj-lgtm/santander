@@ -301,7 +301,6 @@ try {
   await expectText('net','$0');
   await expectShareHidden();
   await otherShows('net','$0');
-  await second.close();
   assert.equal(await cb('close').isDisabled(),true);
   await page.reload();
   await expectText('revenue','$0');
@@ -418,6 +417,33 @@ try {
   await expectText('direction','Tu parte');
   await expectText('driverShare','$5.000');
   assert.equal(await cb('balance').locator('svg').isVisible(),true);
+
+  // Another phone can have Movimientos open when the driver closes the box.
+  const history=second.locator('[data-cb="historyDialog"]');
+  const openHistory=second.getByRole('button',{name:'Movimientos',exact:true});
+  const rows=history.getByRole('listitem');
+  await openHistory.tap();
+  await rows.filter({hasText:'62.341'}).getByRole('button',{name:'Gasto · Seguro',exact:true}).tap();
+  const detail=history.locator('[data-cb="historyDetail"]');
+  assert.equal(await detail.isVisible(),true);
+  await cb('close').tap();
+  await cb('closePin').fill(testPin);
+  await cb('confirmClose').tap();
+  await expectText('net','$0');
+  await history.waitFor({state:'hidden'});
+  await openHistory.tap();
+  await history.getByText('Todavía no hay movimientos.',{exact:true}).waitFor();
+  assert.equal(await rows.count(),0);
+  assert.equal(await detail.isVisible(),false);
+  await history.getByRole('button',{name:'Volver'}).tap();
+  for (const [category] of monthlyExpenses) await expectMonthlyState(category,true);
+
+  await expenses(7833);
+  await openHistory.tap();
+  const newExpense=rows.filter({hasText:'Gasto · Otro'});
+  await newExpense.getByText(/^−\$\s*7\.833$/).waitFor();
+  assert.equal(await rows.count(),1,'El nuevo ciclo sólo muestra su propio gasto');
+  await second.close();
   console.log('Recorrido móvil completo, montos manuales, renovación, reparto y cierre verificados.');
 } finally {
   mock.restoreAll();
