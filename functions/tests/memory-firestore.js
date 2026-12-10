@@ -9,13 +9,15 @@ module.exports = function memoryFirestore() {
     const row = data.get(ref.path);
     return fields && row ? Object.fromEntries(fields.filter(field=>Object.hasOwn(row,field)).map(field=>[field,row[field]])) : row;
   },ref});
+  const query = name => ({collection:name,filters:[],ordering:[],
+    where(field,operator,value){return {...this,filters:[...this.filters,typeof field==='string'?{field,operator,value}:field]};},
+    orderBy(key,direction='asc'){return {...this,ordering:[...this.ordering,[String(key),direction]]};},
+    startAfter(...cursor){return {...this,cursor};},
+    limit(count){return {...this,count};},
+    select(...fields){return {...this,fields};}});
   const collection = name => ({
     doc:(id=String(++serial))=>{const ref={id,path:`${name}/${id}`}; ref.get=async()=>snapshot(ref); return ref;},
-    where:(field,operator,value)=>({collection:name,filter:typeof field==='string'?{field,operator,value}:field,ordering:[],
-      orderBy(key,direction='asc'){return {...this,ordering:[...this.ordering,[String(key),direction]]};},
-      startAfter(...cursor){return {...this,cursor};},
-      limit(count){return {...this,count};},
-      select(...fields){return {...this,fields};}})
+    where:(...args)=>query(name).where(...args)
   });
   const values = (row,ordering)=>ordering.map(([field])=>field==='__name__' ? row.id : row.data()[field]);
   const compare = (a,b,ordering)=>{
@@ -28,7 +30,7 @@ module.exports = function memoryFirestore() {
   function read(ref) {
     if (!ref.collection) return snapshot(ref);
     const ordering = ref.ordering || [];
-    const rows = [...data.entries()].filter(([key,row])=>key.startsWith(ref.collection+'/') && matches(row,ref.filter))
+    const rows = [...data.entries()].filter(([key,row])=>key.startsWith(ref.collection+'/') && ref.filters.every(filter=>matches(row,filter)))
       .map(([key])=>snapshot(collection(ref.collection).doc(key.split('/')[1]),ref.fields));
     if (ordering.length) rows.sort((a,b)=>compare(values(a,ordering),values(b,ordering),ordering));
     const page = ref.cursor ? rows.filter(row=>compare(values(row,ordering),ref.cursor,ordering)>0) : rows;
