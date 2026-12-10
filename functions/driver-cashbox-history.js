@@ -14,11 +14,16 @@ const clean = value => typeof value === 'string' ? value.trim().slice(0,300) : '
 
 function decodeHistoryCursor(value) {
   if (value == null) return null;
-  if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,224}$/.test(value)) {
+  if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,400}$/.test(value)) {
     try {
       const fields = JSON.parse(Buffer.from(value,'base64url').toString('utf8'));
-      if (Array.isArray(fields) && fields.length === 2 && validTimestamp(fields[0]) &&
-          typeof fields[1] === 'string' && documentId.test(fields[1])) return fields;
+      if (Array.isArray(fields) && (fields.length === 2 || fields.length === 3)) {
+        const [createdAtMs,id,cycleId] = fields;
+        if (validTimestamp(createdAtMs) && typeof id === 'string' && documentId.test(id) &&
+            (fields.length === 2 || (typeof cycleId === 'string' && documentId.test(cycleId)))) {
+          return {createdAtMs,id,cycleId};
+        }
+      }
     } catch {
       // Invalid cursor payloads are rejected before querying any records.
     }
@@ -28,7 +33,6 @@ function decodeHistoryCursor(value) {
 
 function movementKind(row) {
   if (row?.settlementModel !== MODEL || !validTimestamp(row.createdAtMs)) return null;
-  if (row.action === 'close') return 'close';
   if (!validCents(row.amountCents)) return null;
   if (row.action === 'expenses') {
     return validCents(row.previousExpensesCents) && row.previousExpensesCents !== row.amountCents ? 'adjustment' : null;
@@ -48,7 +52,6 @@ function sourceReference(db,row) {
 function movementView(entry,source) {
   const {id,kind,row} = entry;
   const item = {id,kind,createdAtMs:row.createdAtMs};
-  if (kind === 'close') return {...item,description:'Cierre de Caja',amount:null};
   if (kind === 'adjustment') return {...item,description:'Corrección de gastos',
     amount:(row.previousExpensesCents-row.amountCents)/100};
   if (row.action === 'service') {
@@ -64,16 +67,20 @@ function movementView(entry,source) {
   return {...item,description:clean(source?.detail) || label,amount:-row.amountCents/100,...(category ? {category} : {})};
 }
 
-async function driverCashboxHistory(tx,db,uid,cursor) {
+async function driverCashboxHistory(tx,db,uid,cycleId,cursor) {
+  if (!cycleId) return {cycleId:null,items:[],nextCursor:null,...(cursor ? {reset:true} : {})};
+  // A cursor issued before a close or by an older release cannot page this cycle.
+  const reset = Boolean(cursor && cursor.cycleId !== cycleId);
   let query = db.collection('driver_cashbox_operations').where('driverUid','==',uid)
+    .where('cycleId','==',cycleId)
     .orderBy('createdAtMs','desc').orderBy(FieldPath.documentId(),'desc');
-  if (cursor) query = query.startAfter(...cursor);
+  if (cursor && !reset) query = query.startAfter(cursor.createdAtMs,cursor.id);
   const snapshot = await tx.get(query.limit(PAGE_SIZE+1).select('driverUid','settlementModel','createdAtMs','action',
     'cycleId','amountCents','previousExpensesCents','category','paymentId','sourceCollection','sourceId'));
   const page = snapshot.docs.slice(0,PAGE_SIZE);
   const entries = page.flatMap(doc=>{
     const row = doc.data();
-    const kind = row.driverUid===uid ? movementKind(row) : null;
+    const kind = row.driverUid===uid && row.cycleId===cycleId ? movementKind(row) : null;
     return kind ? [{id:doc.id,kind,row,ref:sourceReference(db,row)}] : [];
   });
   const refs = [...new Map(entries.filter(entry=>entry.ref).map(({ref})=>[ref.path,ref])).values()];
@@ -89,8 +96,8 @@ async function driverCashboxHistory(tx,db,uid,cursor) {
   });
   const last = page.at(-1);
   const nextCursor = snapshot.docs.length > PAGE_SIZE
-    ? Buffer.from(JSON.stringify([last.data().createdAtMs,last.id])).toString('base64url') : null;
-  return {items,nextCursor};
+    ? Buffer.from(JSON.stringify([last.data().createdAtMs,last.id,cycleId])).toString('base64url') : null;
+  return {cycleId,items,nextCursor,...(reset ? {reset:true} : {})};
 }
 
 module.exports = {decodeHistoryCursor,driverCashboxHistory};
