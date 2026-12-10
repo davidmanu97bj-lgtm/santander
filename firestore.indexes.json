@@ -30,6 +30,15 @@
         {"fieldPath":"driverUid","order":"ASCENDING"},
         {"fieldPath":"createdAtMs","order":"DESCENDING"}
       ]
+    },
+    {
+      "collectionGroup": "driver_cashbox_operations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath":"driverUid","order":"ASCENDING"},
+        {"fieldPath":"cycleId","order":"ASCENDING"},
+        {"fieldPath":"createdAtMs","order":"DESCENDING"}
+      ]
     }
   ],
   "fieldOverrides": []
