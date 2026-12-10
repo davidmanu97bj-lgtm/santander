@@ -15,7 +15,7 @@ function shortDestination(destination,country) {
   return parts.length > 1 || destination.includes(' · ') || /\d|\b(?:calle|avenida|ruta|argentina|brasil|brazil|paraguay|foz|misiones)\b/i.test(address) ? name : destination;
 }
 
-export function createHistoryView({refs,call,isOpen,snapshot}) {
+export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}) {
   let items = [], nextCursor = null, failedCursor = null;
   let loading = false, refreshQueued = false;
   let observed = snapshot, selectedId = null;
@@ -114,8 +114,9 @@ export function createHistoryView({refs,call,isOpen,snapshot}) {
     try {
       const page = await call(cursor ? {action:'history',cursor} : {action:'history'});
       if (!isOpen()) return;
-      if (!Array.isArray(page?.items)) throw new Error('Página de movimientos inválida');
-      applyPage(page,cursor);
+      if (!Array.isArray(page?.items) || !Object.hasOwn(page,'cycleId')) throw new Error('Página de movimientos inválida');
+      if (!acceptHistoryCycle(page.cycleId)) return;
+      applyPage(page,page.reset ? null : cursor);
       controls(items.length ? '' : nextCursor ? 'Sin movimientos en esta página.' : 'Todavía no hay movimientos.');
     } catch {
       if (!isOpen()) return;

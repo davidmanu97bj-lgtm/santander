@@ -224,6 +224,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let enteringPin = false;
   let lastFeedback, stopWatching;
   let historyView, historyModule, historyEpoch = 0, historyImportFailures = 0;
+  let historyCycleId = null;
   let closeBase, expenseSelection = null;
   const categoryControls = [];
   const regularItems = Object.entries(regularExpenseLabels).map(([category,label]) => ({category,label}));
@@ -427,7 +428,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   function paint(state) {
     const {snapshot,pending,busy} = state;
-    historyView?.observe(snapshot);
+    if (refs.historyDialog.open && snapshot && acceptHistoryCycle(snapshot.cycleId)) {
+      historyView?.observe(snapshot);
+    }
     const month = expenseDay.slice(0,7);
     const external = snapshot && monthlyStatus?.expenseMonth === month ? monthlyStatus.monthlyExpenses : null;
     const paid = {canon:external?.canon,patente:external?.patente,
@@ -585,9 +588,18 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (!button || button.disabled || button.hidden) return;
     openExpenseEntry(button.dataset.expenseCategory,button);
   });
+  function acceptHistoryCycle(cycleId) {
+    if (historyCycleId && historyCycleId !== cycleId) {
+      closeHistory();
+      return false;
+    }
+    historyCycleId = cycleId;
+    return true;
+  }
   function closeHistory() {
     historyEpoch++;
     historyView = null;
+    historyCycleId = null;
     if (refs.historyDialog.open) refs.historyDialog.close();
     refs.openHistory.setAttribute('aria-expanded','false');
     refs.historyList.replaceChildren();
@@ -596,6 +608,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   async function openHistory() {
     const epoch = ++historyEpoch;
+    historyCycleId = session.state.snapshot?.cycleId ?? null;
     const isOpen = () => active() && epoch === historyEpoch && refs.historyDialog.open;
     refs.historySpinner.hidden = false;
     refs.historyStatus.textContent = 'Buscando movimientos';
@@ -608,14 +621,14 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     try {
       // A failed ES module URL can stay failed for the document's lifetime in Safari.
       const retry = historyImportFailures ? '&retry='+historyImportFailures : '';
-      historyModule ||= import('./driver-cashbox-history.js?v=20261208-historial'+retry).catch(error => {
+      historyModule ||= import('./driver-cashbox-history.js?v=20261210-ciclo'+retry).catch(error => {
         historyModule = null;
         historyImportFailures++;
         throw error;
       });
       const {createHistoryView} = await historyModule;
       if (!isOpen()) return;
-      historyView = createHistoryView({refs,call,isOpen,snapshot:session.state.snapshot});
+      historyView = createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot:session.state.snapshot});
       historyView.load();
     } catch {
       if (!isOpen()) return;

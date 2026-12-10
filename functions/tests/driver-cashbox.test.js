@@ -645,7 +645,7 @@ test('Admin y chofer comparten pagos mensuales, PIN, ciclo, idempotencia y ámbi
   assert.deepEqual(db.data.get('gastos/legacy-operation'),legacy);
 });
 
-test('Movimientos muestra los asientos de su Caja a través de cierres, con sus datos de operación y sin datos fiscales', async () => {
+test('Movimientos muestra los asientos del ciclo abierto del chofer y de Administración sin datos fiscales', async () => {
   const {db,call,admin,next} = setup();
   const start = await call({action:'get'});
   const customer = {requested:true,name:'Pasajero privado',documentType:'DNI',documentNumber:'26468089',vatCondition:'consumer'};
@@ -659,12 +659,9 @@ test('Movimientos muestra los asientos de su Caja a través de cierres, con sus 
   const shop = next(withIncome,'history-expense',{driverUid:uid,action:'expense',amount:19.70,category:'lavadero',
     detail:'Lavado de la unidad',method:'cash',holder:'explora',withoutReceipt:true});
   const withExpense = await admin(shop,undefined,{now:now+300});
-  const reopened = await call(next(withExpense,'history-close',{action:'close'}),undefined,{now:now+400});
-  await call(next(reopened,'history-licencia',{...monthly('licencia'),amount:27.58}),undefined,{now:now+500});
   const history = await call({action:'history'});
+  assert.equal(history.cycleId,start.cycleId);
   assert.deepEqual(history.items.map(({kind,description,amount})=>[kind,description,amount]),[
-    ['expense','Licencia',-27.58],
-    ['close','Cierre de Caja',null],
     ['expense','Lavado de la unidad',-19.70],
     ['income','Cobro de Administración',35.81],
     ['expense','Nafta',-12.25],
@@ -683,23 +680,37 @@ test('Movimientos muestra los asientos de su Caja a través de cierres, con sus 
   const redacted = (await call({action:'history'})).items.at(-1);
   assert.equal(redacted.description,'Viaje cobrado');
   assert.ok(!Object.hasOwn(redacted,'destination'));
+
+  // The last old expense, the close, and the new expense all share a timestamp.
+  const reopened = await call(next(withExpense,'history-close',{action:'close'}),undefined,{now:now+300});
+  assert.deepEqual(await call({action:'history'}),{cycleId:reopened.cycleId,items:[],nextCursor:null});
+  await call(next(reopened,'history-licencia',{...monthly('licencia'),amount:27.58}),undefined,{now:now+300});
+  const fresh = await call({action:'history',cycleId:start.cycleId});
+  assert.deepEqual(fresh.items.map(row=>[row.description,row.amount]),[['Licencia',-27.58]]);
+  assert.equal(fresh.cycleId,reopened.cycleId);
+  assert.ok(db.data.has('driver_cashbox_closures/'+start.cycleId));
+  assert.ok(db.data.has('driver_cashbox_operations/'+id));
 });
 
 test('Movimientos consulta por chofer bajo demanda y pagina empates sin repetir recibos', async () => {
-  const {db,call} = setup();
+  const {db,call,next} = setup();
   const reads = [];
   const runTransaction = db.runTransaction;
   db.runTransaction = fn=>runTransaction(tx=>fn({...tx,get:ref=>{
     if (ref.collection==='driver_cashbox_operations') reads.push(ref);
     return tx.get(ref);
   }}));
-  const historical = {driverUid:uid,cycleId:'legacy',settlementModel:'driver_net_half_v1',action:'expense',
+  assert.deepEqual(await call({action:'history'}),{cycleId:null,items:[],nextCursor:null});
+  assert.ok(!db.data.has('driver_cashboxes/'+uid));
+  const box = await call({action:'get'});
+  const historical = {driverUid:uid,cycleId:box.cycleId,settlementModel:'driver_net_half_v1',action:'expense',
     amountCents:7500,category:'otro'};
   for (let index=1;index<=55;index++) {
     const id = 'same-time-'+String(index).padStart(2,'0');
     db.data.set('driver_cashbox_operations/'+id,{...historical,createdAtMs:now});
   }
   db.data.set('driver_cashbox_operations/foreign',{...historical,driverUid:'otro',createdAtMs:now+1});
+  db.data.set('driver_cashbox_operations/old-cycle',{...historical,cycleId:'closed',createdAtMs:now+1});
   db.data.set('driver_cashbox_operations/legacy-setter',{...historical,action:'expenses',
     amountCents:1100,previousExpensesCents:1800,createdAtMs:now-12});
   db.data.set('driver_cashbox_operations/legacy-increase',{...historical,action:'expenses',
@@ -707,7 +718,6 @@ test('Movimientos consulta por chofer bajo demanda y pagina empates sin repetir 
   db.data.set('driver_cashbox_operations/legacy-no-change',{...historical,action:'expenses',
     amountCents:1700,previousExpensesCents:1700,createdAtMs:now-10});
   db.data.set('driver_cashbox_operations/legacy-incomplete',{...historical,action:'expenses',createdAtMs:now-9});
-  await call({action:'get'});
   assert.equal(reads.length,0);
   await assert.rejects(call({action:'history'},null),errorCode('unauthenticated'));
   await assert.rejects(call({action:'history'},{uid,token:{admin:true}}),errorCode('permission-denied'));
@@ -726,7 +736,22 @@ test('Movimientos consulta por chofer bajo demanda y pagina empates sin repetir 
     'legacy-increase','legacy-setter'
   ]);
   assert.deepEqual(third.items.slice(-2).map(movement=>[movement.kind,movement.amount]),[['adjustment',-4],['adjustment',7]]);
-  assert.ok(reads.every(read=>read.count===26 && read.filter.field==='driverUid' && read.filter.value===uid));
+  assert.equal(reads.length,3);
+  for (const read of reads) {
+    assert.equal(read.count,26);
+    assert.deepEqual(read.filters,[
+      {field:'driverUid',operator:'==',value:uid},{field:'cycleId',operator:'==',value:box.cycleId}
+    ]);
+  }
+  const legacyCursor = Buffer.from(JSON.stringify([now,first.items.at(-1).id])).toString('base64url');
+  assert.deepEqual(await call({action:'history',cursor:legacyCursor}),{...first,reset:true});
+  const funded = await call(next(box,'new-income',trip));
+  const reopened = await call(next(funded,'close-with-cursor',{action:'close'}));
+  await call(next(reopened,'new-trip',trip));
+  const current = await call({action:'history'});
+  assert.equal(current.cycleId,reopened.cycleId);
+  assert.equal(current.items.length,1);
+  assert.deepEqual(await call({action:'history',cursor:first.nextCursor}),{...current,reset:true});
 
   db.data.set('choferes/'+uid,{activo:false,uid});
   await assert.rejects(call({action:'history'}),errorCode('permission-denied'));

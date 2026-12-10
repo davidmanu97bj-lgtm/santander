@@ -405,13 +405,13 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     const fingerprint = receiptRef && hash(adminAction ? effect : command);
     const [driver, admin, administrador, existing, receipt] = await Promise.all([
       chosen || readDriver(tx,db,uid), tx.get(db.collection('admins').doc(uid)), tx.get(db.collection('administradores').doc(uid)),
-      command.action==='history' ? null : tx.get(boxRef), receiptRef && tx.get(receiptRef)
+      tx.get(boxRef), receiptRef && tx.get(receiptRef)
     ]);
     const profile = driver.data();
     const boundUid = profile.authUid || profile.uid;
     if (admin.exists || administrador.exists || (boundUid && boundUid !== uid) || profile.admin === true ||
         profile.isAdmin === true || !(await isEligibleDriver(driver.id,profile))) denied();
-    if (command.action === 'history') return driverCashboxHistory(tx,db,uid,command.cursor);
+    if (command.action === 'history') return driverCashboxHistory(tx,db,uid,existing.data()?.cycleId,command.cursor);
     const name = String(profile.displayName || profile.nombreCompleto || profile.nombre || profile.username || 'Chofer');
     const box = existing.exists ? existing.data() : newCycle(uid,now);
     if (adminAction && box.driverProfileId && box.driverProfileId !== driver.id) denied();
