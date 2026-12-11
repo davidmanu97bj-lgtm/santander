@@ -26,7 +26,7 @@ test('el gasto registra el nombre del chofer, el concepto del botón y el monto 
   assert.equal(isCashboxExpense(expense),true);
   assert.equal(visible(expenseCaption(expense,'Ana')),'Chofer: Ana\nGasto: Nafta · $ 85.000');
   for (const [category,label] of Object.entries({lavadero:'Lavadero',otro:'Otro',canon:'Cannon',
-    patente:'Patente',seguro_auto:'Seguro',licencia:'Licencia',seguro_vida:'Vida',monotributo:'Monotributo'})) {
+    patente:'Patente',seguro_auto:'Seguro',licencia:'Habilitación',seguro_vida:'Vida',monotributo:'Monotributo'})) {
     assert.equal(visible(expenseCaption({...expense,category},'Ana',label)),
       'Chofer: Ana\nGasto: '+label+' · $ 85.000');
   }
