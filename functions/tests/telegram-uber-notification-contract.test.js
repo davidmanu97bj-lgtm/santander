@@ -1,21 +1,12 @@
-"use strict";
+'use strict';
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {notifyUberClosureTelegramGroupV1} = require('../index');
 
-const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
-
-test("Telegram reconoce proofUrl de cierres Uber", () => {
-  assert.match(source, /data\.proofUrl/);
-  assert.match(source, /notifyUberClosureTelegramGroupV1/);
-  assert.match(source, /document: "uber_weekly_closures\/{docId}"/);
-});
-
-
-test("Telegram Uber no pierde el aviso si falla la foto", () => {
-  assert.match(source, /El adjunto falló; se enviará el aviso como texto/);
-  assert.ok(source.includes("Comprobante: cargado en Explora; el adjunto no pudo enviarse a Telegram."));
-  assert.match(source, /review === "pending_admin_review"/);
+test('ninguna transición de un cierre Uber envía mensajes o comprobantes', async () => {
+  const trigger = notifyUberClosureTelegramGroupV1.__endpoint.eventTrigger;
+  assert.equal(trigger.eventFilterPathPatterns.document, 'uber_weekly_closures/{docId}');
+  const event = new Proxy({}, {get() { assert.fail('El cierre Uber intentó leer el evento'); }});
+  await notifyUberClosureTelegramGroupV1.run(event);
 });
