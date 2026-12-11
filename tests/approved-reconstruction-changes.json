@@ -14,8 +14,8 @@
       "reason": "Solicitud del usuario 01/11/2026: adaptar la presentación fiscal a emisor IVA exento; C según configuración verificada, receptor sin A/B fijas y revisión de fechas anteriores. No cambia cobros, saldos, billeteras ni cierres."
     },
     "initializeTourismSelector": {
-      "hash": "93d9b33dc874596ac3c4081277e71f4568aaf275594e6cf59973ecd0f96e01bc",
-      "reason": "La caja del chofer y el formulario anterior comparten el selector de catálogo y Google. Dentro del popup, las sugerencias siguen disponibles durante el toque en iPhone y Escape permite cerrar la lista antes que la ventana."
+      "hash": "3b9829c1c7319e40eb5bf117fa279c0e37834b58dc01b13e9a84c8740e1d284a",
+      "reason": "La caja del chofer y el formulario anterior usan el mismo selector, catálogo, orden de resultados y consultas a Google. La caja muestra llegada al confirmar salida y conserva los kilómetros originales."
     },
     "validateChargeStep": {
       "hash": "8510a84e9a4d77d63483a4f5997cbbd8736d91f4ceabcbd2289711bf732cf835",
