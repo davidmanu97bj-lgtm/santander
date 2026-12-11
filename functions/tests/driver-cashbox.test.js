@@ -5,7 +5,7 @@ const {randomInt,createHash} = require('node:crypto');
 const memoryDb = require('./memory-firestore');
 const {driverCashbox,adminDriverCashbox} = require('../driver-cashbox');
 const {HttpsError} = require('firebase-functions/v2/https');
-const {cashboxMonthlyExpenses} = require('../monthly-expense-policy.mjs');
+const {cashboxMonthlyExpenses,selectableCashboxMonthlyExpenses} = require('../monthly-expense-policy.mjs');
 
 const now = Date.parse('2026-12-05T01:00:00Z'); // Still Friday in Argentina.
 const origin = {id:'iguazu', label:'Puerto Iguazú', coordinates:[-54.57,-25.60], country:'AR', source:'google'};
@@ -363,11 +363,14 @@ test('el chofer carga el importe que pagó sin PIN y su reintento no lo duplica'
 });
 
 test('Administración conserva el catálogo fijo y verifica su PIN sólo en el servidor', async () => {
-  assert.deepEqual(cashboxMonthlyExpenses,[
+  assert.deepEqual(selectableCashboxMonthlyExpenses,[
     {category:'canon',label:'Cannon',amount:300000},
     {category:'seguro_auto',label:'Seguro',amount:50000},
     {category:'patente',label:'Patente',amount:70000},
-    {category:'licencia',label:'Licencia',amount:70000},
+    {category:'licencia',label:'Habilitación',amount:70000}
+  ]);
+  assert.deepEqual(cashboxMonthlyExpenses,[
+    ...selectableCashboxMonthlyExpenses,
     {category:'seguro_vida',label:'Vida',amount:17000},
     {category:'monotributo',label:'Monotributo',amount:45000}
   ]);
@@ -686,7 +689,7 @@ test('Movimientos muestra los asientos del ciclo abierto del chofer y de Adminis
   assert.deepEqual(await call({action:'history'}),{cycleId:reopened.cycleId,items:[],nextCursor:null});
   await call(next(reopened,'history-licencia',{...monthly('licencia'),amount:27.58}),undefined,{now:now+300});
   const fresh = await call({action:'history',cycleId:start.cycleId});
-  assert.deepEqual(fresh.items.map(row=>[row.description,row.amount]),[['Licencia',-27.58]]);
+  assert.deepEqual(fresh.items.map(row=>[row.description,row.amount]),[['Habilitación',-27.58]]);
   assert.equal(fresh.cycleId,reopened.cycleId);
   assert.ok(db.data.has('driver_cashbox_closures/'+start.cycleId));
   assert.ok(db.data.has('driver_cashbox_operations/'+id));

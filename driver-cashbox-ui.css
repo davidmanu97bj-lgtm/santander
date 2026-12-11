@@ -71,6 +71,10 @@
 #driverCashbox .cb-notice .cb-text { margin-left:auto; color:inherit; font-size:12px; }
 #driverCashbox .cb-new-expense h2, #driverCashbox .cb-history h2 { font-size:26px; }
 #driverCashbox .cb-expense-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:10px; }
+#driverCashbox .cb-expense-group-label { margin:0 0 4px; color:#485d50; font-size:12px; font-weight:700; }
+#driverCashbox #cbDailyExpenseLabel { color:#295377; }
+#driverCashbox [data-cb="dailyExpenseOptions"] button { border-color:#b4cde1; border-radius:999px; background:#eaf2f9; color:#234d73; }
+#driverCashbox [data-cb="monthlyExpenseOptions"] > [data-expense-category="licencia"] { grid-column:2; grid-row:2; }
 #driverCashbox .cb-expense-options + .cb-field-note { margin-top:12px; padding-top:10px; border-top:1px solid #d9e2dc; }
 #driverCashbox .cb-expense-options button { min-height:44px; padding-inline:3px; overflow-wrap:anywhere; }
 #driverCashbox .cb-expense-options button[data-unpaid] { background:rgb(176 55 55 / 11%); border-color:#dbb8b8; color:#863535; }
@@ -153,6 +157,9 @@
 }
 
 @media (max-width:600px) and (max-height:700px) and (orientation:portrait) {
+  #driverCashbox .cb-new-expense { position:relative; }
+  #driverCashbox .cb-new-expense > h2 { padding-inline-end:104px; }
+  #driverCashbox #cbDailyExpenseLabel { position:absolute; top:9px; inset-inline-end:18px; margin:0; }
   #driverCashbox .cb-place { padding-block:4px; }
   #driverCashbox .cb-place > div { gap:4px; }
   #driverCashbox .cb-place input { min-height:24px; }

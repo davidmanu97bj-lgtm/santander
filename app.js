@@ -10,10 +10,10 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261208-caja-compartida";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261210-ciclo";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261211-mensuales";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
-import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261208-gastos-fijos';
-import { cashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
+import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261211-mensuales';
+import { cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
 import { mountMonthlyManagement } from "./monthly-management.js?v=20261204-caja-chofer";
 import { exploraIcon, activityKind, activityRowContent, recentActivitiesMarkup, receiptCycle, currentCycleReceipts, receiptRecordedAtMs } from "./explora-ui.js?v=20261204-caja-chofer";
@@ -7346,7 +7346,7 @@ function openAdminDigitalExpense(driverUid = '') {
     !adminFixedExpenses.has(type.id) && !monthlyChargeConcept(type.id));
   $('adminExpenseType').innerHTML =
     '<optgroup label="Gastos de Caja">' + regular.map(type => option(type.id, type.label)).join('') + '</optgroup>' +
-    '<optgroup label="Cargas mensuales">' + cashboxMonthlyExpenses.map(item => option(item.category, item.label)).join('') + '</optgroup>';
+    '<optgroup label="Cargas mensuales">' + selectableCashboxMonthlyExpenses.map(item => option(item.category, item.label)).join('') + '</optgroup>';
   $('adminExpenseType').value = 'combustible';
   $('adminDigitalExpenseStatus').textContent = '';
   $('adminDigitalExpenseStatus').className = 'status';

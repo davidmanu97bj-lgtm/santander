@@ -1,9 +1,14 @@
 const concepts = Object.freeze(['canon', 'patente']);
-export const cashboxMonthlyExpenses = Object.freeze([
+export const selectableCashboxMonthlyExpenses = Object.freeze([
   {category:'canon', label:'Cannon', amount:300000},
   {category:'seguro_auto', label:'Seguro', amount:50000},
   {category:'patente', label:'Patente', amount:70000},
-  {category:'licencia', label:'Licencia', amount:70000},
+  {category:'licencia', label:'Habilitación', amount:70000}
+].map(Object.freeze));
+
+// Older clients and saved monthly payments still use the full catalog.
+export const cashboxMonthlyExpenses = Object.freeze([
+  ...selectableCashboxMonthlyExpenses,
   {category:'seguro_vida', label:'Vida', amount:17000},
   {category:'monotributo', label:'Monotributo', amount:45000}
 ].map(Object.freeze));

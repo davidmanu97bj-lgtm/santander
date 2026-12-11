@@ -1,5 +1,5 @@
-import {activeExpense, text} from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
-export {monthlyChargeMonth, monthlyChargeConcept, monthlyChargeId, monthlyChargesForDriver} from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
+import {activeExpense, text} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
+export {monthlyChargeMonth, monthlyChargeConcept, monthlyChargeId, monthlyChargesForDriver} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 
 export function monthlyChargeType(concept, split) {
   if (concept === 'canon') return split === 'shared' ? 'canon_compartido' : split === 'driver' ? 'canon' : '';
