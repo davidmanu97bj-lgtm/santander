@@ -345,14 +345,28 @@ try {
   const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
   assert.deepEqual(await monthlyButtons.evaluateAll(buttons=>buttons.map(el=>el.dataset.expenseCategory)),
     monthlyExpenses.map(([category])=>category));
+  const expenseAppearance=button=>button.evaluate(el=>{
+    const style=getComputedStyle(el);
+    return {background:style.backgroundColor,border:style.borderTopColor,radius:style.borderRadius,color:style.color};
+  });
+  const neutral=await expenseAppearance(cb('dailyExpenseOptions').locator('button').first());
+  assert.equal(neutral.radius,'8px');
+  for (const color of [neutral.background,neutral.border]) {
+    const [red,green,blue]=color.match(/[\d.]+/g).map(Number);
+    assert.ok(Math.max(red,green,blue)-Math.min(red,green,blue)<=8,'El fondo y el borde deben ser grises: '+color);
+  }
   async function expectMonthlyState(category,paid) {
     const state=paid?'data-paid':'data-unpaid';
     const button=page.locator('[data-expense-category="'+category+'"]['+state+']');
     await button.waitFor({state:'visible'});
-    const background=await button.evaluate(el=>getComputedStyle(el).backgroundColor);
-    const [red,green,blue,alpha]=background.match(/[\d.]+/g).map(Number);
-    assert.ok(alpha>0 && alpha<1 && (paid ? green>red && green>blue : red>green && red>blue),background);
-    assert.equal(await button.locator('.cb-expense-check').isVisible(),paid);
+    assert.deepEqual(await expenseAppearance(button),neutral,'Mismo diseño mensual en '+category);
+    const check=button.locator('.cb-expense-check');
+    assert.equal(await check.isVisible(),paid);
+    if (paid) {
+      const color=await check.evaluate(el=>getComputedStyle(el).color);
+      const [red,green,blue]=color.match(/[\d.]+/g).map(Number);
+      assert.ok(green>red && green>blue,'La tilde de pago debe ser verde: '+color);
+    }
     assert.equal(await button.isDisabled(),paid);
     assert.doesNotMatch(await button.innerText(),/\$/);
   }
@@ -360,13 +374,8 @@ try {
   const dailyExpenses=[['lavadero','Lavadero'],['combustible','Nafta'],['otro','Otro']];
   for (const [category] of dailyExpenses) {
     const daily=page.locator('[data-expense-category="'+category+'"]');
-    const normal=await daily.evaluate(el=>{
-      const style=getComputedStyle(el);
-      const [r,g,b]=style.backgroundColor.match(/[\d.]+/g).map(Number);
-      return !el.matches('[data-paid],[data-unpaid]') && b>g && g>r &&
-        parseFloat(style.borderTopLeftRadius)>=el.getBoundingClientRect().height/2;
-    });
-    assert.ok(normal,'Fondo azul y forma de píldora en '+category);
+    assert.deepEqual(await expenseAppearance(daily),neutral,'Mismo diseño habitual en '+category);
+    assert.equal(await daily.evaluate(el=>el.matches('[data-paid],[data-unpaid]')),false);
   }
   for (const [category,label] of [...dailyExpenses,...monthlyExpenses]) {
     const field=await openExpense(category,label);
