@@ -81,15 +81,35 @@ try {
           const root=button.closest('#driverCashbox'), rect=button.getBoundingClientRect();
           const first=root.querySelector('.cb-header').getBoundingClientRect();
           const expenses=[...root.querySelectorAll('[data-expense-category]')].map(el=>el.getBoundingClientRect());
+          const groups=[...root.querySelectorAll('.cb-expense-options')].map(group=>{
+            const label=document.getElementById(group.getAttribute('aria-labelledby'));
+            const heading=label.getBoundingClientRect(), buttons=group.getBoundingClientRect();
+            return {title:label.innerText,headingTop:heading.top,headingBottom:heading.bottom,
+              top:buttons.top,bottom:buttons.bottom};
+          });
+          const monthly=[...root.querySelectorAll('[data-cb="monthlyExpenseOptions"] button')].map(button=>{
+            const {x,top,width,bottom}=button.getBoundingClientRect();
+            return {x,top,width,bottom};
+          });
           const doc=document.scrollingElement;
           return {top:first.top,bottom:rect.bottom,screenTop:visualViewport.offsetTop,
             screenBottom:visualViewport.offsetTop+visualViewport.height,expensesAbove:expenses.every(el=>el.bottom<=rect.top),
-            count:expenses.length,minHeight:Math.min(...expenses.map(el=>el.height)),
+            count:expenses.length,minHeight:Math.min(...expenses.map(el=>el.height)),monthly,groups,
             overflowX:doc.scrollWidth-doc.clientWidth,overflowY:doc.scrollHeight-doc.clientHeight,
             accessible:button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))};
         });
         const size=width+'×'+height;
-        assert.equal(layout.count,9,'Deben verse los nueve gastos en '+size);
+        assert.equal(layout.count,7,'Deben verse los tres gastos diarios y los cuatro mensuales en '+size);
+        const [habituales,mensuales]=layout.groups;
+        assert.deepEqual(layout.groups.map(group=>group.title),['Gastos habituales','Gastos fijos mensuales']);
+        assert.ok(layout.groups.every(group=>group.headingTop<group.headingBottom && group.headingBottom<=group.top+1) &&
+          habituales.bottom<=mensuales.headingTop+1,'Los títulos deben quedar visibles entre los grupos en '+size);
+        const [cannon,seguro,patente,habilitacion]=layout.monthly;
+        const aligned=(a,b)=>Math.abs(a-b)<=1;
+        assert.ok(aligned(cannon.top,seguro.top) && aligned(seguro.top,patente.top) &&
+          cannon.x<seguro.x && seguro.x<patente.x && habilitacion.top>=seguro.bottom &&
+          aligned(habilitacion.x,seguro.x) && aligned(habilitacion.width,seguro.width),
+          'Habilitación debe quedar debajo de Seguro con el mismo ancho en '+size);
         assert.ok(layout.minHeight>=44,'Altura mínima de los gastos en '+size+': '+layout.minHeight);
         assert.deepEqual([layout.overflowX,layout.overflowY],[0,0],'Desborde horizontal o vertical en '+size);
         assert.ok(layout.top>=layout.screenTop-1 && layout.bottom<=layout.screenBottom+1 &&
@@ -320,7 +340,7 @@ try {
   await page.reload();
   const monthlyExpenses = [
     ['canon','Cannon',154321],['seguro_auto','Seguro',62341],['patente','Patente',43210],
-    ['licencia','Licencia',27450],['seguro_vida','Vida',13987],['monotributo','Monotributo',21675]
+    ['licencia','Habilitación',27450]
   ];
   const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
   assert.deepEqual(await monthlyButtons.evaluateAll(buttons=>buttons.map(el=>el.dataset.expenseCategory)),
@@ -341,10 +361,12 @@ try {
   for (const [category] of dailyExpenses) {
     const daily=page.locator('[data-expense-category="'+category+'"]');
     const normal=await daily.evaluate(el=>{
-      const [r,g,b,a]=getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
-      return !el.matches('[data-paid],[data-unpaid]') && !(a>0 && a<1 && ((g>r && g>b) || (r>g && r>b)));
+      const style=getComputedStyle(el);
+      const [r,g,b]=style.backgroundColor.match(/[\d.]+/g).map(Number);
+      return !el.matches('[data-paid],[data-unpaid]') && b>g && g>r &&
+        parseFloat(style.borderTopLeftRadius)>=el.getBoundingClientRect().height/2;
     });
-    assert.ok(normal,'Color habitual de '+category);
+    assert.ok(normal,'Fondo azul y forma de píldora en '+category);
   }
   for (const [category,label] of [...dailyExpenses,...monthlyExpenses]) {
     const field=await openExpense(category,label);
@@ -357,17 +379,17 @@ try {
     await expenseDialog.waitFor({state:'hidden'});
   }
   await expectText('expenses','$0');
-  const seguro=page.locator('[data-expense-category="seguro_auto"]');
-  const manualAmount=await openExpense('seguro_auto','Seguro');
+  const habilitacion=page.locator('[data-expense-category="licencia"]');
+  const manualAmount=await openExpense('licencia','Habilitación');
   await manualAmount.fill('53275');
   await cb('confirmExpense').evaluate(button=>{button.click();button.click();});
   await expenseDialog.waitFor({state:'hidden'});
   await expectText('expenses','−$53.275');
-  await expectMonthlyState('seguro_auto',true);
+  await expectMonthlyState('licencia',true);
   await page.reload();
   await expectText('net','−$53.275');
   await expectShareHidden();
-  assert.equal(await seguro.isDisabled(),true);
+  assert.equal(await habilitacion.isDisabled(),true);
   await cb('close').tap();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();
@@ -376,7 +398,7 @@ try {
   await page.reload();
   for (const key of ['revenue','expenses','net']) await expectText(key,'$0');
   await expectShareHidden();
-  await expectMonthlyState('seguro_auto',true);
+  await expectMonthlyState('licencia',true);
 
   testTime = Date.UTC(2031,0,12,15);
   await page.clock.setFixedTime(new Date(testTime));
@@ -397,9 +419,9 @@ try {
   const dailyReceipts=receipts.filter(record=>!record.expenseMonth);
   assert.deepEqual(dailyReceipts.map(record=>[record.category,record.amountCents]).sort((a,b)=>a[1]-b[1]),
     [['otro',1000000],['otro',8000000]]);
-  const insurance = receipts.filter(record=>record.category==='seguro_auto')
+  const habilitaciones = receipts.filter(record=>record.category==='licencia')
     .map(record=>[record.expenseMonth,record.amountCents]).sort();
-  assert.deepEqual(insurance,[['2030-12',5327500],['2031-01',6234100]]);
+  assert.deepEqual(habilitaciones,[['2030-12',5327500],['2031-01',2745000]]);
   for (const [category,,amount] of monthlyExpenses) {
     const paid = receipts.filter(record=>record.expenseMonth==='2031-01' && record.category===category);
     assert.deepEqual(paid.map(record=>record.amountCents),[amount*100]);
