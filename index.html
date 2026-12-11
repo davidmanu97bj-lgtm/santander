@@ -19,7 +19,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>import("./login-entry.js?v=20261206-ingreso");</script>
   <script type="module" src="./mobile-viewport.js?v=20261208-campos-importe"></script>
-<link rel="modulepreload" href="./app.js?v=20261210-ciclo" />
+<link rel="modulepreload" href="./app.js?v=20261211-avisos" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -662,7 +662,7 @@
       <input id="financialEditDriverId" type="hidden">
       <div class="field"><label for="financialEditAmount">Nuevo importe</label><div class="money-entry"><span aria-hidden="true">$</span><input id="financialEditAmount" class="money-input" type="text" inputmode="numeric" data-money-input placeholder="0" required></div></div>
       <div class="field"><label for="financialEditReason">Motivo de la corrección</label><input id="financialEditReason" placeholder="Ej. Se digitó un cero de más" required></div>
-      <div class="admin-financial-note">La operación original conserva trazabilidad administrativa y Telegram recibe el detalle de la corrección.</div>
+      <div class="admin-financial-note">La corrección queda registrada en el historial de la operación original.</div>
       <div id="financialEditStatus" class="status"></div>
       <div class="modal-actions"><button type="button" class="secondary" data-close="financialEditModal">Cancelar</button><button id="saveFinancialEditBtn" type="submit" class="save">Guardar modificación</button></div>
     </form>
@@ -748,7 +748,7 @@
 
     <div class="expense-success-info">
       <span class="expense-success-info-icon" aria-hidden="true">i</span>
-      <strong id="operationPreviewNotice">Nada se guardará ni se enviará a Telegram hasta que confirmes.</strong>
+      <strong id="operationPreviewNotice">Confirmá para guardar la operación.</strong>
     </div>
 
     <div id="operationPreviewStatus" class="status" aria-live="polite"></div>
@@ -976,6 +976,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-<script type="module" src="./app.js?v=20261210-ciclo"></script>
+<script type="module" src="./app.js?v=20261211-avisos"></script>
 </body>
 </html>
