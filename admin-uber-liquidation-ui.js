@@ -29,7 +29,7 @@ export function adminUberInput(values,week) {
 }
 
 export function adminUberReview(result) {
-  return `<dl class="admin-uber-net-review"><div><dt>Total Uber</dt><dd id="adminUberNetTotal">${escapeUi(money(result.total))}</dd></div></dl><p class="file-note">El chofer revisa y acepta. Recién entonces se incorpora a Billeteras, con el 10% de caja chica, y se avisa por Telegram.</p>`;
+  return `<dl class="admin-uber-net-review"><div><dt>Total Uber</dt><dd id="adminUberNetTotal">${escapeUi(money(result.total))}</dd></div></dl><p class="file-note">El chofer revisa y acepta. Recién entonces se incorpora a Billeteras, con el 10% de caja chica.</p>`;
 }
 
 export function isPendingAdminUberConfirmation(item={}) {
@@ -43,7 +43,7 @@ export function driverUberConfirmationMarkup(item,policy=globalThis.ExploraUberW
   const result=policy.calculate(item);
   return `<div class="uber-driver-confirmation-week">Semana ${escapeUi(item.weekStartDate)} al ${escapeUi(item.weekCloseDate)}</div>
     <div class="uber-driver-result-grid"><div><span>Efectivo que tenés</span><b>${escapeUi(money(result.cash))}</b></div><div><span>Digital recibido por Explora</span><b>${escapeUi(money(result.digital))}</b></div><div><span>Total Uber</span><b>${escapeUi(money(result.total))}</b></div><div><span>Caja chica Uber · 10%</span><b>${escapeUi(money(result.cashbox))}</b></div></div>
-    <p class="uber-driver-confirmation-note">Al aceptar se incorporan estos importes a tus billeteras y se solicita el aviso escrito a Telegram. El saldo final se compensa con tus otros movimientos.</p>`;
+    <p class="uber-driver-confirmation-note">Al aceptar se incorporan estos importes a tus billeteras. El saldo final se compensa con tus otros movimientos.</p>`;
 }
 
 export function mountAdminUberLiquidation({isAuthorized,getDrivers,register,onCompleted,policy=globalThis.ExploraUberWeeklyPolicy}) {

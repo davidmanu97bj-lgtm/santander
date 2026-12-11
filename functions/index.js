@@ -26,6 +26,7 @@ const periodPolicy = require("./period-policy");
 const uberWeeklyPolicy = require("./uber-weekly-policy");
 const { adminUberConfirmationTelegramText } = require("./admin-uber-weekly");
 const { deliverTripNotification } = require("./telegram-trip-delivery");
+const {isCashboxService,isCashboxExpense,serviceCaption,expenseCaption} = require("./telegram-cashbox");
 const { invoicePdf } = require("./arca-pdf");
 
 const PROJECT_ID = "explora-control-operativo";
@@ -168,29 +169,11 @@ const TELEGRAM_FUNCTION_REGION = "us-central1";
 const TELEGRAM_PROCESSING_LEASE_MS = 10 * 60 * 1000;
 const TELEGRAM_BALANCE_FALLBACK_DRIVER_FIELDS = ["choferUid", "uid", "driverId", "choferId", "ownerUid"];
 
+function skipLegacyTelegram() { return {skipped:true,reason:"cashbox-notifications-only"}; }
+
 exports.sendDailyDriverSummary = onSchedule({
-  schedule: "0 0 * * *", timeZone: "America/Argentina/Buenos_Aires",
-  region: TELEGRAM_FUNCTION_REGION, secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID],
-  timeoutSeconds: 300, memory: "256MiB", retryCount: 3, minBackoffSeconds: 600
-}, async event => {
-  const {previousDay,messagesForDay}=require('./telegram-daily-summary');
-  const day=previousDay(event.scheduleTime || Date.now());
-  const source=db.collection('billing_records');
-  const [profiles,timestampRows,numericRows]=await Promise.all([
-    db.collection('choferes').get(),
-    source.where('createdAt','>=',new Date(day.start)).where('createdAt','<',new Date(day.end)).get(),
-    source.where('createdAtMs','>=',day.start).where('createdAtMs','<',day.end).get()
-  ]);
-  const drivers=profiles.docs.filter(d=>teamRealtimeDriverIsActive(d.data())&&!teamRealtimeDriverIsAdmin(d.id,d.data())).map(d=>{
-    const p=d.data();return {id:d.id,name:teamRealtimeDriverName(p),aliases:[d.id,p.uid,p.authUid,p.driverUid,p.choferUid,p.driverId,p.choferId]};
-  });
-  const records=[...timestampRows.docs,...numericRows.docs].map(d=>({...d.data(),id:d.id}));
-  const pages=messagesForDay(drivers,records,day);
-  for(let i=0;i<pages.length;i++)await telegramProcessNotification({
-    kind:'daily_driver_summary',docId:`${day.day}_${i}`,sourceCollection:'billing_records',
-    eventId:event.scheduleTime||day.day,data:{},caption:pages[i],requirePhoto:false
-  });
-});
+  schedule:"0 0 * * *", timeZone:"America/Argentina/Buenos_Aires", region:TELEGRAM_FUNCTION_REGION
+}, skipLegacyTelegram);
 
 // WhatsApp operativo deshabilitado: todas las notificaciones solicitadas salen por Telegram.
 
@@ -615,7 +598,9 @@ async function telegramClaimNotification(kind, notificationKey, sourceCollection
     const snap = await transaction.get(ref);
     const current = snap.exists ? (snap.data() || {}) : {};
     if (current.status === "sent") return false;
-    if (current.status === "processing" && Number(current.updatedAtMs || 0) > nowMs - TELEGRAM_PROCESSING_LEASE_MS) return false;
+    if (current.status === "processing" && Number(current.updatedAtMs || 0) > nowMs - TELEGRAM_PROCESSING_LEASE_MS) {
+      throw new Error("TELEGRAM_NOTIFICATION_BUSY");
+    }
     transaction.set(ref, {
       type: kind,
       sourceDocumentId: telegramSafeText(sourceDocumentId),
@@ -740,7 +725,7 @@ async function telegramProcessNotification({
     sourceDocumentId,
     eventId
   );
-  if (!claimed) return { skipped: true, reason: "already-processed-or-processing" };
+  if (!claimed) return { skipped: true, reason: "already-processed" };
   try {
     let photoUrl = "";
     let message = null;
@@ -2911,546 +2896,76 @@ exports.applyDailyDebtPenalties = onSchedule({
 });
 
 
-function telegramInternalBillingMovement(data = {}) {
-  const type = normalized(data.type || data.operationType || data.movementType);
-  return type === "settlement_adjustment" || type === "reimbursement_compensation" || type === "debt_compensation" || data.internalSettlementAdjustment === true;
-}
+const cashboxTelegramOptions = {
+  region:TELEGRAM_FUNCTION_REGION, memory:"256MiB", timeoutSeconds:120, retry:true,
+  secrets:[TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
+};
 
-function telegramInternalBillingText(data = {}) {
-  const type = normalized(data.type || data.operationType || data.movementType);
-  if (type === "settlement_adjustment" || data.internalSettlementAdjustment === true) {
-    const direction = data.adjustmentDirection || data.settlementDirection || data.paymentDirection;
-    return telegramCompact.managementSummary({
-      driverName:telegramDriverName(data),amount:telegramAmount(data),paying:direction === "driver_to_explora",
-      balance:data.telegramSettlementAfterBalance ?? data.settlementAfter, note:data.notes, data
-    });
-  }
-  const detail = telegramSafeText(data.detail || data.notes || data.reason) ||
-    (type === "reimbursement_compensation" || type === "debt_compensation" ? "Compensación" : "Cierre / ajuste");
-  const payloadBalance = Number(data.telegramSettlementAfterBalance ?? data.settlementAfter);
-  return [
-    "CIERRE REGISTRADO",
-    `Chofer: ${telegramDriverName(data)}`,
-    `Monto: ${telegramMoney(telegramAmount(data))}`,
-    `Detalle: ${detail.slice(0, 500)}`,
-    Number.isFinite(payloadBalance) ? telegramSignedSettlementLine(payloadBalance) : "Estado: Equilibrado",
-    ...telegramDateTimeLines(data)
-  ].join("\n");
-}
-
-function telegramAdvanceText(data = {}) {
-  return [
-    "SOLICITUD DE ADELANTO / PRÉSTAMO",
-    `Chofer: ${telegramDriverName(data)}`,
-    `Monto solicitado: ${telegramMoney(data.principalAmount || data.originalAmount || data.amount || 0)}`,
-    `Interés: ${Number(data.interestPercent || 0)}%`,
-    `Total a devolver: ${telegramMoney(data.totalDebt || data.remainingAmount || 0)}`,
-    `Diferencia al solicitar: ${telegramMoney(data.differenceAtRequest || 0)}`,
-    ...telegramDateTimeLines(data)
-  ].join("\n");
-}
-
-function telegramAdminAuditText(data = {}) {
-  const action = normalized(data.action);
-  const actionLabels = {
-    admin_create_driver:"CHOFER CREADO",
-    admin_update_driver:"CHOFER MODIFICADO",
-    admin_delete_financial_movement:"MOVIMIENTO ELIMINADO POR ADMIN",
-    admin_modify_expense_amount:"GASTO MODIFICADO POR ADMIN",
-    admin_modify_billing_amount:"COBRO MODIFICADO POR ADMIN",
-    admin_annul_driver_debt:"DEUDA ANULADA POR ADMIN"
-  };
-  const title = actionLabels[action] || "ACCIÓN ADMINISTRATIVA";
-  const lines = [title];
-  const name = telegramSafeText(data.targetName || data.targetUsername || data.driverName || data.driverUid || data.targetUid);
-  if (name) lines.push(`Chofer: ${name}`);
-  if (Number(data.previousAmount) > 0) lines.push(`Importe anterior: ${telegramMoney(data.previousAmount)}`);
-  if (Number(data.newAmount) > 0) lines.push(`Importe nuevo: ${telegramMoney(data.newAmount)}`);
-  if (!Number(data.previousAmount) && Number(data.amount) > 0) lines.push(`Importe: ${telegramMoney(data.amount)}`);
-  if (telegramSafeText(data.type)) lines.push(`Tipo: ${telegramSafeText(data.type)}`);
-  if (typeof data.active === "boolean") lines.push(`Estado: ${data.active ? "activo" : "inactivo"}`);
-  if (data.passwordChanged === true) lines.push("Clave: modificada");
-  if (telegramSafeText(data.reason)) lines.push(`Motivo: ${telegramSafeText(data.reason).slice(0, 500)}`);
-  lines.push(...telegramDateTimeLines(data));
-  return lines.join("\n");
-}
-
-function closureTelegramUpdateChanged(before = {}, after = {}) {
-  const keys = ["status","paidAmountTotal","remainingAmount","amountDueFromDriver","amountDueToDriver","proofUrl","receiptUrl","receiptStatus","receiptWaived","completedAt"];
-  return keys.some(key => JSON.stringify(before?.[key] ?? null) !== JSON.stringify(after?.[key] ?? null));
-}
-
-function closureTelegramUpdateText(data = {}) {
-  const remaining = Math.max(0, Number(data.remainingAmount ?? data.amountDueFromDriver ?? data.amountDueToDriver ?? 0) || 0);
-  const paid = Math.max(0, Number(data.paidAmountTotal || 0));
-  const status = telegramSafeText(data.status || data.reviewStatus || "actualizado").toLowerCase();
-  const title = /reject|rechaz/.test(status) ? "CIERRE RECHAZADO"
-    : /completed|approved|partial|paid/.test(status) ? "CIERRE REGISTRADO"
-      : "CIERRE ACTUALIZADO";
-  const kind = telegramSafeText(data.closureKind || data.closureType || "facturación");
-  const detailParts = [kind];
-  if (telegramSafeText(data.rejectionReason)) detailParts.push(telegramSafeText(data.rejectionReason).slice(0, 300));
-  const payloadBalance = Number(data.telegramSettlementAfterBalance);
-  let stateLine = Number.isFinite(payloadBalance) ? telegramSignedSettlementLine(payloadBalance) : "";
-  if (!stateLine) {
-    if (/completed|approved|paid/.test(status) && remaining <= 0.49) stateLine = "Estado: Equilibrado";
-    else if (Number(data.amountDueFromDriver || 0) > 0.49) stateLine = `Estado: Chofer debe ${telegramMoney(remaining || data.amountDueFromDriver)}`;
-    else if (Number(data.amountDueToDriver || 0) > 0.49) stateLine = `Estado: Explora debe ${telegramMoney(remaining || data.amountDueToDriver)}`;
-    else stateLine = "Estado: Equilibrado";
-  }
-  return [
-    title,
-    `Chofer: ${telegramDriverName(data)}`,
-    `Monto: ${telegramMoney(paid > 0.49 ? paid : remaining)}`,
-    `Detalle: ${detailParts.filter(Boolean).join(" · ") || "Cierre"}`,
-    stateLine,
-    ...telegramDateTimeLines({
-      ...data,
-      createdAt:data.updatedAt || data.completedAt || data.rejectedAt || data.createdAt,
-      createdAtMs:data.updatedAtMs || data.rejectedAtMs || data.createdAtMs
-    })
-  ].join("\n");
-}
-
-function telegramAdvanceDecisionText(data = {}) {
-  const state = telegramSafeText(data.approvalStatus || data.status).toLowerCase();
-  const approved = /approved|active/.test(state);
-  return [
-    approved ? "ADELANTO / PRÉSTAMO APROBADO" : "ADELANTO / PRÉSTAMO RECHAZADO",
-    `Chofer: ${telegramDriverName(data)}`,
-    `Monto solicitado: ${telegramMoney(data.principalAmount || data.originalAmount || data.amount || 0)}`,
-    `Total a devolver: ${telegramMoney(data.totalDebt || data.requestedTotalDebt || 0)}`,
-    `Acción Admin: ${telegramSafeText(data.approvedByName || data.rejectedByName || "Administrador")}`,
-    ...telegramDateTimeLines({ ...data, createdAt:data.approvedAt || data.rejectedAt || data.updatedAt || data.createdAt, createdAtMs:data.approvedAtMs || data.rejectedAtMs || data.updatedAtMs || data.createdAtMs })
-  ].join("\n");
-}
-
-// Envía a Telegram cada cobro nuevo:
-// - digital (tarjeta, QR o transferencia), con foto;
-// - efectivo, sin foto pero con los datos de la operación.
-async function telegramTripCaption(data, docId) {
-  data = await telegramNamedData(data);
-  return telegramCompact.billingSummary({data,driverName:telegramDriverName(data),amount:telegramAmount(data),cash:telegramPaymentMethod(data).key === "cash"});
-}
-
-async function telegramDeliverInvoicedTrip(data, docId, caption) {
+async function telegramDeliverInvoicedTrip(data, docId) {
   const chatId = telegramSafeText(TELEGRAM_CHAT_ID.value());
   if (!chatId) throw new Error("TELEGRAM_CHAT_ID no está configurado.");
   const ref = db.collection(TELEGRAM_NOTIFICATIONS_COLLECTION).doc(
     telegramNotificationDocId("billing",telegramOperationNotificationKey(data,docId)));
   return deliverTripNotification({db,ref,paymentId:docId,chatId,api:telegramApi,invoicePdf,
-    caption:caption || await telegramTripCaption(data,docId),photo:["cash","driver_collected"].includes(telegramPaymentMethod(data).key) ? "" : await telegramResolvePhotoUrl("billing",docId,data)});
+    caption:serviceCaption(data)});
 }
 
+exports.notifyBillingRecordV2 = onDocumentCreated({
+  ...cashboxTelegramOptions,document:"billing_records/{docId}"
+}, async event => {
+  const payment = event.data?.data();
+  if (!isCashboxService(payment)) return {skipped:true};
+  return telegramDeliverInvoicedTrip(payment,event.params.docId);
+});
+
 exports.notifyArcaInvoiceTelegramV1 = onDocumentWritten({
-  document:"arca_invoices/{docId}",region:TELEGRAM_FUNCTION_REGION,memory:"256MiB",timeoutSeconds:120,retry:true,
-  secrets:[TELEGRAM_BOT_TOKEN,TELEGRAM_CHAT_ID]
+  ...cashboxTelegramOptions,document:"arca_invoices/{docId}"
 }, async event => {
   const invoice = event.data?.after?.data();
   if (!invoice || !["authorized","review","rejected","disabled"].includes(invoice.status)) return {skipped:true};
-  if (event.data?.before?.data()?.status === invoice.status) return {skipped:true};
-  const docId = telegramSafeText(event.params?.docId);
+  const before = event.data?.before?.data();
+  if (before?.status === invoice.status && before.environment === invoice.environment) return {skipped:true};
+  const docId = event.params.docId;
   const payment = (await db.collection("billing_records").doc(docId).get()).data();
-  if (!payment || payment.invoiceRequest?.version !== "arca_c_v1" || telegramInternalBillingMovement(payment) ||
-      payment.suppressTelegram === true || payment.deleted === true || payment.isDeleted === true ||
-      payment.isSimulated === true || payment.createdBySimulation === true || payment.verificationMode === "simulation") return {skipped:true};
+  if (!isCashboxService(payment)) return {skipped:true};
   return telegramDeliverInvoicedTrip(payment,docId);
 });
 
-exports.notifyBillingRecordV2 = onDocumentCreated({
-  document: "billing_records/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
+exports.notifyCashboxExpenseTelegramV1 = onDocumentCreated({
+  ...cashboxTelegramOptions,document:"driver_cashbox_operations/{docId}"
 }, async event => {
-  const data = event.data?.data() || {};
-  const internalMovement = telegramInternalBillingMovement(data);
-  if (data.migrationVersion === "opening_balance_20260918_v1") return {skipped:true,reason:"opening-balance-migration"};
-  if (data.suppressTelegram === true && !internalMovement) {
-    return { skipped: true, reason: "suppressed-by-source" };
-  }
-  if (data.isSimulated === true || data.createdBySimulation === true || data.verificationMode === "simulation") {
-    return { skipped: true, reason: "simulation-record" };
-  }
-  if (internalMovement && data.notificationHandledByClosure === true && data.closureId) return {skipped:true,reason:"notified-by-closure"};
-  if (internalMovement) {
-    const docId = telegramSafeText(event.params?.docId || event.data?.id);
-    const internalData = Number.isFinite(Number(data.telegramSettlementAfterBalance ?? data.settlementAfter)) ? data :
-      {...data,telegramSettlementAfterBalance:(await teamRealtimeBalanceForDriver(telegramDriverUid(data))).balance};
-    return telegramProcessNotification({
-      kind:"billing_internal", docId, sourceCollection:"billing_records", sourceDocumentId:docId,
-      notificationKey:telegramOperationNotificationKey(data, docId), data, eventId:event.id,
-      caption:telegramInternalBillingText(internalData), requirePhoto:Boolean(telegramDirectPhotoUrl(data))
-    });
-  }
-  const method = telegramPaymentMethod(data);
-  if (isDriverBillingSettlementPayment(data)) {
-    if (!new Set(["cash", "transfer"]).has(method.key)) {
-      return { skipped: true, reason: "unsupported-settlement-payment-method", method: method.key };
-    }
-    if (!(telegramAmount(data) > 0)) {
-      return { skipped: true, reason: "invalid-settlement-payment-amount" };
-    }
-    const docId = telegramSafeText(event.params?.docId || event.data?.id);
-    const balance = await telegramOpenBillingBalance(data, docId);
-    const currentPayload = Number(data.newBillingBalance);
-    const currentBalance = Number.isFinite(currentPayload) ? Math.max(0, currentPayload) : Math.max(0, Number(balance.amountFromDriver || 0));
-    const notes = telegramSafeText(data.reason || data.notes || data.detalle || data.descripcion || data.description);
-    const caption = [
-      "CIERRE REGISTRADO",
-      `Chofer: ${telegramDriverName(data)}`,
-      `Monto: ${telegramMoney(telegramAmount(data))}`,
-      `Detalle: ${notes ? notes.slice(0, 300) : "Facturación"}`,
-      currentBalance > 0.49 ? `Estado: Chofer debe ${telegramMoney(currentBalance)}` : "Estado: Equilibrado",
-      ...telegramDateTimeLines(data)
-    ].join("\n");
-    return telegramProcessNotification({
-      kind: "billing",
-      docId,
-      notificationKey: telegramOperationNotificationKey(data, docId),
-      data,
-      eventId: event.id,
-      caption,
-      requirePhoto: method.key === "transfer"
-    });
-  }
-  const isDigital = new Set(["card", "qr", "transfer", "digital"]).has(method.key);
-  const isCash = method.key === "cash";
-  if (!isDigital && !isCash && method.key !== "driver_collected") {
-    return { skipped: true, reason: "unsupported-payment-method", method: method.key };
-  }
-
-  const docId = telegramSafeText(event.params?.docId || event.data?.id);
-  const caption = await telegramTripCaption(data,docId);
-  if (data.invoiceRequest?.version === "arca_c_v1") return telegramDeliverInvoicedTrip(data,docId,caption);
-
+  const data = event.data?.data();
+  if (!isCashboxExpense(data)) return {skipped:true};
+  const expenseRef = data.sourceCollection === "gastos" && data.sourceId
+    ? db.collection("gastos").doc(data.sourceId) : null;
+  const [box,expense] = await Promise.all([
+    db.collection("driver_cashboxes").doc(data.driverUid).get(),expenseRef?.get()
+  ]);
+  const source = expense?.data();
+  const linked = source?.driverUid === data.driverUid && source?.cashboxCycleId === data.cycleId;
+  const driverName = (linked && source.driverName) || box.data()?.driverName ||
+    telegramDriverName(await telegramNamedData(data));
+  const docId = event.params.docId;
   return telegramProcessNotification({
-    kind: "billing",
-    docId,
-    notificationKey: telegramOperationNotificationKey(data, docId),
-    data,
-    eventId: event.id,
-    caption,
-    requirePhoto: isDigital
+    kind:"expense",docId,notificationKey:telegramOperationNotificationKey(data,docId),
+    sourceCollection:"driver_cashbox_operations",data,eventId:event.id,requirePhoto:false,
+    caption:expenseCaption(data,driverName,linked ? source.detail : "")
   });
 });
 
-// Each calendar trip emits one short notice, plus a same-day coincidence when needed.
-exports.notifyCalendarTrip = onDocumentCreated({
-  document: "trip_calendar/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, require("./calendar-notification").createCalendarNotifier({
-  db,notify:telegramProcessNotification,notificationKey:telegramOperationNotificationKey,compact:telegramCompact
-}));
-
-// Envía a Telegram cada gasto nuevo con la foto del comprobante.
-exports.notifyExpenseV2 = onDocumentCreated({
-  document: "gastos/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const data = await telegramNamedData(event.data?.data() || {});
-  const docId = telegramSafeText(event.params?.docId || event.data?.id);
-  if (data.suppressTelegram === true || data.isSimulated === true || data.createdBySimulation === true || data.verificationMode === "simulation") return {skipped:true};
-  const notes = telegramSafeText(data.notes || data.detalle || data.descripcion || data.observaciones);
-  const loadedAmount = Number(data.telegramExpenseLoadedAmount ?? telegramAmount(data) ?? 0);
-  const policyType = data.receiptFlowVersion === expensePolicy.version ? expensePolicy.find(data.expenseType) : null;
-  const expenseDetail = data.detail || notes || telegramExpenseType(data);
-  const caption = telegramCompact.expenseSummary({data,driverName:telegramDriverName(data),amount:loadedAmount,
-    dateLines:telegramDateTimeLines(data),
-    detail:policyType && expenseDetail !== policyType.label ? policyType.label + " · " + expenseDetail : expenseDetail});
-
-  return telegramProcessNotification({
-    kind: "expense",
-    docId,
-    notificationKey: telegramOperationNotificationKey(data, docId),
-    data,
-    eventId: event.id,
-    caption
-  });
-});
-
-// Envía a Telegram cada entrega de deuda registrada por el administrador.
-// Efectivo se informa como texto; transferencia incluye el comprobante.
-exports.notifyAdminDebtPaymentTelegramV1 = onDocumentCreated({
-  document: "deuda_pagos/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const data = event.data?.data() || {};
-  if (!isAdminDebtPayment(data)) {
-    return { skipped: true, reason: "not-an-admin-debt-payment" };
-  }
-
-  if (!(telegramAmount(data) > 0)) {
-    return { skipped: true, reason: "invalid-payment-amount" };
-  }
-
-  const settlement = await teamRealtimeBalanceForDriver(telegramDriverUid(data));
-  const payload = { ...data, telegramSettlementAfterBalance:Number(settlement.balance || 0) };
-  const docId = telegramSafeText(event.params?.docId || event.data?.id);
-  return telegramProcessNotification({
-    kind: "admin_debt_payment",
-    docId,
-    sourceCollection: "deuda_pagos",
-    sourceDocumentId: docId,
-    data:payload,
-    eventId: event.id,
-    caption: telegramSimpleFinancialText({
-      title:"CIERRE DE DEUDA REGISTRADO",
-      data:payload,
-      amount:telegramAmount(payload),
-      detail:telegramSafeText(payload.detail || payload.notes || payload.reason || "Cierre de deuda"),
-      balance:Number(settlement.balance || 0)
-    }),
-    requirePhoto: Boolean(telegramDirectPhotoUrl(payload))
-  });
-});
-
-// Avisa al registrar la deuda; la aceptación no duplica el aviso.
-exports.notifyAdminDriverDebtTelegramV1 = onDocumentWritten({
-  document: "deudas_choferes/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const before = event.data?.before?.exists ? (event.data.before.data() || {}) : null;
-  const after = event.data?.after?.exists ? (event.data.after.data() || {}) : null;
-  if (before || !after) return {skipped:true,reason:"not-a-new-debt"};
-  if (!isAdminDriverDebt(after) || after.deleted === true || after.isSimulated === true || after.createdBySimulation === true || after.verificationMode === "simulation" || after.suppressTelegram === true) return {skipped:true};
-  const data = await telegramNamedData(after);
-  const docId = telegramSafeText(event.params?.docId || event.data?.after?.id);
-  return telegramProcessNotification({
-    kind: "admin_driver_debt_created",
-    docId,
-    notificationKey:`${docId}_created`,
-    sourceCollection: "deudas_choferes",
-    sourceDocumentId: docId,
-    data,
-    eventId: event.id,
-    caption:telegramCompact.debtSummary({data,driverName:telegramDriverName(data),amount:telegramAmount(data),dateLines:telegramDateTimeLines(data)}),
-    requirePhoto: Boolean(telegramDirectPhotoUrl(data))
-  });
-});
-
-exports.notifyGroupDebtTelegram = onDocumentCreated({
-  document:'admin_audit/{docId}',region:TELEGRAM_FUNCTION_REGION,memory:'256MiB',timeoutSeconds:120,retry:true,
-  secrets:[TELEGRAM_BOT_TOKEN,TELEGRAM_CHAT_ID]
-}, async event => {
-  const data=event.data?.data();
-  if(data?.action!=='admin_group_debt_completed'||!Array.isArray(data.drivers)||!data.drivers.length||data.suppressTelegram)return;
-  const caption=telegramCompact.groupDebtSummary({data,dateLines:telegramDateTimeLines(data)});
-  // A large roster is sent in bounded parts rather than silently truncated.
-  const parts=[];let part='';for(const line of caption.split('\n')){if(part.length+line.length+1>900){parts.push(part);part='';}part+=(part?'\n':'')+line;}if(part)parts.push(part);
-  for(let i=0;i<parts.length;i++)await telegramProcessNotification({
-    kind:'admin_group_debt',docId:event.params.docId,notificationKey:`${event.params.docId}_${i}`,
-    sourceCollection:'admin_audit',sourceDocumentId:event.params.docId,data,eventId:event.id,
-    caption:parts[i],requirePhoto:i===0&&Boolean(telegramDirectPhotoUrl(data))
-  });
-});
-
-// Telegram grupal · cierres solicitados por chofer: gastos, caja chica y facturación.
-exports.notifyClosureTelegramGroupV1 = onDocumentWritten({
-  document: "cierres_semanales/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const before = event.data?.before?.exists ? (event.data.before.data() || {}) : null;
-  const after = event.data?.after?.exists ? await telegramNamedData(event.data.after.data() || {}) : null;
-  if (after?.isSimulated || after?.createdBySimulation || after?.verificationMode === "simulation" || after?.suppressTelegram) return {skipped:true};
-  if (!after) return { skipped:true, reason:"deleted" };
-  if (!closureTelegramAllowed(after)) return { skipped: true, reason: "not-an-operational-closure" };
-  const docId = telegramSafeText(event.params?.docId || event.data?.after?.id);
-  if (!before) {
-    return telegramProcessNotification({
-      kind: "closure", docId, sourceCollection:"cierres_semanales", sourceDocumentId:docId,
-      data:after, eventId:event.id, caption:telegramCompact.closureSummary({data:after,driverName:telegramDriverName(after),dateLines:telegramDateTimeLines(after)}), requirePhoto:Boolean(telegramDirectPhotoUrl(after))
-    });
-  }
-  if (!closureTelegramUpdateChanged(before, after)) return { skipped:true, reason:"no-meaningful-closure-change" };
-  const revisionKey = `${docId}_${Number(after.updatedAtMs || after.paidAmountTotal || Date.now())}_${telegramSafeText(after.status)}`;
-  return telegramProcessNotification({
-    kind:"closure_update", docId, notificationKey:revisionKey, sourceCollection:"cierres_semanales", sourceDocumentId:docId,
-    data:after, eventId:event.id, caption:telegramCompact.closureSummary({data:after,driverName:telegramDriverName(after),dateLines:telegramDateTimeLines(after)}), requirePhoto:Boolean(telegramDirectPhotoUrl(after))
-  });
-});
-
-async function notifyConfirmedAdminUberWeek(event) {
-  const before=event.data?.before?.exists?(event.data.before.data()||{}):{};
-  const after=event.data?.after?.exists?(event.data.after.data()||{}):null;
-  if(!after||after.driverConfirmationRequired!==true||!uberWeeklyPolicy.confirmed(after)||
-    after.driverConfirmedByUid!==after.driverUid||after.deleted===true||after.isDeleted===true||after.eliminado===true||
-    after.isSimulated===true||after.createdBySimulation===true||after.verificationMode==='simulation')
-    return {skipped:true,reason:'awaiting-driver-confirmation'};
-  if(uberWeeklyPolicy.confirmed(before))return {skipped:true,reason:'stage-not-changed'};
-  const docId=telegramSafeText(event.params?.docId||event.data?.after?.id);
-  const current=(await db.collection('uber_weekly_closures').doc(docId).get()).data();
-  if(!current||!uberWeeklyPolicy.confirmed(current)||current.inputFingerprint!==after.inputFingerprint||
-    current.deleted===true||current.isDeleted===true||current.eliminado===true)
-    return {skipped:true,reason:'deleted-or-replaced'};
-  // This stable key shares the existing transactional notification claim. A
-  // retry or a metadata update cannot send a second acceptance notification.
-  return telegramProcessNotification({kind:'uber',docId,notificationKey:`${docId}_driver_confirmed`,
-    sourceCollection:'uber_weekly_closures',sourceDocumentId:docId,data:after,eventId:event.id,
-    caption:uberTelegramText(after),requirePhoto:false});
-}
-
-// Telegram grupal · cierre semanal de Uber:
-// envío del chofer con foto y monto, y decisión final de David.
-exports.notifyUberClosureTelegramGroupV1 = onDocumentWritten({
-  document: "uber_weekly_closures/{docId}",
-  region: TELEGRAM_FUNCTION_REGION,
-  memory: "256MiB",
-  timeoutSeconds: 120,
-  retry: true,
-  secrets: [TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const before = event.data?.before?.exists ? (event.data.before.data() || {}) : {};
-  const after = event.data?.after?.exists ? (event.data.after.data() || {}) : null;
-  if (!after) return { skipped: true, reason: "deleted" };
-  if(after.settlementWorkflowVersion===uberWeeklyPolicy.WORKFLOW)return notifyConfirmedAdminUberWeek(event);
-  const role = telegramSafeText(after.createdByRole).toLowerCase();
-  if (role && role !== "driver" && role !== "chofer") return { skipped: true, reason: "not-driver-created" };
-  const beforeReview = telegramSafeText(before.reviewStatus || before.status).toLowerCase();
-  const review = telegramSafeText(after.reviewStatus || after.status).toLowerCase();
-  const workflow = telegramSafeText(after.settlementWorkflowVersion).toLowerCase();
-  const firstWrite = !event.data?.before?.exists;
-  const isV84Stage = workflow === "v84_driver_submission_admin_review" && [
-    "pending_admin_review", "approved", "rejected"
-  ].includes(review);
-  const isV82Stage = workflow === "v82_admin_driver_confirmation" && [
-    "pending_admin_breakdown", "awaiting_driver_confirmation", "approved", "rejected"
-  ].includes(review);
-  const isLegacyStage = ["pending", "pending_review", "no_data"].includes(review);
-  const isDirect = workflow === "v85_verified_direct" && review === "completed" && after.verifiedAutomatically === true;
-  if (!isV84Stage && !isV82Stage && !isLegacyStage && !isDirect) return { skipped:true, reason:"not-an-uber-notification-stage" };
-  if (!firstWrite && beforeReview === review) return { skipped:true, reason:"stage-not-changed" };
-
-  const docId = telegramSafeText(event.params?.docId || event.data?.after?.id);
-  const revisionKey = `${docId}_${review}_${Number(after.updatedAtMs || after.createdAtMs || Date.now())}`;
-  // En v84 la foto es necesaria para el PEDIDO inicial. La decisión de David
-  // se manda como texto para que una falla del adjunto nunca impida la confirmación.
-  const requirePhoto = isDirect || (isV84Stage
-    ? review === "pending_admin_review"
-    : review === "awaiting_driver_confirmation" || isLegacyStage && review !== "no_data");
-  let notificationData = after;
-  if (isDirect) {
-    const current = (await db.collection("uber_weekly_closures").doc(docId).get()).data();
-    if (!current || current.verifiedProofId !== after.verifiedProofId) return {skipped:true,reason:"deleted-or-replaced"};
-    const settlement = await teamRealtimeBalanceForDriver(telegramDriverUid(after));
-    notificationData = {...after,telegramSettlementAfterBalance:normalizedTelegramSettlement(settlement.balance)};
-  }
-  if (workflow === "v84_driver_submission_admin_review" && review === "approved") {
-    try {
-      const settlement = await teamRealtimeBalanceForDriver(telegramDriverUid(after));
-      const actualBalance = normalizedTelegramSettlement(settlement.balance);
-      const impact = uberTelegramSettlementImpact(after);
-      notificationData = {
-        ...after,
-        settlementBeforeAdminDecision:normalizedTelegramSettlement(actualBalance - impact),
-        telegramSettlementBeforeBalance:normalizedTelegramSettlement(actualBalance - impact),
-        settlementAfterAdminDecision:actualBalance,
-        telegramSettlementAfterBalance:actualBalance
-      };
-    } catch (error) {
-      console.warn("[telegram uber] No se pudo recalcular el saldo v84; se usa la vista guardada.", error?.code || error?.message || error);
-    }
-  }
-  if (workflow === "v82_admin_driver_confirmation" && ["awaiting_driver_confirmation", "approved"].includes(review)) {
-    try {
-      const settlement = await teamRealtimeBalanceForDriver(telegramDriverUid(after));
-      const actualBalance = normalizedTelegramSettlement(settlement.balance);
-      const impact = uberTelegramSettlementImpact(after);
-      notificationData = review === "awaiting_driver_confirmation"
-        ? {
-            ...after,
-            settlementBeforeAdminProposal:actualBalance,
-            projectedSettlementAfterBalance:normalizedTelegramSettlement(actualBalance + impact),
-            telegramSettlementAfterBalance:normalizedTelegramSettlement(actualBalance + impact)
-          }
-        : {
-            ...after,
-            settlementBeforeConfirmation:normalizedTelegramSettlement(actualBalance - impact),
-            telegramSettlementAfterBalance:actualBalance
-          };
-    } catch (error) {
-      console.warn("[telegram uber] No se pudo recalcular el saldo; se usa la vista guardada.", error?.code || error?.message || error);
-    }
-  }
-  return telegramProcessNotification({
-    kind: "uber",
-    docId,
-    notificationKey: revisionKey,
-    sourceCollection: "uber_weekly_closures",
-    sourceDocumentId: docId,
-    data: notificationData,
-    eventId: event.id,
-    caption: uberTelegramText(notificationData),
-    requirePhoto
-  });
-});
-
-
-
-// Telegram · cada solicitud de adelanto/préstamo.
-exports.notifyAdvanceTelegramV1 = onDocumentCreated({
-  document:"prestamos_operativos/{docId}", region:TELEGRAM_FUNCTION_REGION, memory:"256MiB", timeoutSeconds:120, retry:true,
-  secrets:[TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const data = event.data?.data() || {};
-  const docId = telegramSafeText(event.params?.docId || event.data?.id);
-  return telegramProcessNotification({ kind:"advance", docId, sourceCollection:"prestamos_operativos", sourceDocumentId:docId, data, eventId:event.id, caption:telegramAdvanceText(data), requirePhoto:false });
-});
-
-// Telegram · decisión del Admin sobre adelantos/préstamos pendientes.
-exports.notifyAdvanceDecisionTelegramV1 = onDocumentWritten({
-  document:"prestamos_operativos/{docId}", region:TELEGRAM_FUNCTION_REGION, memory:"256MiB", timeoutSeconds:120, retry:true,
-  secrets:[TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const before = event.data?.before?.exists ? (event.data.before.data() || {}) : null;
-  const after = event.data?.after?.exists ? (event.data.after.data() || {}) : null;
-  if (!before || !after) return { skipped:true, reason:"not-an-update" };
-  const beforeState = telegramSafeText(before.approvalStatus || before.status).toLowerCase();
-  const afterState = telegramSafeText(after.approvalStatus || after.status).toLowerCase();
-  if (beforeState === afterState) return { skipped:true, reason:"decision-not-changed" };
-  if (!/approved|active|rejected|rechaz/.test(afterState)) return { skipped:true, reason:"not-a-final-admin-decision" };
-  const docId = telegramSafeText(event.params?.docId || event.data?.after?.id);
-  const revisionKey = `${docId}_${afterState}_${Number(after.updatedAtMs || after.approvedAtMs || after.rejectedAtMs || Date.now())}`;
-  return telegramProcessNotification({
-    kind:"advance_decision", docId, notificationKey:revisionKey, sourceCollection:"prestamos_operativos", sourceDocumentId:docId,
-    data:after, eventId:event.id, caption:telegramAdvanceDecisionText(after), requirePhoto:false
-  });
-});
-
-// Telegram · acciones administrativas que no tienen una notificación propia en su colección.
-exports.notifyAdminAuditTelegramV1 = onDocumentCreated({
-  document:"admin_audit/{docId}", region:TELEGRAM_FUNCTION_REGION, memory:"256MiB", timeoutSeconds:120, retry:true,
-  secrets:[TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-}, async event => {
-  const data = event.data?.data() || {};
-  const action = normalized(data.action);
-  const allowed = new Set(["admin_create_driver","admin_update_driver","admin_delete_financial_movement","admin_modify_expense_amount","admin_modify_billing_amount","admin_annul_driver_debt"]);
-  if (!allowed.has(action)) return { skipped:true, reason:"covered-by-specific-notification-or-not-relevant", action };
-  const docId = telegramSafeText(event.params?.docId || event.data?.id);
-  return telegramProcessNotification({ kind:"admin_audit", docId, sourceCollection:"admin_audit", sourceDocumentId:docId, data, eventId:event.id, caption:telegramAdminAuditText(data), requirePhoto:false });
-});
+// Reemplaza las funciones ya desplegadas bajo sus nombres y rutas originales.
+const legacyCreated = document => onDocumentCreated({document,region:TELEGRAM_FUNCTION_REGION},skipLegacyTelegram);
+const legacyWritten = document => onDocumentWritten({document,region:TELEGRAM_FUNCTION_REGION},skipLegacyTelegram);
+exports.notifyCalendarTrip = legacyCreated("trip_calendar/{docId}");
+exports.notifyExpenseV2 = legacyCreated("gastos/{docId}");
+exports.notifyAdminDebtPaymentTelegramV1 = legacyCreated("deuda_pagos/{docId}");
+exports.notifyAdminDriverDebtTelegramV1 = legacyWritten("deudas_choferes/{docId}");
+exports.notifyGroupDebtTelegram = legacyCreated("admin_audit/{docId}");
+exports.notifyClosureTelegramGroupV1 = legacyWritten("cierres_semanales/{docId}");
+exports.notifyUberClosureTelegramGroupV1 = legacyWritten("uber_weekly_closures/{docId}");
+exports.notifyAdvanceTelegramV1 = legacyCreated("prestamos_operativos/{docId}");
+exports.notifyAdvanceDecisionTelegramV1 = legacyWritten("prestamos_operativos/{docId}");
+exports.notifyAdminAuditTelegramV1 = legacyCreated("admin_audit/{docId}");
 
 // Compatibilidad de despliegue: conserva los nombres de las funciones WhatsApp anteriores
 // pero las vuelve NO-OP. Así, un deploy normal reemplaza cualquier versión activa que

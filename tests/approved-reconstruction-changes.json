@@ -66,8 +66,8 @@
       "reason": "David autorizó cálculo Uber con política de billeteras vigente: panel admin comparte redondeo nuevo y conserva el modelo anterior cuando no hay nuevas semanas."
     },
     "previewDefinition": {
-      "hash": "c57389baacaa5feca1903342b5b0ac9d440cb33757d059a451a42cf8ade09a89",
-      "reason": "Regla aprobada: dos billeteras netas, reparto 50%, caja chica 10% bruto solo para movimientos nuevos; conserva ramas históricas. Pruebas period-policy, settlement-gross-flow y realtime-balance."
+      "hash": "5be9d34c0a80652f9b9958e71799c022cbe75b8315a63b20bc7f6f0d002b010d",
+      "reason": "La vista previa del gasto describe su registro en el saldo. Los avisos de Telegram solo corresponden al alta de servicios y gastos en la Caja del chofer."
     },
     "renderUberAccountPreview": {
       "hash": "677758224e3a10d8d47fb2d83c0817318d20a81ee1974479da891926c9f34950",
@@ -246,8 +246,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "c1c21c7047bed441a1f4bcba9c00f7bc8eeb000ad192b0444dbffe551063a62b",
-      "reason": "El chofer ingresa el monto de sus gastos mensuales. Su función de Caja usa el PIN para cerrar caja. Administración conserva su PIN para gastos fijos, la validación de comprobantes y la protección de los movimientos registrados."
+      "hash": "a9bc72a75521309250cacbe71eed8be3235ac353ea399af5e89b20a15a62af9a",
+      "reason": "La Caja envía a Telegram servicios y gastos. Los disparadores anteriores quedan inactivos. La factura se asocia al aviso original del servicio."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
@@ -258,8 +258,8 @@
       "reason": "Los avisos identifican el importe cobrado por el chofer y el reparto vigente sin inventar un medio de pago ni solicitar comprobante digital."
     },
     "functions/tests/telegram-trip-delivery.test.js": {
-      "hash": "0c6561d07d685184a784a09051167cbb554ac841004c8d2ead426dbd252e3043",
-      "reason": "Expectativas de textos solicitados; conserva concurrencia, reintentos y PDF autorizado."
+      "hash": "d731f72c65a412881219ea4ee28d0de7c55cfdcd337659d8c1e7d5a7bf4fa03c",
+      "reason": "Se comprueban el aviso único, el estado de la factura, el documento autorizado y los reintentos con eventos de cobro y autorización en cualquier orden."
     },
     "functions/tests/unified-main-preview-contract.test.js": {
       "hash": "fcf745e019425fa7a687ad359fb0cec51064d0dfa596f2cfd07b0bb933164e81",
@@ -318,8 +318,8 @@
       "reason": "Solicitud expresa del 01/11/2026: régimen IVA exento independiente con clase C, corte fiscal explícito, punto WSFE de exento y políticas nacional/internacional verificadas. No hereda activaciones de A/B ni del monotributo. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
     },
     "functions/telegram-trip-delivery.js": {
-      "hash": "d51c20820101433f0399aa13a964df3441e116f14d9c0029028c875a7d7f8bec",
-      "reason": "Solicitud expresa del 01/10/2026: factura A según receptor, habilitación fiscal pendiente visible y series independientes; se conservan cobros, saldos y cierres."
+      "hash": "1627593642d2b5bfc9d116168e1649421f345b653bab2bc87d9c774e4441626f",
+      "reason": "El mismo aviso de Caja muestra la evolución de la factura AFIP e incorpora únicamente el PDF autorizado al confirmar el servicio."
     },
     "functions/package.json": {
       "hash": "9ef6e777f2504ad48e2bdbbe7f0ae2477b747021519b70fc43b57de7139c4de3",
@@ -332,6 +332,14 @@
     "package-lock.json": {
       "hash": "05da0c8e2399ce5a12c6146897d29b7fbb4b9218168550eec58a69011b71d0b8",
       "reason": "Actualización únicamente de versión del paquete a 2.5.7 para IVA exento el 01/11/2026. Dependencias fijadas y sus integridades se conservan."
+    },
+    "functions/tests/client-idempotency-contract.test.js": {
+      "hash": "f3c94782c47290f8de7d954fde04c6fdcb042ed3f9982b41bd340bfddc92bde4",
+      "reason": "La prueba ejercita reintentos concurrentes de gastos de Caja y su copia administrativa. Verifica un único mensaje por gasto mediante las funciones desplegables."
+    },
+    "functions/tests/telegram-uber-notification-contract.test.js": {
+      "hash": "3bb55dd8201cde4e124e806eb7120e0b52640327abd03aa0a2ea1d6a255be588",
+      "reason": "La liquidación semanal de Uber se conserva. Su disparador histórico queda inactivo también ante eventos reenviados."
     }
   }
 }

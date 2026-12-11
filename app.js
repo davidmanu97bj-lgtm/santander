@@ -6,12 +6,12 @@ import {
   renderChargeRemisStep,
   readChargeRemisSelection,
   mountOpsSalidasBoard
-} from "./ops-salidas.js?v=20261002-retiro-disponibilidad";
+} from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261208-caja-compartida";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
 import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261210-ciclo";
-import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261208-campos-importe";
+import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261208-gastos-fijos';
 import { cashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
@@ -4693,7 +4693,7 @@ function previewDefinition(kind, amount, details = {}) {
       amountLabel: "Gasto total",
       impactLabel: "Compensación según quién pagó y a quién corresponde",
       delta: value * (details.expenseRate ?? -0.50),
-      notice: "Al confirmar el gasto impactará en el saldo y se enviará a Telegram.",
+      notice: "Al confirmar, el gasto se registrará en el saldo.",
       confirmLabel: "Confirmar gasto"
     },
     uber: {
@@ -6320,7 +6320,7 @@ $("driverCloseForm")?.addEventListener("submit", async event => {
         requestedAt: serverTimestamp(),
         createdAt: serverTimestamp()
       });
-      $("closeStatus").textContent = "Solicitud de cobro enviada a Telegram y al administrador. El saldo quedará equilibrado cuando se confirme el pago.";
+      $("closeStatus").textContent = "Solicitud de cobro enviada al administrador. El saldo quedará equilibrado cuando se confirme el pago.";
     }
     $("closeStatus").className = "status success";
     setTimeout(() => $("closeModal").classList.add("hidden"), 1500);

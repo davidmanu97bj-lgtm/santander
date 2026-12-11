@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import {createRequire} from 'node:module';
 import {MemoryStore} from '../tools/preview/memory-store.mjs';
 const require=createRequire(import.meta.url);
-const {registerAdminUberWeek,confirmAdminUberWeek,createAdminUberWeekFunction,createDriverConfirmAdminUberWeekFunction,adminUberConfirmationTelegramText}=require('../functions/admin-uber-weekly.js');
+const {registerAdminUberWeek,confirmAdminUberWeek,createAdminUberWeekFunction,createDriverConfirmAdminUberWeekFunction}=require('../functions/admin-uber-weekly.js');
 const policy=require('../functions/uber-weekly-policy.js');
 const {calculateTeamRealtimeSettlementBalance}=require('../functions/telegram-billing-balance.js');
 const {periodQuote,confirmPeriodClosure}=require('../functions/period-closure.js');
@@ -107,36 +105,4 @@ test('rechazado, eliminado o simulado no puede confirmarse',async()=>{
     db.data.set(path,{...result.record,...extra});const before=JSON.stringify([...db.data]);
     await assert.rejects(accept(db,result.id),/no está pendiente/);assert.equal(JSON.stringify([...db.data]),before);
   }
-});
-
-const indexSource=fs.readFileSync(new URL('../functions/index.js',import.meta.url),'utf8');
-const declaration=name=>{
-  const match=indexSource.match(new RegExp(`^(?:async )?function ${name}\\(`,'m'));
-  assert.ok(match,`missing ${name}`);
-  const tail=indexSource.slice(match.index),end=/^}\r?$/m.exec(tail);
-  return tail.slice(0,end.index+1);
-};
-test('Telegram espera aceptación, entrega sólo texto con caja/saldo y deduplica el evento',async()=>{
-  const db=new MemoryStore(),result=await register(db),pending=result.record;
-  const confirmed=(await accept(db,result.id)).record;
-  // Add document writes to the offline store to exercise the actual notification
-  // claim and delivery functions, replacing only the external send operation.
-  const reference=db.reference.bind(db);
-  db.reference=(...args)=>{const ref=reference(...args);ref.set=async(data,options)=>{db.data.set(ref.path,options?.merge?{...db.data.get(ref.path),...data}:data);};return ref;};
-  const sent=[];
-  const methods=['notifyConfirmedAdminUberWeek','uberTelegramText','telegramProcessNotification','telegramClaimNotification','telegramNotificationDocId','telegramSafeText'];
-  const context={db,uberWeeklyPolicy:policy,adminUberConfirmationTelegramText,Date,Intl,console,
-    FieldValue:{serverTimestamp:()=>new Date(),increment:value=>value,delete:()=>null},
-    TELEGRAM_NOTIFICATIONS_COLLECTION:'telegram_notifications',TELEGRAM_PROCESSING_LEASE_MS:120000,
-    telegramDriverName:data=>data.driverName,telegramDateTimeLines:()=>[],
-    telegramSendText:async text=>{sent.push(text);return {message_id:sent.length,chat:{id:'offline'}};},
-    telegramResolvePhotoUrl:async()=>{throw Error('photo must not be requested');}};
-  const notify=vm.runInNewContext(methods.map(declaration).join('\n')+'\nnotifyConfirmedAdminUberWeek',context);
-  const event=(before,after)=>({id:'event-test',params:{docId:result.id},data:{before:{exists:!!before,data:()=>before},after:{exists:!!after,data:()=>after}}});
-  assert.equal((await notify(event(null,pending))).skipped,true);assert.equal(sent.length,0);
-  const results=await Promise.all(Array.from({length:8},()=>notify(event(pending,confirmed))));
-  assert.equal(results.filter(row=>row.sent).length,1);assert.equal(sent.length,1);
-  for(const label of ['aceptado por el chofer','Efectivo:','Digital:','Total Uber:','Caja chica 10%:','1.000','Chofer debe','2.000'])assert.ok(sent[0].includes(label),label);
-  await notify(event(pending,confirmed));await notify(event(confirmed,{...confirmed,updatedAtMs:now+9000}));assert.equal(sent.length,1);
-  assert.match(indexSource,/if\(after\.settlementWorkflowVersion===uberWeeklyPolicy\.WORKFLOW\)return notifyConfirmedAdminUberWeek\(event\)/);
 });

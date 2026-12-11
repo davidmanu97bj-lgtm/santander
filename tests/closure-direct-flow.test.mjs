@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-const functions = readFileSync(new URL("../functions/index.js", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
 // El chofer ya no debe elegir manualmente quién paga a quién.
@@ -39,12 +38,5 @@ assert.match(app, /approveDriverClosurePayment/);
 assert.match(app, /transaction\.set\(paymentRef/);
 assert.match(app, /paymentMethod, metodoPago:paymentMethod/);
 assert.match(app, /advanceRepaymentAmount:0/);
-
-// Telegram recibe pago/cobro, alias, CUIT y foto cuando existe comprobante.
-assert.match(functions, /SOLICITUD DE COBRO DEL CHOFER/);
-assert.match(functions, /PAGO DE CIERRE SOLICITADO/);
-assert.match(functions, /Alias para cobrar:/);
-assert.match(functions, /CUIT del titular:/);
-assert.match(functions, /requirePhoto:Boolean\(telegramDirectPhotoUrl\(after\)\)/);
 
 console.log("closure-direct-flow: ok");

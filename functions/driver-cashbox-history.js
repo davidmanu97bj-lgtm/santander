@@ -12,6 +12,11 @@ const validCents = value => Number.isSafeInteger(value) && value >= 0;
 const expenseLabels = {lavadero:'Lavadero',combustible:'Nafta',otro:'Otro'};
 const clean = value => typeof value === 'string' ? value.trim().slice(0,300) : '';
 
+function cashboxExpenseLabel(category) {
+  return cashboxMonthlyExpenses.find(expense=>expense.category===category)?.label ||
+    (Object.hasOwn(expenseLabels,category) ? expenseLabels[category] : expensePolicy.find(category)?.label) || 'Gasto';
+}
+
 function decodeHistoryCursor(value) {
   if (value == null) return null;
   if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,400}$/.test(value)) {
@@ -62,8 +67,7 @@ function movementView(entry,source) {
   }
   if (kind === 'income') return {...item,description:clean(source?.detail) || 'Ingreso de Caja',amount:row.amountCents/100};
   const category = typeof row.category === 'string' && documentId.test(row.category) ? row.category : '';
-  const label = cashboxMonthlyExpenses.find(expense=>expense.category===category)?.label ||
-    (Object.hasOwn(expenseLabels,category) ? expenseLabels[category] : expensePolicy.find(category)?.label) || 'Gasto';
+  const label = cashboxExpenseLabel(category);
   return {...item,description:clean(source?.detail) || label,amount:-row.amountCents/100,...(category ? {category} : {})};
 }
 
@@ -100,4 +104,4 @@ async function driverCashboxHistory(tx,db,uid,cycleId,cursor) {
   return {cycleId,items,nextCursor,...(reset ? {reset:true} : {})};
 }
 
-module.exports = {decodeHistoryCursor,driverCashboxHistory};
+module.exports = {decodeHistoryCursor,driverCashboxHistory,cashboxExpenseLabel};
