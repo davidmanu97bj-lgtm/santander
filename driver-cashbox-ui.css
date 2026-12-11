@@ -24,10 +24,11 @@
 #driverCashbox .cb-way { border:1px solid #d4dfd7; border-radius:11px; }
 #driverCashbox .cb-place { position:relative; display:flex; align-items:center; gap:10px; padding:8px 10px; min-height:55px; }
 #driverCashbox .cb-location + .cb-location .cb-place::before { content:""; position:absolute; top:0; left:39px; right:12px; border-top:1px solid #e4e9e6; }
-#driverCashbox .cb-place > div { flex:1; min-width:0; }
+#driverCashbox .cb-place > div { flex:1; min-width:0; display:grid; gap:6px; }
 #driverCashbox .cb-place-icon { display:flex; color:#297352; }
 #driverCashbox label { display:block; color:#485d50; margin:0; font-weight:600; font-size:12px; }
-#driverCashbox .cb-place input { display:block; width:100%; height:auto; min-height:24px; padding:0; background:none; border:0; border-radius:2px; box-shadow:none; color:#203c2b; font-size:16px; }
+#driverCashbox .cb-place input { display:block; box-sizing:border-box; width:100%; min-width:0; height:auto; min-height:28px; padding:2px 8px; background:none; border:0; border-radius:6px; box-shadow:none; color:#203c2b; font-size:16px; }
+#driverCashbox .cb-place input:focus-visible { outline-offset:-2px; }
 #driverCashbox .cb-place input::placeholder { color:#64756b; opacity:1; }
 #driverCashbox .cb-search, #driverCashbox .cb-secondary { min-height:34px; border:1px solid #b9cdbf; border-radius:8px; padding:4px 8px; background:#f5f9f6; color:#244c38; font-size:12px; font-weight:600; }
 #driverCashbox .cb-matches:empty { display:none; }
@@ -141,7 +142,7 @@
   #driverCashbox .cb-card { padding-block:8px; margin-bottom:6px; }
   #driverCashbox .cb-card > :is(h1,h2) { margin-bottom:5px; }
   #driverCashbox :is(h1,.cb-new-expense h2,.cb-history h2) { font-size:24px; }
-  #driverCashbox .cb-place { min-height:44px; padding-block:3px; }
+  #driverCashbox .cb-place { min-height:44px; padding-block:6px; }
   #driverCashbox .cb-row { min-height:25px; }
   #driverCashbox .cb-subtotal { margin-top:3px; padding-block:2px; }
   #driverCashbox .cb-balance { margin-top:2px; padding-block:4px; }
@@ -149,6 +150,12 @@
   #driverCashbox .cb-card.cb-history { padding:0; margin-bottom:0; }
   #driverCashbox .cb-history > h2 { margin:0; }
   #driverCashbox .cb-history h2 button { min-height:44px; padding-block:5px; }
+}
+
+@media (max-width:600px) and (max-height:700px) and (orientation:portrait) {
+  #driverCashbox .cb-place { padding-block:4px; }
+  #driverCashbox .cb-place > div { gap:4px; }
+  #driverCashbox .cb-place input { min-height:24px; }
 }
 
 @media (max-width:600px) and (max-height:660px) and (orientation:portrait) {
