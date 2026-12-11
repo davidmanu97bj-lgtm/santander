@@ -27,6 +27,16 @@ try {
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
   const cb = name => page.locator('[data-cb="'+name+'"]');
   const expenseDialog = cb('expenseDialog');
+  const serviceDialog = p => p.getByRole('dialog',{name:'Nuevo servicio',exact:true});
+  async function closeServiceWindow(p) {
+    const dialog=serviceDialog(p);
+    await dialog.getByRole('button',{name:'Cerrar ventana de nuevo servicio'}).tap();
+    await dialog.waitFor({state:'hidden'});
+  }
+  async function reloadCashbox() {
+    await page.reload();
+    await closeServiceWindow(page);
+  }
   let historyImports=0;
   page.on('request',request=>{if(new URL(request.url()).pathname.endsWith('/driver-cashbox-history.js')) historyImports++;});
   await page.addInitScript(()=>{
@@ -143,6 +153,26 @@ try {
   }
   await expectText('net','$0');
   await expectShareHidden();
+  const welcome=serviceDialog(page);
+  await welcome.waitFor();
+  assert.equal(await welcome.evaluate(el=>el.matches(':modal') &&
+    !document.activeElement.matches('input,textarea,[contenteditable="true"]')),true,'La Caja abre sin enfocar un campo de texto');
+  await cb('origin').fill('aeropuerto iguazu');
+  await cb('originMatches').getByRole('option',{name:/Aeropuerto Internacional de Puerto Iguazú.*catálogo/}).tap();
+  await cb('destination').fill('terminal de omnibus');
+  await cb('destinationMatches').getByRole('option',{name:/Terminal de Ómnibus de Puerto Iguazú.*catálogo/}).tap();
+  await expectText('km','20,2 km · Catálogo local');
+  await cb('amount').fill('7250');
+  const selectedOrigin=await cb('origin').inputValue(), selectedDestination=await cb('destination').inputValue();
+  assert.equal(await welcome.getByRole('button',{name:'Confirmar cobro'}).isEnabled(),true);
+  await page.touchscreen.tap(2,2);
+  await welcome.waitFor({state:'hidden'});
+  assert.equal(await page.locator('#driverCashbox > .cb-header + [data-cb="serviceCard"]').isVisible(),true);
+  assert.equal(await cb('origin').inputValue(),selectedOrigin);
+  assert.equal(await cb('destination').inputValue(),selectedDestination);
+  assert.equal(await cb('amount').inputValue(),'7.250');
+  await expectText('km','20,2 km · Catálogo local');
+  await cb('originClear').tap();
   await expectCashboxFits();
   assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
   assert.equal(await cb('expenseEntryAmount').isVisible(),false);
@@ -249,6 +279,7 @@ try {
   await second.locator('#user').fill('prueba');
   await second.locator('#pass').fill('explora-prueba');
   await second.locator('#loginBtn').click();
+  await closeServiceWindow(second);
   const otherShows=(key,value)=>second.waitForFunction(([key,value])=>
     document.querySelector('[data-cb="'+key+'"]').textContent.replace(/\s/g,'')===value,[key,value]);
   await otherShows('net','$0');
@@ -278,7 +309,7 @@ try {
   await expectText('driverShare','$20.000');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-positiva.png'),fullPage:true});
-  await page.reload();
+  await reloadCashbox();
   await expectText('driverShare','$20.000');
   await expenses(80000,true);
   await expectText('net','−$40.000');
@@ -302,7 +333,7 @@ try {
   await expectShareHidden();
   await otherShows('net','$0');
   assert.equal(await cb('close').isDisabled(),true);
-  await page.reload();
+  await reloadCashbox();
   await expectText('revenue','$0');
   const result = await page.request.post(base+'/__preview__/api',{data:{action:'inspect'}});
   const {records} = await result.json();
@@ -317,7 +348,7 @@ try {
   const driverCashbox = backend.driverCashbox;
   mock.method(backend,'driverCashbox',options => driverCashbox({...options,now:testTime}));
   await page.clock.setFixedTime(new Date(testTime));
-  await page.reload();
+  await reloadCashbox();
   const monthlyExpenses = [
     ['canon','Cannon',154321],['seguro_auto','Seguro',62341],['patente','Patente',43210],
     ['licencia','Licencia',27450],['seguro_vida','Vida',13987],['monotributo','Monotributo',21675]
@@ -364,7 +395,7 @@ try {
   await expenseDialog.waitFor({state:'hidden'});
   await expectText('expenses','−$53.275');
   await expectMonthlyState('seguro_auto',true);
-  await page.reload();
+  await reloadCashbox();
   await expectText('net','−$53.275');
   await expectShareHidden();
   assert.equal(await seguro.isDisabled(),true);
@@ -373,14 +404,14 @@ try {
   await cb('confirmClose').tap();
   await expectText('net','$0');
   await expectShareHidden();
-  await page.reload();
+  await reloadCashbox();
   for (const key of ['revenue','expenses','net']) await expectText(key,'$0');
   await expectShareHidden();
   await expectMonthlyState('seguro_auto',true);
 
   testTime = Date.UTC(2031,0,12,15);
   await page.clock.setFixedTime(new Date(testTime));
-  await page.reload();
+  await reloadCashbox();
   for (const [category,label,value] of monthlyExpenses) {
     await expectMonthlyState(category,false);
     const field=await openExpense(category,label);
@@ -411,7 +442,12 @@ try {
   await service(currentExpenses);
   await expectText('net','$0');
   await expectShareHidden();
+  await page.reload();
+  await welcome.waitFor();
   await service(10000);
+  await welcome.getByText('EXITOSO',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await welcome.waitFor({state:'hidden'});
   await expectText('net','+$10.000');
   await cb('balance').waitFor({state:'visible'});
   await expectText('direction','Tu parte');
