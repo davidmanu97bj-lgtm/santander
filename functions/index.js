@@ -598,7 +598,9 @@ async function telegramClaimNotification(kind, notificationKey, sourceCollection
     const snap = await transaction.get(ref);
     const current = snap.exists ? (snap.data() || {}) : {};
     if (current.status === "sent") return false;
-    if (current.status === "processing" && Number(current.updatedAtMs || 0) > nowMs - TELEGRAM_PROCESSING_LEASE_MS) return false;
+    if (current.status === "processing" && Number(current.updatedAtMs || 0) > nowMs - TELEGRAM_PROCESSING_LEASE_MS) {
+      throw new Error("TELEGRAM_NOTIFICATION_BUSY");
+    }
     transaction.set(ref, {
       type: kind,
       sourceDocumentId: telegramSafeText(sourceDocumentId),
@@ -723,7 +725,7 @@ async function telegramProcessNotification({
     sourceDocumentId,
     eventId
   );
-  if (!claimed) return { skipped: true, reason: "already-processed-or-processing" };
+  if (!claimed) return { skipped: true, reason: "already-processed" };
   try {
     let photoUrl = "";
     let message = null;
