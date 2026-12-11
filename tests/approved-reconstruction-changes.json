@@ -246,7 +246,7 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "cb001a87bb6f3007e39402bbc2944b057567cd36267aea3f087786fcf719cd90",
+      "hash": "a9bc72a75521309250cacbe71eed8be3235ac353ea399af5e89b20a15a62af9a",
       "reason": "La Caja envía a Telegram servicios y gastos. Los disparadores anteriores quedan inactivos. La factura se asocia al aviso original del servicio."
     },
     "functions/telegram-billing-balance.js": {
@@ -334,7 +334,7 @@
       "reason": "Actualización únicamente de versión del paquete a 2.5.7 para IVA exento el 01/11/2026. Dependencias fijadas y sus integridades se conservan."
     },
     "functions/tests/client-idempotency-contract.test.js": {
-      "hash": "28ab6ca49abb43cb3c80b3772e1cb3532c79d1c728868fc6812dac6a3251dc80",
+      "hash": "f3c94782c47290f8de7d954fde04c6fdcb042ed3f9982b41bd340bfddc92bde4",
       "reason": "La prueba ejercita reintentos concurrentes de gastos de Caja y su copia administrativa. Verifica un único mensaje por gasto mediante las funciones desplegables."
     },
     "functions/tests/telegram-uber-notification-contract.test.js": {
