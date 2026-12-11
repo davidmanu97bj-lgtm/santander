@@ -38,7 +38,8 @@ export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}
     const description = document.createElement('button');
     description.type = 'button';
     description.className = 'cb-history-description';
-    const fullDescription = item.kind === 'expense' && item.description !== 'Gasto' ? 'Gasto · '+item.description : item.description;
+    const label = item.category === 'licencia' && item.description === 'Licencia' ? 'Habilitación' : item.description;
+    const fullDescription = item.kind === 'expense' && label !== 'Gasto' ? 'Gasto · '+label : label;
     description.textContent = item.destination ? shortDestination(item.destination,item.destinationCountry) : fullDescription;
     description.title = fullDescription;
     description.setAttribute('aria-label',fullDescription);

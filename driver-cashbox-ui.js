@@ -1,5 +1,5 @@
 import {todayKey} from './calendar-core.js';
-import {cashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
+import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 
 const pesos = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
 const formatAmount = value => '$ ' + pesos.format(Math.abs(value));
@@ -228,7 +228,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let closeBase, expenseSelection = null;
   const categoryControls = [];
   const regularItems = Object.entries(regularExpenseLabels).map(([category,label]) => ({category,label}));
-  for (const [items,group] of [[regularItems,refs.dailyExpenseOptions],[cashboxMonthlyExpenses,refs.monthlyExpenseOptions]]) {
+  for (const [items,group] of [[regularItems,refs.dailyExpenseOptions],[selectableCashboxMonthlyExpenses,refs.monthlyExpenseOptions]]) {
     group.replaceChildren();
     for (const {category,label} of items) {
       const button = document.createElement('button');
@@ -621,7 +621,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     try {
       // A failed ES module URL can stay failed for the document's lifetime in Safari.
       const retry = historyImportFailures ? '&retry='+historyImportFailures : '';
-      historyModule ||= import('./driver-cashbox-history.js?v=20261210-ciclo'+retry).catch(error => {
+      historyModule ||= import('./driver-cashbox-history.js?v=20261211-mensuales'+retry).catch(error => {
         historyModule = null;
         historyImportFailures++;
         throw error;

@@ -19,7 +19,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>import("./login-entry.js?v=20261206-ingreso");</script>
   <script type="module" src="./mobile-viewport.js?v=20261208-campos-importe"></script>
-<link rel="modulepreload" href="./app.js?v=20261211-avisos" />
+<link rel="modulepreload" href="./app.js?v=20261211-mensuales" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -135,7 +135,7 @@
   <link rel="stylesheet" href="./admin-workspace.css?v=20261208-caja-compartida" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261211-foco-origen" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261211-mensuales" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -286,9 +286,10 @@
       <section class="cb-card cb-new-expense" aria-labelledby="cbNewExpenseTitle">
         <h2 id="cbNewExpenseTitle">Nuevo gasto</h2>
         <div data-cb="expenseCategories">
-          <div class="cb-expense-options" data-cb="dailyExpenseOptions" role="group" aria-label="Gastos habituales"></div>
-          <p class="cb-field-note">Una vez por mes</p>
-          <div class="cb-expense-options" data-cb="monthlyExpenseOptions" role="group" aria-label="Gastos mensuales"></div>
+          <p id="cbDailyExpenseLabel" class="cb-expense-group-label">Gastos habituales</p>
+          <div class="cb-expense-options" data-cb="dailyExpenseOptions" role="group" aria-labelledby="cbDailyExpenseLabel"></div>
+          <p id="cbMonthlyExpenseLabel" class="cb-field-note cb-expense-group-label">Gastos fijos mensuales</p>
+          <div class="cb-expense-options" data-cb="monthlyExpenseOptions" role="group" aria-labelledby="cbMonthlyExpenseLabel"></div>
         </div>
         <dialog id="cbExpenseDialog" data-cb="expenseDialog" class="cb-expense-dialog" aria-labelledby="cbExpenseEntryTitle">
           <form data-cb="expenseEntryForm" id="cbExpenseEntry" class="cb-close-form cb-expense-entry" autocomplete="off" novalidate>
@@ -976,6 +977,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-<script type="module" src="./app.js?v=20261211-avisos"></script>
+<script type="module" src="./app.js?v=20261211-mensuales"></script>
 </body>
 </html>
