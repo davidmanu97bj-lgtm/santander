@@ -18,8 +18,8 @@
   <link rel="modulepreload" href="./auth-session.js?v=20260914-web-only-1" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>import("./login-entry.js?v=20261206-ingreso");</script>
-  <script type="module" src="./mobile-viewport.js?v=20261211-servicio"></script>
-<link rel="modulepreload" href="./app.js?v=20261211-servicio" />
+  <script type="module" src="./mobile-viewport.js?v=20261208-campos-importe"></script>
+<link rel="modulepreload" href="./app.js?v=20261210-ciclo" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -135,7 +135,7 @@
   <link rel="stylesheet" href="./admin-workspace.css?v=20261208-caja-compartida" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261211-servicio" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261208-gastos-compactos" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -235,8 +235,8 @@
         <img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
         <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div><strong data-cb="name"></strong><span>Chofer · <button data-cb="logout" class="cb-text" type="button">Salir</button></span></div></div>
       </header>
-      <section class="cb-card" data-cb="serviceCard">
-        <h1 id="cbServiceTitle" data-cb="serviceTitle" tabindex="-1">Nuevo servicio</h1>
+      <section class="cb-card">
+        <h1 id="cbServiceTitle">Nuevo servicio</h1>
         <form data-cb="serviceForm" novalidate>
           <div class="cb-way">
             <div class="cb-location" data-cb="originField">
@@ -266,9 +266,6 @@
         </form>
         <div data-cb="serviceNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </section>
-      <dialog id="cbServiceDialog" data-cb="serviceDialog" class="cb-service-dialog" aria-labelledby="cbServiceTitle">
-        <button data-cb="dismissService" class="cb-dismiss-service" type="button" aria-label="Cerrar ventana de nuevo servicio" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
-      </dialog>
       <section class="cb-card cb-wallet" aria-labelledby="cbWalletTitle">
         <h2 id="cbWalletTitle"><svg aria-hidden="true"><use href="#cb-wallet"/></svg> Mi caja</h2>
         <div class="cb-row"><span>Recaudación total</span><strong data-cb="revenue">—</strong></div>
@@ -979,6 +976,6 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-<script type="module" src="./app.js?v=20261211-servicio"></script>
+<script type="module" src="./app.js?v=20261210-ciclo"></script>
 </body>
 </html>

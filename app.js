@@ -10,7 +10,7 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261208-caja-compartida";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261211-servicio";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261210-ciclo";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261208-campos-importe";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261208-gastos-fijos';
 import { cashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261208-gastos-fijos';
@@ -6915,21 +6915,14 @@ function initializeTourismSelector(part, view) {
   });
   listen(input,"focus",searchPlaces);
   const field=view?.field || input.closest(".tourism-location-field");
-  const closeWhenOutside=event=>{
-    // WebKit may focus the containing dialog between touchend and the option's click.
-    if(event.type==="focusin" && event.target.matches("dialog[open]") && event.target.contains(field))return;
-    if(!field.contains(event.target))closeMatches();
-  };
+  const closeWhenOutside=event=>{if(!field.contains(event.target))closeMatches();};
   // Un desenfoque táctil puede llegar antes del click y sin relatedTarget.
   // Cerrar por la interacción exterior conserva la opción hasta seleccionarla.
   listen(document,"pointerdown",closeWhenOutside);
   listen(document,"focusin",closeWhenOutside);
   listen(input,"keydown",event=>{
     if(event.key==="ArrowDown"&&matches.querySelector("button")){event.preventDefault();matches.querySelector("button").focus();}
-    if(event.key==="Escape"){
-      if(input.getAttribute("aria-expanded")==="true" && field.closest("dialog[open]"))event.preventDefault();
-      closeMatches();
-    }
+    if(event.key==="Escape")closeMatches();
   });
   listen(matches,"keydown",event=>{
     const options=[...matches.querySelectorAll("button")];

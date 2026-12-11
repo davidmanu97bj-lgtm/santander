@@ -84,19 +84,6 @@
   border-radius:18px; background:#fff; color:#182820; box-shadow:0 18px 54px #102b1d35;
 }
 #driverCashbox .cb-expense-dialog::backdrop { background:rgb(65 65 65 / 52%); }
-#driverCashbox .cb-service-dialog {
-  position:fixed; inset:auto 0; top:calc(var(--explora-viewport-top,0px) + var(--explora-visible-height,100dvh) / 2);
-  transform:translateY(-50%); width:min(424px,calc(100% - 32px)); max-height:calc(var(--explora-visible-height,100dvh) - 32px);
-  margin:0 auto; padding:0; border:0; border-radius:18px; overflow:auto; overscroll-behavior:contain;
-  background:#fff; color:inherit; box-shadow:0 18px 54px #102b1d35;
-}
-#driverCashbox .cb-service-dialog::backdrop { background:rgb(65 65 65 / 52%); }
-#driverCashbox .cb-service-dialog > .cb-card { margin:0; padding:18px; }
-#driverCashbox .cb-service-dialog h1 { padding-inline-end:40px; }
-#driverCashbox .cb-dismiss-service {
-  position:absolute; inset:4px 4px auto auto; display:grid; place-items:center; width:44px; height:44px;
-  padding:0; border:0; border-radius:50%; background:transparent; color:#485d50;
-}
 #driverCashbox .cb-expense-dialog .cb-expense-entry { margin:0; padding:0; border:0; }
 #driverCashbox .cb-expense-dialog label { font-size:16px; }
 #driverCashbox .cb-expense-dialog .cb-notice button { display:none; }
