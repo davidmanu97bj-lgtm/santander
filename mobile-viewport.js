@@ -47,9 +47,9 @@ if (viewport) {
       let bottom = viewport.offsetTop+viewport.height-space;
       let start = rect.top, end = rect.bottom;
       const expense = field.closest('#cbExpenseEntry');
-      const dialog = expense?.closest('dialog[open]');
+      const dialog = field.closest('#cbExpenseDialog[open], #cbServiceDialog[open]');
       const scroller = modalField ? modalScroller(field, modal) : dialog || (form.id==='loginScreen' ? form : window);
-      if (modalField) {
+      if (modalField || dialog?.id === 'cbServiceDialog') {
         const bounds = scroller.getBoundingClientRect();
         top = Math.max(top,bounds.top+8);
         bottom = Math.min(bottom,bounds.bottom-8);

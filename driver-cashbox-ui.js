@@ -355,6 +355,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     clearRoute();
   }
   function restore(op) {
+    if (op.action !== 'service') dismissService();
     if (expenseSelection) clearExpenseEntry();
     if (op.action === 'service') {
       for (const part of ['origin','destination']) { selected[part]=op[part]; pickers[part].select(op[part]); }
@@ -428,6 +429,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   function paint(state) {
     const {snapshot,pending,busy} = state;
+    if (state.feedback?.action === 'get' && state.feedback.kind === 'error') dismissService();
     if (refs.historyDialog.open && snapshot && acceptHistoryCycle(snapshot.cycleId)) {
       historyView?.observe(snapshot);
     }
@@ -662,10 +664,35 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     enteringPin=false; refs.closePin.value='';
     session.close(pin,closeBase);
   });
+  function dismissService(focusTitle=false) {
+    if (!refs.serviceDialog.open) return;
+    refs.serviceDialog.close();
+    refs.serviceDialog.before(refs.serviceCard);
+    if (focusTitle) refs.serviceTitle.focus({preventScroll:true});
+  }
+  let startedOnBackdrop = false;
+  bind(refs.serviceDialog,'pointerdown',event => {
+    startedOnBackdrop = event.target === refs.serviceDialog;
+  });
+  bind(refs.serviceDialog,'click',event => {
+    if (startedOnBackdrop && event.target === refs.serviceDialog) dismissService(true);
+  });
+  bind(refs.serviceDialog,'cancel',event => {
+    event.preventDefault();
+    dismissService(true);
+  });
+  bind(refs.dismissService,'click',() => dismissService(true));
   refs.name.textContent = name;
   resetService();
   clearExpenseEntry();
   root.hidden = false;
+  // The app shell becomes visible in the same turn that mounts the driver's view.
+  const serviceFrame = requestAnimationFrame(() => {
+    const {pending,feedback} = session.state;
+    if (!active() || (pending && pending.action !== 'service') || (feedback?.kind === 'error' && feedback.action === 'get')) return;
+    refs.serviceDialog.append(refs.serviceCard);
+    refs.serviceDialog.showModal();
+  });
   refreshExpenseDay();
   if ('IntersectionObserver' in window) {
     expenseObserver = new IntersectionObserver(entries => {
@@ -685,6 +712,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   startWatch();
   session.load().then(watchConfirmed);
   return {dispose() {
+    cancelAnimationFrame(serviceFrame);
+    dismissService();
     stopWatching?.();
     clearTimeout(noticeTimer);
     clearTimeout(dayTimer);
