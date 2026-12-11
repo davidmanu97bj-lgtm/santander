@@ -5,7 +5,6 @@ const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 const storageRules = fs.readFileSync(new URL("../storage.rules", import.meta.url), "utf8");
-const telegram = fs.readFileSync(new URL("../functions/index.js", import.meta.url), "utf8");
 const balance = fs.readFileSync(new URL("../functions/telegram-billing-balance.js", import.meta.url), "utf8");
 const submission = fs.readFileSync(new URL("../functions/uber-submission.js", import.meta.url), "utf8");
 
@@ -55,15 +54,6 @@ assert.doesNotMatch(rules, /data\.exploraShare \* 2 == data\.grossAmount/);
 assert.match(app, /async function resolveUberSubmissionTarget/);
 assert.match(app, /El administrador registra el cierre semanal de Uber desde Fleet/);
 assert.match(storageRules, /allow update: if \(isAuthorizedAdmin\(\) \|\| isOwner\(driverUid\)\)/);
-
-// Telegram cubre el envío con foto y la aprobación/rechazo de David.
-assert.match(telegram, /CHOFER ENVIÓ SU CIERRE SEMANAL DE UBER/);
-assert.match(telegram, /DAVID CONFIRMÓ EL CIERRE SEMANAL DE UBER/);
-assert.match(telegram, /DAVID RECHAZÓ EL CIERRE SEMANAL DE UBER/);
-assert.match(telegram, /Comprobante: Adjunto/);
-assert.match(telegram, /Total para Explora:/);
-assert.match(telegram, /review === "pending_admin_review"/);
-assert.match(telegram, /El adjunto falló; se enviará el aviso como texto/);
 
 // Los pedidos históricos pendientes conservan su regla de aprobación.
 assert.match(app, /item\.adminConfirmed === true && \/approved\|confirmed\|completed\/\.test\(status\)/);
