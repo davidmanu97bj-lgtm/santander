@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "78fce35553351d3a59b17ff59ee01bf9243b3c11f4570a1497c6bba2734772ef",
-      "reason": "Informa importes por medio y correcciones. Al tocar el aviso, abre el cierre en la sesión real y evita las pestañas de prueba."
+      "hash": "b8d5bc18cd243a7b21d3651164dbc81d49f4045ec274c4c4e61e1ff6a5a8d6dc",
+      "reason": "Actualiza la caché para ocultar el cierre con déficit y mostrar Movimientos en relieve. Conserva los avisos de cierre y corrección en la sesión real."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
