@@ -21,7 +21,7 @@ test('valida el tipo, el peso y los archivos sin formato declarado por iOS',asyn
   await assert.rejects(remittanceProof(new File([],'pago.pdf')),/vacío/);
 });
 
-function popup(t,submit,toDavid=200000) {
+function popup(t,submit,toDavid=200000,sampleProof) {
   class Element {
     children=new Map();
     value='';
@@ -46,13 +46,14 @@ function popup(t,submit,toDavid=200000) {
   }
   const root=new Element();
   let closures=0;
-  const handle=openRemittance({root,submit,name:'Gisela',snapshot:{toDavid},onClose:()=>closures++});
+  const handle=openRemittance({root,submit,name:'Gisela',snapshot:{toDavid},sampleProof,onClose:()=>closures++});
   const get=s=>root.dialog.querySelector(s);
   const row=key=>{
     const field=s=>get(`[data-method="${key}"]`).querySelector(s);
     const amount=field('.money-input'),picker=field('[type="file"]');
     return {
       amount,fill:field('[data-fill]').onclick,remove:field('[data-remove]').onclick,
+      choose:field('[data-attach]').onclick,
       type(value){amount.value=value;amount.oninput({});},
       attach(proof){picker.files=[proof];return picker.onchange();}
     };
@@ -61,6 +62,19 @@ function popup(t,submit,toDavid=200000) {
     send:get('button[type="submit"]'),submit:()=>get('form').onsubmit({preventDefault(){}}),
     closed:()=>closures};
 }
+
+test('en la prueba se rinde con un comprobante de ejemplo sin acceder a las fotos',async t=>{
+  const requests=[];
+  const ui=popup(t,data=>requests.push(data),200000,()=>new File(['Ejemplo'],'Comprobante de prueba'));
+  assert.equal(ui.get('#cbRemittanceTitle').textContent,'Rendición de prueba');
+  ui.deposit.fill();
+  assert.ok(ui.send.disabled);
+  ui.deposit.choose();
+  assert.equal(ui.send.disabled,false);
+  await ui.submit();
+  assert.equal(requests[0].depositFile.name,'Comprobante de prueba');
+  assert.equal(requests[0].depositCents,20000000);
+});
 
 test('divide $200.000 en $130.000 y $70.000 y exige un comprobante por medio',async t=>{
   const requests=[];

@@ -10,10 +10,27 @@ test('la entrada actual carga app.js, estilos, manifest y registra su service wo
   validateProject();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
-  assert.match(html, /<script[^>]*type="module"[^>]*src="\.\/app\.js(?:\?[^\"]*)?"/);
+  assert.match(html, /<script type="module">\s*if \(isRentalPractice\)[\s\S]*?else\s*\{\s*import\("\.\/app\.js(?:\?[^"]*)?"\)/);
   assert.match(html, /href="\.\/styles\.css(?:\?[^\"]*)?"/);
   assert.match(html, /rel="manifest" href="\.\/manifest\.json(?:\?[^\"]*)?"/);
   assert.match(app, /serviceWorker\.register\("\.\/service-worker\.js"\)/);
+});
+
+test('el chofer de alquiler entra por la app sin ejecutar el login ni la sesión real', async () => {
+  const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+  const scripts=[...html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)]
+    .map(match=>match[1]).filter(code=>code.includes('isRentalPractice'));
+  assert.equal(scripts.length,2);
+  for(const trial of [true,false]){
+    const modules=[];
+    const run=new Function('location','URLSearchParams','load',
+      'return (async()=>{'+scripts.join('\n').replaceAll('import(','load(')+'})();');
+    await run({search:trial?'?prueba=alquiler':''},URLSearchParams,url=>{
+      modules.push(url.split('?')[0]);
+      return {openRentalPractice(){modules.push('prueba');}};
+    });
+    assert.deepEqual(modules,trial?['./driver-rental-entry.js','prueba']:['./auth-session.js','./login-entry.js','./app.js']);
+  }
 });
 
 function shell() {

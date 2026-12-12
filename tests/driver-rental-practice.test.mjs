@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createRentalPractice} from '../driver-rental-practice.js';
+import {createCashboxSession,driverServiceFields} from '../driver-cashbox-ui.js';
+
+function setup() {
+  const saved=new Map([['other-account','untouched']]);
+  const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+  let time=Date.parse('2026-12-31T20:00:00-03:00');
+  const open=()=>createRentalPractice({storage,now:()=>time});
+  return {saved,open,practice:open(),setTime:iso=>{time=Date.parse(iso);}};
+}
+const get={action:'get'};
+const history={action:'history'};
+const file={size:200,name:'private.jpg',content:'private-bytes'};
+const command=({cycleId,revision},operationId,fields)=>({cycleId,revision,operationId,...fields});
+
+test('la caja de prueba usa el formulario de alquiler real y aísla sus cambios por navegador y sesión',async()=>{
+  const {practice,open,saved}=setup();
+  const {uid,name,call,reset}=practice;
+  assert.equal(name,'Prueba');
+  assert.match(uid,/^practice:/);
+  const box=await call(get);
+  assert.deepEqual([box.revenue,box.expenses,box.net,box.toDavid],[500000,100000,400000,200000]);
+  assert.equal(box.billingMode,'rental');
+  assert.deepEqual(box.monthlyExpenses,{seguro_auto:50000});
+  assert.equal((await call(history)).items.reduce((sum,row)=>sum+row.amount,0),400000);
+  let id=0;
+  const local={version:0,entries:[],snapshot:null};
+  const session=createCashboxSession({...practice,newId:()=>String(++id),store:{
+    read:async()=>null,update:async fn=>{
+      if (fn && fn(local)!==false) local.version++;
+      return structuredClone(local);
+    }
+  }});
+  await session.load();
+  const fields=driverServiceFields(session.state.snapshot,10000.01);
+  await session.submit('service',fields);
+  await session.outbox.flush();
+  assert.equal(session.state.snapshot.toDavid,205000.01);
+  assert.equal(session.state.queued.length,0);
+  session.outbox.dispose();
+  const reopened=open();
+  assert.equal(reopened.uid,uid);
+  assert.equal((await reopened.call(get)).revenue,510000.01);
+  assert.equal((await setup().practice.call(get)).revenue,500000);
+  const trip=command(box,'1',{action:'service',...fields});
+  assert.equal((await call(trip)).revenue,510000.01);
+  await assert.rejects(call({...trip,amount:300}),{code:'already-exists'});
+  await assert.rejects(call({...trip,operationId:'2',origin:{label:'Airport'}}),{code:'invalid-argument'});
+  reset();
+  await assert.rejects(reopened.call(trip),{code:'aborted'});
+  const fresh=open();
+  assert.notEqual(fresh.uid,uid);
+  assert.equal((await fresh.call(get)).revenue,500000);
+  assert.equal(saved.get('other-account'),'untouched');
+});
+
+test('un comprobante por medio, cierre al completar el saldo y reintento sin duplicar ni guardar archivos',async()=>{
+  const {practice:{call},saved}=setup();
+  const initial=await call(get);
+  const split=command(initial,'pago',{action:'remit',depositCents:13000000,transferCents:7000000,depositFile:file});
+  await assert.rejects(call(split),{code:'invalid-argument'});
+  await assert.rejects(call({...split,transferCents:7000001,transferFile:file}),{code:'failed-precondition'});
+  const partial=await call({...split,transferCents:0});
+  assert.deepEqual([partial.toDavid,partial.remitted],[70000,130000]);
+  assert.equal(partial.cycleId,initial.cycleId);
+  const last=command(partial,'saldo',{action:'remit',depositCents:0,transferCents:7000000,transferFile:file});
+  const next=await call(last);
+  assert.notEqual(next.cycleId,initial.cycleId);
+  assert.deepEqual([next.revision,next.revenue,next.expenses,next.remitted,next.serviceCount],[0,0,0,0,0]);
+  assert.deepEqual(next.monthlyExpenses,{seguro_auto:50000});
+  assert.deepEqual((await call(history)).items,[]);
+  assert.deepEqual(await call(last),next);
+  assert.doesNotMatch([...saved.values()].join(''),/private|[a-z]File/);
+  assert.ok(next.sequence>partial.sequence);
+});
+
+test('el saldo completo cierra la caja en un envío por depósito, transferencia o ambos',async()=>{
+  for (const depositCents of [20000000,0,13000000]) {
+    const {practice:{call}}=setup();
+    const box=await call(get);
+    const transferCents=20000000-depositCents;
+    const next=await call(command(box,'total',{action:'remit',depositCents,transferCents,
+      depositFile:depositCents?file:null,transferFile:transferCents?{size:400}:null}));
+    assert.notEqual(next.cycleId,box.cycleId);
+    assert.equal(next.toDavid,0);
+  }
+});
+
+test('movimientos pagina sin repetir filas y descarta el cursor anterior al cierre',async()=>{
+  const {practice:{call}}=setup();
+  let box=await call(get);
+  for (let i=0;i<20;i++) {
+    box=await call(command(box,'lavado-'+i,{action:'expense',category:'lavadero',amount:1000}));
+  }
+  const first=await call(history);
+  const more={action:'history',cursor:first.nextCursor};
+  const second=await call(more);
+  assert.equal(first.items.length,25);
+  assert.equal(new Set([...first.items,...second.items].map(item=>item.id)).size,26);
+  assert.equal(second.nextCursor,null);
+  await call(command(box,'cierre',{action:'remit',depositCents:19000000,depositFile:file,transferCents:0}));
+  const stale=await call(more);
+  assert.deepEqual(stale.items,[]);
+  assert.equal(stale.reset,true);
+});
+
+test('el cierre manual exige PIN, no deja deuda positiva y preserva los gastos mensuales hasta medianoche argentina',async()=>{
+  const {practice:{call},saved,setTime}=setup();
+  const box=await call(get);
+  const close={action:'close',pin:'1234'};
+  await assert.rejects(call(command(box,'prematuro',close)),{code:'failed-precondition'});
+  const expense={action:'expense',category:'canon',expenseMonth:'2026-12',amount:430000};
+  const debt=await call(command(box,'canon',expense));
+  assert.equal(debt.net,-30000);
+  assert.equal((await call(history)).items[0].amount,-430000);
+  await assert.rejects(call(command(debt,'pin',{...close,pin:'0000'})),{code:'invalid-argument'});
+  const next=await call(command(debt,'cerrar',close));
+  assert.equal(next.net,0);
+  assert.doesNotMatch([...saved.values()].join(''),/"pin"|"1234"/);
+  await assert.rejects(call(command(debt,'tarde',expense)),{code:'aborted'});
+  await assert.rejects(call(command(next,'repetido',expense)),{code:'already-exists'});
+  setTime('2027-01-01T02:59:59Z');
+  assert.deepEqual((await call({action:'expense-status'})).monthlyExpenses,{seguro_auto:50000,canon:430000});
+  setTime('2027-01-01T03:00:00Z');
+  assert.deepEqual(await call({action:'expense-status'}),{expenseMonth:'2027-01',monthlyExpenses:{}});
+  const renewed=await call(command(next,'enero',{...expense,expenseMonth:'2027-01'}));
+  assert.equal(renewed.expenses,430000);
+});

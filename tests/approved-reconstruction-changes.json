@@ -230,8 +230,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "ef7411ff93d4f43cc4ad4175545c5d4d593136e7d507e5520328a711b1a3e28f",
-      "reason": "Actualiza la versión de la caché para conservar el diseño blanco del chofer sin conexión. Mantiene intactos los avisos de cierre y los movimientos pendientes."
+      "hash": "8eeabb05a885fb0027b09c86cfc117298e72343ffeaac57fb429cb6a4ad8b871",
+      "reason": "Renueva la caché de la caja oscura, las tres filas de importes y la entrada de prueba de alquiler. Mantiene los avisos de cierre y la cola de movimientos reales."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
