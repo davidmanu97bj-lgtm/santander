@@ -325,6 +325,15 @@ service cloud.firestore {
       function isDriverCashbox(d) {
         return d.get('settlementModel','') == 'driver_net_half_v1' || d.get('method','') == 'driver_collected';
       }
+      // Older clients write individual invoices directly. Check the billed
+      // driver, even when the caller is an admin, using only that driver's mode.
+      function directInvoiceAllowed(d) {
+        let target = d.get('driverUid', '');
+        return d.get('invoiceRequest', null) == null
+          || (target is string && target.matches('[^/]{1,128}')
+            && (!exists(/databases/$(database)/documents/driver_billing_modes/$(target))
+              || get(/databases/$(database)/documents/driver_billing_modes/$(target)).data.mode == 'service'));
+      }
       function validDriverCharge(d) {
         return isActiveTeamViewer() && d.driverUid == uid()
           && d.uid == uid() && d.choferUid == uid() && d.ownerUid == uid() && d.driverId == uid() && d.operatorUid == uid()
@@ -345,15 +354,18 @@ service cloud.firestore {
       // Reading a missing operation is needed by the idempotent create transaction.
       allow get: if signedIn() && (!exists(/databases/$(database)/documents/billing_records/$(recordId)) || isAdmin() || owns(resource.data));
       allow list: if isAdmin() || (signedIn() && owns(resource.data));
-      allow create: if financialReceiptCreateAllowed() && !isDriverCashbox(request.resource.data) && (isAdmin() || (signedIn() && owns(request.resource.data) && validDriverCharge(request.resource.data)));
-      allow update: if financialReceiptUpdateAllowed() && !isDriverCashbox(resource.data) && !isDriverCashbox(request.resource.data) && ((!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1") && (isAdmin() || (
+      allow create: if financialReceiptCreateAllowed() && !isDriverCashbox(request.resource.data)
+        && (isAdmin() || (signedIn() && owns(request.resource.data) && validDriverCharge(request.resource.data)))
+        && directInvoiceAllowed(request.resource.data);
+      allow update: if financialReceiptUpdateAllowed() && !isDriverCashbox(resource.data) && !isDriverCashbox(request.resource.data)
+        && ((!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1") && (isAdmin() || (
         signedIn()
         && owns(resource.data)
         && owns(request.resource.data)
         && ownershipFieldsUnchanged()
         && adminFieldsUnchanged()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdAt'])
-      )));
+      ))) && directInvoiceAllowed(request.resource.data);
       allow delete: if isAdmin() && !isDriverCashbox(resource.data) && (!resource.data.keys().hasAny(["invoiceRequest"]) || resource.data.invoiceRequest.get('version', '') != "arca_c_v1");
     }
 

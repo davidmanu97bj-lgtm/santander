@@ -37,7 +37,16 @@ function setup() {
   const rows = collection => [...db.data.entries()].filter(([key]) => key.startsWith(collection+'/')).map(([,value]) => value);
   const next = (box,operationId,fields) => ({cycleId:box.cycleId, revision:box.revision, operationId,
     ...(fields.action === 'close' ? {pin:closePin} : fields.expenseMonth && fields.driverUid ? {pin:expensePin} : {}), ...fields});
-  return {db, call, admin, rows, next, closePin, expensePin};
+  const settle = async (box,id,auth,options) => {
+    const close = next(box,id,{action:'close'});
+    if (box.toDavid<=0) return call(close,auth,options);
+    await assert.rejects(call(close,auth,options),e=>e.details?.reason==='cashbox-remittance-required');
+    const transferCents=Math.round(box.toDavid*100);
+    return call(next(box,id,{action:'remit',transferCents,depositCents:0}),auth,{...options,
+      getRemittanceProofs:async()=>({transfer:{path:'archive/'+id,generation:'1',size:100,
+        contentType:'image/jpeg',md5Hash:Buffer.alloc(16).toString('base64')}})});
+  };
+  return {db, call, admin, rows, next, closePin, expensePin,settle};
 }
 
 const hash = value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -78,7 +87,7 @@ test('dos servicios concurrentes suman una vez cada uno y conservan el trámite 
   const {call,rows,next,db} = setup();
   const start = await call({action:'get'});
   assert.deepEqual(start, {cycleId:start.cycleId,revision:0,sequence:0,revenue:0,expenses:0,net:0,toDavid:0,
-    driverShare:0,davidShare:0,serviceCount:0});
+    driverShare:0,davidShare:0,serviceCount:0,billingMode:'service',billingModeVersion:0,remitted:0});
   const customer = {requested:true,name:'Pasajera',documentType:'DNI',documentNumber:'12345678',vatCondition:'consumer'};
   const first = next(start,'first',{...trip, customer, driverUid:'otro-chofer', scope:'national'});
   await Promise.all([call(first), call(first), call(next(start,'second',{...trip,amount:100.01}))]);
@@ -154,13 +163,13 @@ test('tu parte en Caja coincide al centavo con el cierre para netos pares, impar
   for (const [expense,net,driverShare] of [
     [99.98,0.02,0.01],[99.99,0.01,0],[100,0,0],[100.01,-0.01,0],[100.02,-0.02,-0.01]
   ]) {
-    const {call,rows,next} = setup();
+    const {call,rows,next,settle} = setup();
     const start = await call({action:'get'});
     const charged = await call(next(start,'charge',trip));
     const box = await call(next(charged,'expense',{action:'expense',category:'otro',amount:expense}));
     assert.equal(box.net,net);
     assert.equal(box.driverShare,driverShare);
-    const reopened = await call(next(box,'close',{action:'close'}));
+    const reopened = await settle(box,'close');
     assert.equal(rows('driver_cashbox_closures')[0].driverShare,driverShare);
     assert.equal(reopened.driverShare,0);
   }
@@ -220,7 +229,7 @@ test('los insumos inválidos no generan cargos ni recibos de operación', async 
 
 test('el PIN se verifica sólo en el servidor y nunca se guarda, ni se incluye en la huella de cierre', async () => {
   const {db,call,next,rows,closePin} = setup();
-  const box = await call(next(await call({action:'get'}),'sale',trip));
+  const box = await call(next(await call({action:'get'}),'expense',{action:'expense',category:'otro',amount:100}));
   const close = next(box,'close',{action:'close'});
   const wrong = String((Number(closePin)+1)%10000).padStart(4,'0');
   for (const pin of [undefined,wrong,Number(closePin)]) {
@@ -251,7 +260,8 @@ test('el PIN se verifica sólo en el servidor y nunca se guarda, ni se incluye e
 
 test('el bloqueo de cierre es atómico, temporal e independiente de los servicios y de otros choferes', async () => {
   const {db,call,next,rows,closePin} = setup();
-  const box = await call(next(await call({action:'get'}),'sale',trip));
+  const expense = await call(next(await call({action:'get'}),'expense',{action:'expense',category:'otro',amount:200}));
+  const box = await call(next(expense,'sale',trip));
   const close = next(box,'closing',{action:'close'});
   const wrong = String((Number(closePin)+1)%10000).padStart(4,'0');
   const attempts = await Promise.allSettled(Array.from({length:9},(_,index)=>
@@ -544,7 +554,7 @@ test('una carrera Admin/Caja sólo permite un gasto de Canon cualquiera sea el o
 });
 
 test('una Caja suma importes completos de ambos roles y concilia quién los tiene sin duplicar la cuenta anterior', async () => {
-  const {db,call,admin,rows,next} = setup();
+  const {db,call,admin,rows,next,settle} = setup();
   db.data.set('choferes/profile',{authUid:'auth-driver',active:true,role:'driver',nombre:'Chofer prueba'});
   const auth = {uid:'auth-driver'};
   await assert.rejects(admin({action:'load',driverUid:'profile'},auth),errorCode('permission-denied'));
@@ -597,25 +607,26 @@ test('una Caja suma importes completos de ambos roles y concilia quién los tien
   assert.deepEqual(quoteFromInput(auth.uid,{...legacyInput,records:[{...storedIncome,id:'admin-income'}],
     expenses:[{...storedExpense,id:'admin-expense'}]}),quoteFromInput(auth.uid,legacyInput));
 
-  const closed = await call(next(mixed,'close',{action:'close'}),auth);
+  const closed = await settle(mixed,'close',auth);
   assert.notEqual(closed.cycleId,mixed.cycleId);
   const [snapshot] = rows('driver_cashbox_closures');
   assert.equal(snapshot.driverShare,mixed.driverShare);
   assert.equal(snapshot.davidShare,mixed.davidShare);
-  assert.equal(snapshot.toDavid,mixed.toDavid);
+  assert.equal(snapshot.remitted,mixed.toDavid);
+  assert.equal(snapshot.toDavid,0);
   assert.deepEqual(await admin(income),closed);
   await assert.rejects(admin({...expense,operationId:'late',withoutReceipt:true,proofPath:undefined}),errorCode('aborted'));
   assert.equal(rows('driver_cashbox_closures').length,1);
 });
 
 test('un ingreso administrativo alcanza para cerrar y su titular puede ser el chofer', async () => {
-  const {call,admin,rows,next} = setup();
+  const {settle,admin,rows,next} = setup();
   const box = await admin({action:'load',driverUid:uid});
   const income = next(box,'income-only',{driverUid:uid,action:'income',amount:40,method:'digital',holder:'driver',detail:'Cobró el chofer'});
   const saved = await admin(income);
   assert.equal(saved.serviceCount,0);
   assert.equal(saved.toDavid,20);
-  const close = await call(next(saved,'close-income-only',{action:'close'}));
+  const close = await settle(saved,'close-income-only');
   assert.equal(close.revenue,0);
   assert.equal(rows('driver_cashbox_closures')[0].revenue,40);
 });
@@ -649,7 +660,7 @@ test('Admin y chofer comparten pagos mensuales, PIN, ciclo, idempotencia y ámbi
 });
 
 test('Movimientos muestra los asientos del ciclo abierto del chofer y de Administración sin datos fiscales', async () => {
-  const {db,call,admin,next} = setup();
+  const {db,call,admin,next,settle} = setup();
   const start = await call({action:'get'});
   const customer = {requested:true,name:'Pasajero privado',documentType:'DNI',documentNumber:'26468089',vatCondition:'consumer'};
   const service = next(start,'history-trip',{...trip,customer});
@@ -685,7 +696,7 @@ test('Movimientos muestra los asientos del ciclo abierto del chofer y de Adminis
   assert.ok(!Object.hasOwn(redacted,'destination'));
 
   // The last old expense, the close, and the new expense all share a timestamp.
-  const reopened = await call(next(withExpense,'history-close',{action:'close'}),undefined,{now:now+300});
+  const reopened = await settle(withExpense,'history-close',undefined,{now:now+300});
   assert.deepEqual(await call({action:'history'}),{cycleId:reopened.cycleId,items:[],nextCursor:null});
   await call(next(reopened,'history-licencia',{...monthly('licencia'),amount:27.58}),undefined,{now:now+300});
   const fresh = await call({action:'history',cycleId:start.cycleId});
@@ -696,7 +707,7 @@ test('Movimientos muestra los asientos del ciclo abierto del chofer y de Adminis
 });
 
 test('Movimientos consulta por chofer bajo demanda y pagina empates sin repetir recibos', async () => {
-  const {db,call,next} = setup();
+  const {db,call,next,settle} = setup();
   const reads = [];
   const runTransaction = db.runTransaction;
   db.runTransaction = fn=>runTransaction(tx=>fn({...tx,get:ref=>{
@@ -749,7 +760,7 @@ test('Movimientos consulta por chofer bajo demanda y pagina empates sin repetir 
   const legacyCursor = Buffer.from(JSON.stringify([now,first.items.at(-1).id])).toString('base64url');
   assert.deepEqual(await call({action:'history',cursor:legacyCursor}),{...first,reset:true});
   const funded = await call(next(box,'new-income',trip));
-  const reopened = await call(next(funded,'close-with-cursor',{action:'close'}));
+  const reopened = await settle(funded,'close-with-cursor');
   await call(next(reopened,'new-trip',trip));
   const current = await call({action:'history'});
   assert.equal(current.cycleId,reopened.cycleId);
@@ -764,7 +775,8 @@ test('al cerrar al mismo tiempo que un servicio queda guardado exactamente lo qu
   for (const closeFirst of [false,true]) {
     const {call,rows,next} = setup();
     const start = await call({action:'get'});
-    const box = await call(next(start,'first',trip));
+    const charged = await call(next(start,'first',trip));
+    const box = await call(next(charged,'balanced',{action:'expense',category:'otro',amount:100}));
     const close = next(box,'closing',{action:'close'}), service = next(box,'last',trip);
     const race = await Promise.allSettled((closeFirst ? [close,service] : [service,close]).map(input=>call(input)));
     assert.equal(race[0].status,'fulfilled');

@@ -1,0 +1,213 @@
+'use strict';
+const {createHash} = require('node:crypto');
+const {Timestamp} = require('firebase-admin/firestore');
+const {HttpsError} = require('firebase-functions/v2/https');
+const {validCuit,validDate,localDate} = require('./arca-invoice');
+
+// All fiscal details and monthly totals are server-only. The only fields
+// published to the driver's live cashbox are the mode and its version.
+const MODES='driver_billing_modes', CUITS='driver_billing_cuits';
+const MONTHS='driver_rental_months', SOURCES='driver_rental_invoices';
+const key=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const monthKey=(uid,month)=>key(uid,month);
+const invoiceKey=(cuit,month)=>'rental_'+key(cuit,month);
+const fail=(message,code='failed-precondition')=>{throw new HttpsError(code,message);};
+const monthEnd=month=>new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10);
+const dateAt=ms=>localDate(new Date(ms));
+const validId=id=>typeof id==='string' && id.length<=128 && !!id.trim() && id===id.trim() &&
+  !/[\u0000-\u001f/]/.test(id) && !['.','..'].includes(id);
+const sameCustomer=(a,b)=>['documentNumber','name','address','vatCondition'].every(field=>a?.[field]===b?.[field]);
+const requirement='Para habilitar el alquiler, verificá el régimen, el punto de venta y la autorización de emisión de ARCA para este chofer.';
+
+function receiver(input) {
+  const clean=value=>typeof value==='string' ? value.trim().replace(/\s+/g,' ') : '';
+  const documentNumber=clean(input.cuit).replace(/[ .-]/g,'');
+  const name=clean(input.name), address=clean(input.address), vatCondition=input.vatCondition;
+  if (!/^[23]\d{10}$/.test(documentNumber) || !validCuit(documentNumber))
+    fail('Ingresá un CUIT válido para el chofer.','invalid-argument');
+  if (name.length<2 || name.length>160 || address.length<4 || address.length>200 ||
+      !['registered','monotributo','exempt'].includes(vatCondition))
+    fail('Completá el nombre fiscal, el domicilio y la condición frente al IVA.','invalid-argument');
+  return {name,address,documentNumber,vatCondition};
+}
+
+async function readDriverBillingMode({db,tx,uid}) {
+  const saved=(await tx.get(db.collection(MODES).doc(uid))).data();
+  if (!saved) return {mode:'service',version:0};
+  if (!['service','rental'].includes(saved.mode) || saved.driverUid && saved.driverUid!==uid)
+    fail('Revisá la configuración de facturación del chofer.');
+  return saved;
+}
+
+async function resolveDriver(db,tx,id,isEligibleDriver) {
+  const profiles=db.collection('choferes');
+  const profile=(await tx.get(profiles.doc(id))).data();
+  if (!profile) fail('No se encontró el chofer.','not-found');
+  const uid=profile.authUid || profile.uid || id;
+  if (!validId(uid) || (profile.authUid && profile.uid && profile.authUid!==profile.uid) ||
+      profile.admin===true || profile.isAdmin===true || !await isEligibleDriver(id,profile))
+    fail('Seleccioná un chofer activo sin permisos de administración.');
+  const [admin,administrator,user,direct,byAuth,byUid]=await Promise.all([
+    tx.get(db.collection('admins').doc(uid)),tx.get(db.collection('administradores').doc(uid)),
+    tx.get(db.collection('usuarios').doc(uid)),uid===id?null:tx.get(profiles.doc(uid)),
+    tx.get(profiles.where('authUid','==',uid).limit(2)),tx.get(profiles.where('uid','==',uid).limit(2))
+  ]);
+  if (admin.exists || administrator.exists || direct?.exists ||
+      (user.exists && !await isEligibleDriver(uid,user.data())) ||
+      [...byAuth.docs,...byUid.docs].some(doc=>doc.id!==id))
+    fail('No se pudo verificar una única cuenta de chofer activa.');
+  return uid;
+}
+
+async function lastRental(db,tx,uid,month) {
+  const months=await tx.get(db.collection(MONTHS).where('driverUid','==',uid));
+  const latest=months.docs.map(d=>d.data()).filter(r=>r.month<month).sort((a,b)=>b.month.localeCompare(a.month))[0];
+  if (!latest) return null;
+  const job=await tx.get(db.collection('arca_invoices').doc(latest.invoiceId));
+  return {month:latest.month,grossCents:latest.grossCents,amountCents:Math.round(latest.grossCents/2),
+    status:job.data()?.status || 'pending'};
+}
+
+async function driverBillingMode({db,request,assertAdmin,isEligibleDriver,now=Date.now(),
+  readiness=require('./arca-worker').rentalReadiness,issuerReadiness=require('./arca-worker').rentalIssuerReadiness}) {
+  const actorUid=await assertAdmin(request);
+  const {action,driverUid:id,mode,version}=request.data || {};
+  if (!validId(id) || !['get','set'].includes(action)) fail('Elegí un chofer y una acción.','invalid-argument');
+  if (action==='set' && (!['service','rental'].includes(mode) || !Number.isSafeInteger(version) || version<0))
+    fail('Revisá la modalidad seleccionada y su versión.','invalid-argument');
+  const day=dateAt(now), month=day.slice(0,7);
+  return db.runTransaction(async tx=>{
+    const uid=await resolveDriver(db,tx,id,isEligibleDriver);
+    const boxRef=db.collection('driver_cashboxes').doc(uid);
+    const currentRef=db.collection(MONTHS).doc(monthKey(uid,month));
+    const [saved,box,settings,current,last]=await Promise.all([
+      readDriverBillingMode({db,tx,uid}),tx.get(boxRef),tx.get(db.collection('arca_settings').doc('current')),
+      tx.get(currentRef),lastRental(db,tx,uid,month)
+    ]);
+    if ((saved.driverProfileId && saved.driverProfileId!==id) || (box.data()?.driverProfileId && box.data().driverProfileId!==id))
+      fail('El perfil no coincide con la cuenta del chofer.');
+    const config=settings.data() || {};
+    const issuer=issuerReadiness(config,uid,now);
+    const rentalEnabled=issuer.ready;
+    const result=data=>({driverUid:id,mode:data.mode,version:data.version,
+      name:data.customer?.name || '',address:data.customer?.address || '',cuit:data.customer?.documentNumber || '',
+      vatCondition:data.customer?.vatCondition || '',lastRental:last,rentalEnabled,
+      rentalRequirement:rentalEnabled?'':issuer.issues?.[0] || requirement});
+    if (action==='get') return result(saved);
+    if (saved.version!==version) fail('La modalidad cambió en otra sesión. Volvé a abrir la configuración.','aborted');
+    const customer=mode==='rental'?receiver(request.data):null;
+    if (mode===saved.mode && sameCustomer(customer,saved.customer)) return result(saved);
+    const oldCuit=saved.customer?.documentNumber;
+    if (customer) {
+      if (current.exists && !sameCustomer(current.data().customer,customer))
+        fail('Ya hay cobros de alquiler este mes. Conservá los datos fiscales del mismo receptor hasta el mes siguiente.');
+      if (String(config.cuit || '').replace(/\D/g,'')===customer.documentNumber)
+        fail('El CUIT del chofer no puede ser el del emisor.');
+      const check=readiness(config,uid,customer,now);
+      if (!check.ready)
+        fail(check.issues?.[0] || (rentalEnabled?'ARCA no está habilitada para la condición fiscal de este receptor.':requirement));
+    }
+    const activeRef=cuit=>db.collection(CUITS).doc(key('active',cuit));
+    const [owner,prior,used]=await Promise.all([
+      customer && tx.get(activeRef(customer.documentNumber)),oldCuit && tx.get(activeRef(oldCuit)),
+      customer && tx.get(db.collection(CUITS).doc(invoiceKey(customer.documentNumber,month)))
+    ]);
+    if ([owner,prior,used].some(doc=>doc?.exists && doc.data().driverUid!==uid))
+      fail('Este CUIT ya corresponde a otra cuenta de chofer.');
+    const changed={mode,version:version+1,updatedAtMs:now,updatedBy:actorUid,driverUid:uid,driverProfileId:id,customer};
+    if (prior?.exists && oldCuit!==customer?.documentNumber) tx.delete(prior.ref);
+    if (customer) tx.set(activeRef(customer.documentNumber),{driverUid:uid});
+    if (current.exists) tx.update(currentRef,{endDate:customer?monthEnd(month):day});
+    tx.set(db.collection(MODES).doc(uid),changed);
+    tx.create(db.collection('admin_audit').doc(),{action:'driver_billing_mode',adminUid:actorUid,targetUid:uid,
+      mode,version:changed.version,previousMode:saved.mode,createdAt:Timestamp.fromMillis(now)});
+    if (box.exists) {
+      const {sequence,revision}=box.data();
+      tx.update(boxRef,{billingMode:mode,billingModeVersion:changed.version,
+        revision:revision+1,sequence:(sequence??revision)+1,updatedAtMs:now});
+    }
+    return result(changed);
+  });
+}
+
+// Called only in the cashbox transaction after the existing operation-id
+// receipt has been checked. No expenses, closures or duplicated receipts pass here.
+async function prepareRentalPayment({db,tx,uid,mode,amountCents,now,earnedDay}) {
+  const day=dateAt(now), month=day.slice(0,7), earned=earnedDay??day;
+  if (!Number.isSafeInteger(amountCents) || amountCents<=0 || mode.mode!=='rental' ||
+      !mode.customer || !Number.isFinite(mode.updatedAtMs) || (mode.driverUid && mode.driverUid!==uid))
+    fail('No se pudo verificar la modalidad de alquiler.');
+  const customer=receiver({...mode.customer,cuit:mode.customer.documentNumber});
+  const activation=dateAt(mode.updatedAtMs);
+  if (typeof earned!=='string' || !validDate(earned) || earned.slice(0,7)!==month || earned>day || earned<activation)
+    fail('El cobro es de otro mes o período de alquiler. Revisalo con Administración.');
+  const ref=db.collection(MONTHS).doc(monthKey(uid,month));
+  const invoiceId=invoiceKey(customer.documentNumber,month);
+  const claim=db.collection(CUITS).doc(invoiceId);
+  const [current,owner]=await Promise.all([tx.get(ref),tx.get(claim)]);
+  const previous=current.data();
+  if ((owner.exists && owner.data().driverUid!==uid) ||
+      (previous && (previous.driverUid!==uid || previous.invoiceId!==invoiceId || previous.frozen ||
+       !sameCustomer(previous.customer,customer) || previous.month!==month)))
+    fail('El mes ya está cerrado o los datos fiscales del alquiler cambiaron.');
+  const grossCents=(previous?.grossCents??0)+amountCents;
+  if (!Number.isSafeInteger(grossCents) || Math.round(grossCents/2)>999999999999999)
+    fail('El acumulado de alquiler supera el límite permitido.');
+  const opened=month+'-01';
+  const startDate=previous?.startDate || (activation>opened?activation:opened);
+  return ()=>{
+    if (!owner.exists) tx.create(claim,{driverUid:uid,month});
+    tx.set(ref,{driverUid:uid,customer,month,invoiceId,startDate,endDate:monthEnd(month),
+      grossCents,serviceCount:(previous?.serviceCount || 0)+1,updatedAtMs:now,pending:true,frozen:false});
+  };
+}
+
+async function freeze(db,ref,month,now) {
+  return db.runTransaction(async tx=>{
+    const data=(await tx.get(ref)).data();
+    if (!data?.pending || data.month>=month) return null;
+    const {invoiceId,driverUid,customer,grossCents,startDate,endDate}=data;
+    if (!validId(driverUid) || ref.id!==monthKey(driverUid,data.month) ||
+        invoiceId!==invoiceKey(customer.documentNumber,data.month) || !Number.isSafeInteger(grossCents) || grossCents<=0)
+      throw Error('Acumulado de alquiler inconsistente.');
+    const invoice=db.collection(SOURCES).doc(invoiceId);
+    const source=(await tx.get(invoice)).data();
+    if (source) {
+      if (source.driverUid!==driverUid || source.month!==data.month || source.grossCents!==grossCents ||
+          !sameCustomer(source.customer,customer)) throw Error('Origen de alquiler inconsistente.');
+    } else {
+      tx.create(invoice,{driverUid,month:data.month,startDate,endDate,customer,grossCents,
+        amountCents:Math.round(grossCents/2),createdAt:Timestamp.fromMillis(now)});
+      tx.update(ref,{frozen:true});
+    }
+    return invoiceId;
+  });
+}
+
+// A crash between freezing and enqueuing leaves pending=true. Retrying uses
+// the same immutable origin and invoice id, also after a lost worker response.
+async function closeDriverRentalMonths({db,now=Date.now(),enqueue=require('./arca-worker').enqueueRentalInvoice}) {
+  const month=dateAt(now).slice(0,7);
+  const pending=await db.collection(MONTHS).where('pending','==',true).get();
+  let handled=0,failed=0;
+  for (const item of pending.docs) {
+    if (item.data().month>=month) continue;
+    try {
+      const id=await freeze(db,item.ref,month,now);
+      if (!id) continue;
+      const config=(await db.collection('arca_settings').doc('current').get()).data() || {};
+      const job=await enqueue(db,id,config,now);
+      if (!job?.status) throw Error('No se confirmó la preparación del comprobante.');
+      await db.runTransaction(async tx=>{
+        const [row,jobDoc]=await Promise.all([tx.get(item.ref),tx.get(db.collection('arca_invoices').doc(id))]);
+        if (!jobDoc.exists || jobDoc.data().driverUid!==row.data()?.driverUid) throw Error('Falta el comprobante de alquiler.');
+        if (row.data().pending) tx.update(item.ref,{pending:false,enqueuedAtMs:now});
+      });
+      handled++;
+    } catch { failed++; }
+  }
+  if (failed) throw Error('Quedaron '+failed+' cierres de alquiler por reintentar.');
+  return {handled};
+}
+
+module.exports={driverBillingMode,readDriverBillingMode,prepareRentalPayment,closeDriverRentalMonths};

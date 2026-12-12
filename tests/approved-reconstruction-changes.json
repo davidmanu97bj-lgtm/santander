@@ -14,8 +14,8 @@
       "reason": "Solicitud del usuario 01/11/2026: adaptar la presentación fiscal a emisor IVA exento; C según configuración verificada, receptor sin A/B fijas y revisión de fechas anteriores. No cambia cobros, saldos, billeteras ni cierres."
     },
     "initializeTourismSelector": {
-      "hash": "3b9829c1c7319e40eb5bf117fa279c0e37834b58dc01b13e9a84c8740e1d284a",
-      "reason": "La caja del chofer y el formulario anterior usan el mismo selector, catálogo, orden de resultados y consultas a Google. La caja muestra llegada al confirmar salida y conserva los kilómetros originales."
+      "hash": "6315e4947751cc5534fed0ae8274ded38ea25852c57c0dd5894c18af4e30d8ee",
+      "reason": "La caja del chofer usa solo el catálogo en modo sin conexión y actualiza la búsqueda activa al recuperar la red. Se conservan las reglas de selección y la ruta del formulario anterior."
     },
     "validateChargeStep": {
       "hash": "8510a84e9a4d77d63483a4f5997cbbd8736d91f4ceabcbd2289711bf732cf835",
@@ -110,12 +110,12 @@
       "reason": "Tarjetas por chofer aprobadas el 07/10/2026: conservar el UID bloqueado de cada formulario durante snapshots para impedir cambiar el destinatario de una acción."
     },
     "unsubscribeAdminDashboard": {
-      "hash": "7ac819d01537df9d186bb8e5334faf2caad5b2452bc2afc086e1cb06c847c67d",
-      "reason": "Al salir de administración se quitan también las suscripciones a la caja 50/50 y a sus cierres para aislar las sesiones."
+      "hash": "af221dfd62689d21a6a6dedc1edf0d57fd7b6ee49bfc9868d370b1a0ba1dfa14",
+      "reason": "Al salir de administracion se libera el visor privado de notificaciones de cierre y el ultimo cierre del titular."
     },
     "renderAdminDashboardUpdates": {
-      "hash": "3c5b4e6ae39b2d56cc8a0510327edc1a1d8a85a62e377c63913eed8cc1dfb9bc",
-      "reason": "Solicitud del usuario 07/10/2026: mayor fluidez al abrir comprobantes y dashboard; evita doble render de la misma vista por snapshot. Sin cambios en cálculos, saldos ni permisos."
+      "hash": "1e08c996873f72ea62f49662daf916a662895d640ac9e1ac179cde7f5a9096b3",
+      "reason": "Muestra avisos de cierre con los datos ya disponibles en la vista autorizada del titular sin realizar otras consultas de movimientos."
     },
     "subscribeAdminDashboard": {
       "hash": "14c27c4c740a546f5b81c65c15067c81e540d524d273c5b11c79a1ed7d778c95",
@@ -229,6 +229,10 @@
     }
   },
   "protectedFiles": {
+    "service-worker.js": {
+      "hash": "c98f98a1007523936643d94ec1dee397c59e39778349cc6a7af821cf5afbc294",
+      "reason": "Recibe avisos de cierre sin exponer montos ni nombres, lleva a Administracion y conserva los archivos publicos para iniciar sin conexion."
+    },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
       "reason": "Movimientos usa un índice por chofer, ciclo de caja y fecha para paginar únicamente las operaciones de la caja abierta."
@@ -238,16 +242,16 @@
       "reason": "El simulador de Firestore combina los filtros por chofer y ciclo antes de paginar, para probar que un cierre separa los movimientos de ambas cajas."
     },
     "firestore.rules": {
-      "hash": "c44a7bb3a502c5fca8fdcef18e4b24f0692c4e76f8c69a1c530afc5934e3f098",
-      "reason": "Los movimientos asignados a la nueva Caja se escriben junto con su saldo en el servidor. Las reglas impiden su creación, edición o eliminación directa desde un cliente para preservar el reparto del neto."
+      "hash": "9d15e80700132b285f656ab5d80f892e48376ac44289d54503091fbe5313de46",
+      "reason": "Evita que una version anterior solicite facturas individuales para un chofer que ahora factura el alquiler por mes."
     },
     "functions/expense-policy.js": {
       "hash": "5bc6204a6212ca7c39e549e4a905b04c0031f1c859d3092e2f35d318026420ab",
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "a9bc72a75521309250cacbe71eed8be3235ac353ea399af5e89b20a15a62af9a",
-      "reason": "La Caja envía a Telegram servicios y gastos. Los disparadores anteriores quedan inactivos. La factura se asocia al aviso original del servicio."
+      "hash": "e532ec5b5bcd036a27c3bd6dc11ba9e662c3b031ca8d5b4214ac4908a7d2f296",
+      "reason": "Configuracion fiscal por chofer, alquiler automatico mensual, archivo privado de rendiciones y alerta de cierre sin reintentos automaticos del proveedor."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
@@ -302,12 +306,12 @@
       "reason": "Cada servicio 50/50 requiere C de emisor IVA exento por el bruto, con receptor opcional y sin salto a las series A/B ni al régimen anterior. Persisten los controles fiscales de alcance y registro. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
     },
     "functions/arca-pdf.js": {
-      "hash": "0b77aac70d45e0d48dab6798c0649756a27edd8b4e19373db16db44d646b2f7a",
-      "reason": "El comprobante de un servicio cobrado por el chofer indica contado sin atribuirle un canal efectivo o digital que no se pidió al registrar."
+      "hash": "c9f6fcd33b232b1ee39ce6bb9e0a986d27142df021ac25584773acd6775f99ab",
+      "reason": "El comprobante de alquiler incluye el periodo mensual, los datos del receptor y el importe final del cincuenta por ciento de la recaudacion bruta."
     },
     "functions/arca-worker.js": {
-      "hash": "16c021f897e528f87335e84129d29f193b85f3d27e5b19140555c7fc1f723423",
-      "reason": "La caja 50/50 exige factura C bajo IVA exento antes de encolar y de enviar a ARCA. Un cambio de régimen deja el viaje registrado y evita emitir bajo la configuración anterior. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
+      "hash": "aaa008f3e2acca2bc6dce8c367161626edc742a06720071dd477703cdf5aabea",
+      "reason": "Emision automatica del alquiler con un origen congelado por CUIT y mes, validaciones de ARCA e idempotencia sin volver a cargar el ingreso en caja."
     },
     "functions/arca-invoice-draft.js": {
       "hash": "075f5623ba3e213af32b2ac73e203b6420cb18a8cd2da3ec72bef3fd4c587c32",

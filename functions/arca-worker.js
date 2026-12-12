@@ -1,5 +1,6 @@
 "use strict";
 const {randomUUID}=require('node:crypto');
+const {RENTAL_SOURCE,RENTAL_POLICY,rentalIssuerIssues,rentalIssues,rentalInvoice,verifiedRentalDetail}=require('./arca-rental');
 const {buildInvoice,isSimulatedFiscalSource,matchesAuthorized,authorizationFromResponse,localDate}=require('./arca-invoice');
 const {CASHBOX_EXEMPT_TREATMENT,generalCashboxExemptionEnabled,configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceTypeOf,pointMatches,enabledInvoiceTypes}=require('./arca-policy');
 const LEASE_MS=180000;
@@ -12,6 +13,34 @@ function enabled(config, now=Date.now()) {
         config.homologationPassed===true&&(config.regime!=='general'||config.generalHomologationPassed===true))));
 }
 const seriesKey=(c,type=configuredInvoiceType(c))=>`${c.environment}_${c.cuit}_${Number(c.pointOfSale)}_${type}`;
+function rentalIssuerReadiness(config,uid,now=Date.now()) {
+  const issues=rentalIssuerIssues(config||{},uid,now,enabled(config,now));
+  return {ready:!issues.length,issues};
+}
+function rentalReadiness(config,uid,customer,now=Date.now()) {
+  const issues=rentalIssues(config||{},uid,customer,now,enabled(config,now));
+  return {ready:!issues.length,issues};
+}
+async function enqueueRentalInvoice(db,id,config={},now=Date.now()) {
+  if (!/^rental_[a-zA-Z0-9_-]{1,173}$/.test(id)) throw new Error('ARCA_RENTAL_ID_INVALID');
+  const jobRef=db.collection(JOBS).doc(id),sourceRef=db.collection(RENTAL_SOURCE).doc(id);
+  return db.runTransaction(async tx=>{
+    const [existing,source]=await Promise.all([tx.get(jobRef),tx.get(sourceRef)]);
+    if (!source.exists) throw new Error('ARCA_RENTAL_SOURCE_MISSING');
+    const data=source.data();
+    if (existing.exists) {
+      const job=existing.data();
+      if (job.sourceCollection!==RENTAL_SOURCE || job.driverUid!==data.driverUid || job.rentalMonth!==data.month)
+        throw new Error('ARCA_RENTAL_ID_CONFLICT');
+      return {status:job.status};
+    }
+    const invoice=rentalInvoice(data,config,now,enabled(config,now));
+    const status=invoice.issues.length?'review':'queued';
+    tx.create(jobRef,{...invoice,paymentId:id,driverUid:data.driverUid,status,createdAtMs:now,updatedAtMs:now,
+      number:null,cae:null,caeExpires:null,seriesKey:seriesKey(config,invoice.invoiceType),leaseUntil:0});
+    return {status};
+  });
+}
 async function enqueueInvoice(db,id,config,now=Date.now()) {
   const jobRef=db.collection(JOBS).doc(id),paymentRef=db.collection('billing_records').doc(id);
   await db.runTransaction(async tx=>{
@@ -29,10 +58,12 @@ async function enqueueInvoice(db,id,config,now=Date.now()) {
 }
 async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
   if(!enabled(config,now()))return;
-  const ref=db.collection(JOBS).doc(id),paymentRef=db.collection('billing_records').doc(id);
+  const ref=db.collection(JOBS).doc(id);
   // Read the immutable fiscal snapshot first, then recheck it while locking its own series.
   const initial=await db.runTransaction(async tx=>(await tx.get(ref)).data());
   if(!initial)return;
+  const rental=initial.sourceCollection===RENTAL_SOURCE;
+  const paymentRef=db.collection(rental?RENTAL_SOURCE:'billing_records').doc(id);
   const type=invoiceTypeOf(initial);
   if(!enabledInvoiceTypes(config).includes(type))return;
   const series=db.collection(SERIES).doc(seriesKey(config,type));
@@ -43,7 +74,20 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
     // Legacy jobs may predate simulation guards. Check their original payment too,
     // before any ARCA call; preserve an occupied series if its outcome is uncertain.
     if(isSimulatedFiscalSource(j)||(source.exists&&isSimulatedFiscalSource(source.data())))return null;
-    if (j.requiredTaxTreatment === CASHBOX_EXEMPT_TREATMENT) {
+    if (rental) {
+      const detail=verifiedRentalDetail(j,source.data(),config,id,now());
+      if (!detail) return null;
+      // Numbered requests are immutable: allow reconciliation, never resubmit.
+      if (!['sent','uncertain'].includes(j.status)) {
+        if (j.number!=null) return null;
+        if (Date.parse(localDate(new Date(now())))-Date.parse(localDate(new Date(j.createdAtMs)))>10*86400000) {
+          tx.update(ref,{status:'review',issue:'rental_date_requires_review',updatedAtMs:now()});
+          return null;
+        }
+        j.detail=detail;
+      }
+    } else if (j.taxPolicy===RENTAL_POLICY || j.paymentMethod==='monthly_rental' || j.sourceCollection===RENTAL_SOURCE) return null;
+    else if (j.requiredTaxTreatment === CASHBOX_EXEMPT_TREATMENT) {
       // The passenger service is exempt. The registered issuer still uses A/B.
       const payment = source.data(), d = j.detail;
       if (!generalCashboxExemptionEnabled(config) || j.requiredIssuerRegime || j.issuerRegime !== 'general' ||
@@ -58,7 +102,7 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
     if(!['queued','reserved','sent','uncertain'].includes(j.status)||j.seriesKey!==series.id||j.environment!==config.environment||j.leaseUntil>now())return null;
     if(invoiceTypeOf(j)!==type||Number(j.issuer?.pointOfSale)!==Number(config.pointOfSale)||String(j.issuer?.cuit)!==String(config.cuit))return null;
     if(type===1&&(![1,6].includes(Number(j.detail?.CondicionIVAReceptorId))||Number(j.detail?.DocTipo)!==80))return null;
-    if(config.regime==='general'&&(j.issuerRegime!=='general'||j.taxPolicy!==config.taxPolicy||j.issues?.length))return null;
+    if(config.regime==='general'&&(j.issuerRegime!=='general'||j.taxPolicy!==(rental?RENTAL_POLICY:config.taxPolicy)||j.issues?.length))return null;
     if(config.regime==='general'&&!config.approvedDriverUids.includes(j.driverUid))return null;
     if(config.regime==='general'&&j.scope==='international'&&(!internationalBEnabled(config,new Date(now()))||j.internationalTaxPolicy!==config.internationalTaxPolicy))return null;
     if(config.regime==='iva_exento') {
@@ -117,4 +161,4 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
     // Tokens, signed payloads, SOAP and customer details must never be logged.
   }
 }
-module.exports={enqueueInvoice,processInvoice,enabled,seriesKey};
+module.exports={enqueueInvoice,enqueueRentalInvoice,rentalReadiness,rentalIssuerReadiness,processInvoice,enabled,seriesKey};

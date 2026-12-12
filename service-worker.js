@@ -1,17 +1,127 @@
-const CACHE_PREFIX = "explora-shell";
+// Static assets only. Auth, storage, Maps, invoices, Firestore and callable
+// requests always go directly to their servers, including on retries.
+const SCOPE = self.registration.scope;
+const HOME = new URL('index.html', SCOPE).href;
+const PREFIX = 'explora-shell:' + SCOPE + ':';
+const CACHE = PREFIX + '20261212-cruze-rendir-2';
+const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
-self.addEventListener("install", () => self.skipWaiting());
+function publicAsset(href) {
+  if (SDK.test(href)) return true;
+  if (!href.startsWith(SCOPE)) return false;
+  const file = href.slice(SCOPE.length);
+  // Only version tags can be part of a cache key. No signed download links.
+  return /^(?:[\w-]+\.(?:js|css)|functions\/(?:[\w-]+-policy|tourism-catalog)\.m?js|manifest\.json|icon-\d+\.png|assets\/[\w.-]+\.(?:svg|png|webp))(?:\?v=[\w.-]+)?$/.test(file);
+}
 
-self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys
-        .filter(key => key.startsWith(CACHE_PREFIX))
-        .map(key => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+function references(url, source) {
+  const links = new Set();
+  const add = path => {
+    const target = new URL(path, url).href;
+    if (publicAsset(target)) links.add(target);
+  };
+  if (url === HOME) {
+    for (const match of source.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)) add(match[1]);
+  }
+  if (url === HOME || /\.m?js(?:\?|$)/.test(url)) {
+    // Includes lazy imports, even if the driver hasn't opened that screen.
+    for (const match of source.matchAll(/\b(?:from\s*|import\s*\(?\s*)["']((?:\.\.?\/|https:\/\/)[^"']+)["']/g)) add(match[1]);
+  } else if (/\.css(?:\?|$)/.test(url)) {
+    for (const match of source.matchAll(/url\(\s*["']?(\.[^\s"')]+)["']?\s*\)/g)) add(match[1]);
+  } else if (/\/manifest\.json(?:\?|$)/.test(url)) {
+    for (const icon of JSON.parse(source).icons || []) add(icon.src);
+  }
+  return links;
+}
+
+async function precache() {
+  const seen = new Set();
+  const cache = await caches.open(CACHE);
+  async function save(url) {
+    if (seen.has(url)) return;
+    seen.add(url);
+    const response = await fetch(url, {mode:'cors', credentials:'omit', cache:'no-cache', redirect:'error'});
+    if (!response.ok || (url !== HOME && /text\/html/i.test(response.headers.get('content-type') || ''))) {
+      throw new Error('Recurso estático no disponible: ' + url);
+    }
+    const links = /\.(?:html|m?js|css|json)(?:\?|$)/.test(url)
+      ? references(url, await response.clone().text()) : [];
+    await Promise.all([...links].map(save));
+    await cache.put(url, response);
+  }
+  // The first online visit is not yet controlled by this worker. Capture
+  // the complete dependency graph now, without waiting for a second visit.
+  await save(HOME);
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
-// La aplicación sigue trabajando primero contra la red. Así los cambios de
-// login y de caja se reciben sin quedar atrapados en una versión anterior.
-self.addEventListener("fetch", () => {});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(key => key !== CACHE && key.startsWith(PREFIX))
+      .map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
+});
+
+async function serve(request, key) {
+  let saved;
+  try {
+    const cache = await caches.open(CACHE);
+    saved = await cache.match(key, {ignoreVary:true});
+  } catch (_) { /* Browsing can continue even if local storage is disabled. */ }
+  if (!saved) return fetch(request);
+  if (self.navigator.onLine === false || SDK.test(key)) return saved;
+  // Keep releases fresh online, including modules with unchanged filenames.
+  // A captive portal or an unresponsive network must not block reopening.
+  let timer;
+  try {
+    const fresh = await Promise.race([
+      fetch(request),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 1800); })
+    ]);
+    if (!fresh?.ok || fresh.redirected) return saved;
+    if (key !== HOME && /text\/html/i.test(fresh.headers.get('content-type') || '')) return saved;
+    return fresh;
+  } catch (_) {
+    return saved;
+  } finally { clearTimeout(timer); }
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || request.headers.has('authorization') || request.headers.has('range')) return;
+  const url = new URL(request.url);
+  const path = url.origin + url.pathname;
+  if (request.mode === 'navigate' && (path === SCOPE || path === HOME)) {
+    event.respondWith(serve(request, HOME));
+  } else if (publicAsset(url.href)) {
+    event.respondWith(serve(request, url.href));
+  }
+});
+
+// Lock-screen messages contain no names, payment amounts or proof URLs.
+self.addEventListener('push', event => {
+  let id='';
+  try { id=event.data.json().cycleId; } catch { /* Always display a visible alert. */ }
+  if (typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id)) id='';
+  event.waitUntil(self.registration.showNotification('EXPLORA · Caja cerrada',{
+    body:'Abrí Administración para ver el cierre y los comprobantes.',
+    icon:new URL('icon-192.png',SCOPE).href,tag:id?'cierre-'+id:undefined,data:{id}
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const id=event.notification.data?.id || '';
+  event.waitUntil((async()=>{
+    const clients=await self.clients.matchAll({type:'window'});
+    const app=clients.find(c=>[HOME,SCOPE].includes(c.url.split(/[?#]/)[0]));
+    if(app) {
+      await app.focus();
+      app.postMessage({type:'open-closure',id});
+      return;
+    }
+    return self.clients.openWindow(HOME+'#cierre='+encodeURIComponent(id));
+  })());
+});

@@ -8,9 +8,11 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261208-caja-compartida";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261212-rendiciones";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261211-mensuales";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-cruze-offline";
+import { mountDriverService } from "./driver-service.js?v=20261212-cruze-offline";
+import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261211-mensuales';
 import { cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
@@ -59,6 +61,15 @@ const chargeReceiptHashes = new WeakMap();
 const functions = getFunctions(app, "southamerica-east1");
 const exploraRouteCallable = httpsCallable(functions, "exploraRoute");
 const driverCashboxCallable = httpsCallable(functions, "driverCashbox");
+const driverBillingModeCallable = httpsCallable(functions, "driverBillingMode");
+async function remittances(input) {
+  const user=auth.currentUser;
+  const data=(await httpsCallable(functions,'adminRemittances')(input)).data;
+  if(!user || user!==auth.currentUser || !isAdminProfile()) throw Error('La sesión cambió.');
+  if(input.action!=='proof') return data;
+  const bytes=Uint8Array.from(atob(data.base64),x=>x.charCodeAt(0));
+  return {url:URL.createObjectURL(new Blob([bytes],{type:data.contentType})),contentType:data.contentType};
+}
 const adminCreateDriverCallable = httpsCallable(functions, "adminCreateDriver");
 const adminUpdateDriverCallable = httpsCallable(functions, "adminUpdateDriver");
 const ensureTeamRealtimeBalancesCallable = httpsCallable(functions, "ensureTeamRealtimeBalances");
@@ -93,18 +104,71 @@ const monthlyManagement=mountMonthlyManagement({
 
 const $ = id => document.getElementById(id);
 let adminWorkspace = null;
+let alertsView,alertsRequest,closureTarget=location.hash.match(/^#cierre=([\da-f-]{36})$/i)?.[1];
+function showAdminClosures(){
+  const user=auth.currentUser;
+  if(!user || !EXPLORA_ADMIN_UIDS.has(user.uid) || !isAdminProfile() || !dashboardLoad?.complete())return;
+  if(!alertsView){
+    if(!alertsRequest) {
+      const current=()=>user===auth.currentUser && isAdminProfile();
+      const request=import('./closure-alerts.js?v=20261212-rendiciones');
+      alertsRequest=request;
+      request.then(({createClosureAlerts})=>{
+        if(alertsRequest!==request || !current())return;
+        alertsView=createClosureAlerts({root:$('closureAlerts'),active:current,
+          call:async input=>(await httpsCallable(functions,'closureAlerts')(input)).data,
+          open:uid=>adminWorkspace?.openRemittances(uid)});
+        showAdminClosures();
+      }).catch(()=>{if(alertsRequest===request)alertsRequest=null;});
+    }
+    return;
+  }
+  alertsView.update(adminWorkspaceState(),closureTarget);
+  if(closureTarget && location.hash==='#cierre='+closureTarget)history.replaceState(null,'',location.pathname+location.search);
+  closureTarget=null;
+}
+navigator.serviceWorker?.addEventListener('message',event=>{
+  if(event.data?.type==='open-closure' && /^[a-f0-9-]{36}$/i.test(event.data.id)){
+    closureTarget=event.data.id;
+    showAdminClosures();
+  }
+});
 let driverCashboxView = null;
 function openDriverCashbox(user, isCurrent) {
-  return mountDriverCashbox({
+  const box = mountDriverCashbox({
     root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, newId:randomOperationToken,
     mountPicker:initializeTourismSelector, tourismRoute,
-    call:async input => (await driverCashboxCallable(input)).data,
+    call:async input => {
+      if (!isCurrent() || auth.currentUser?.uid !== user.uid) {
+        throw Object.assign(new Error("La sesión cambió."), {code:"functions/unauthenticated"});
+      }
+      if (input.action==='remit') {
+        const {depositFile,transferFile,...command}=input;
+        for (const [kind,file] of [['deposit',depositFile],['transfer',transferFile]]) {
+          if (!command[kind+'Cents']) continue;
+          if (!file?.size) throw Object.assign(Error('Volvé a adjuntar el comprobante.'),{code:'invalid-argument'});
+          if (!isCurrent() || auth.currentUser?.uid!==user.uid) throw Object.assign(Error('La sesión cambió.'),{code:'unauthenticated'});
+          const path='comprobantes/'+user.uid+'/rendiciones/'+command.operationId+'/'+kind;
+          try { await uploadBytes(ref(storage,path),file,{contentType:file.type,cacheControl:'private, no-store'}); }
+          catch(e) {
+            if (['storage/unauthorized','storage/invalid-argument'].includes(e.code))
+              throw Object.assign(Error('No se pudo adjuntar el comprobante. Revisalo y volvé a rendir.'),{code:'failed-precondition'});
+            throw e;
+          }
+        }
+        if (!isCurrent() || auth.currentUser?.uid!==user.uid) throw Object.assign(Error('La sesión cambió.'),{code:'unauthenticated'});
+        return (await driverCashboxCallable(command)).data;
+      }
+      return (await driverCashboxCallable(input)).data;
+    },
     watch:(receive,onError) => onSnapshot(doc(db,'driver_cashboxes',user.uid), {includeMetadataChanges:true}, snap => {
       if (snap.exists() && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) receive(snap.data());
     }, onError),
     maps:async input => (await exploraRouteCallable(input)).data,
     logout:() => $("logoutBtn").click()
   });
+  const service = mountDriverService($("driverCashbox"));
+  return {dispose() { service.dispose(); box.dispose(); }};
 }
 let uberFleetWorkspace = null;
 let adminUberLiquidationWorkspace = null;
@@ -3368,6 +3432,8 @@ function refreshOpenAdminUberCalculation() {
 }
 
 function unsubscribeAdminDashboard() {
+  alertsView?.dispose();
+  alertsView=alertsRequest=null;
   if (typeof opsSalidasBoard !== "undefined") opsSalidasBoard?.stop();
   adminWorkspace?.reset();
   uberFleetWorkspace?.reset();
@@ -3395,6 +3461,7 @@ function renderAdminDashboardUpdates() {
     return;
   }
   renderAdminDriverList();
+  showAdminClosures();
   if(!$('adminDigitalExpenseModal').classList.contains('hidden')&&!$('saveAdminDigitalExpense').disabled)renderAdminExpenseResponsibility();
   renderGroupDebtPreview();
   renderAdminClosures();
@@ -4464,6 +4531,7 @@ onAuthStateChanged(auth, async user => {
   cancelDashboardRender();
   dashboardLoad = null;
   if (!user) {
+    clearDriverSession();
     $("driverProfileModal")?.classList.add("hidden");
     driverProfileOpener = null;
     if (unsubscribePayments) unsubscribePayments();
@@ -4509,7 +4577,7 @@ onAuthStateChanged(auth, async user => {
   $("splashMessage").textContent = "Cargando tu cuenta…";
   currentProfile = fallbackProfile(user);
   const initialAdmin = isAdminProfile();
-  const profileTask = loadProfile(user);
+  const profileTask = startDriverSession(user, initialAdmin, () => loadProfile(user), () => isCurrent() && signOut(auth));
   const startAdminDashboard = () => {
     dashboardLoad = createDashboardLoad([...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
     subscribeAdminDashboard();
@@ -4523,6 +4591,7 @@ onAuthStateChanged(auth, async user => {
     const profile = await profileTask;
     if (!isCurrent()) return;
     currentProfile = profile;
+    rememberDriverSession(user, profile, isAdminProfile());
     if (currentProfile.active === false) {
       await signOut(auth);
       $("loginStatus").textContent = "Este usuario está desactivado.";
@@ -6864,6 +6933,10 @@ function initializeTourismSelector(part, view) {
     if(selected.value || input.disabled || view?.signal.aborted){closeMatches();return;}
     if(query.length<2){closeMatches();return;}
     const catalog=searchTourismPlaces(query);
+    if (view && globalThis.navigator?.onLine === false) {
+      paintMatches(catalog, [], "Sin conexión. Elegí un lugar del catálogo o buscá en Google Maps cuando vuelva la señal.");
+      return;
+    }
     if(catalog.length)paintMatches(catalog,[],null);
     else if(query.length<3){matches.textContent="Seguí escribiendo para buscar en Google Maps…";input.setAttribute("aria-expanded","true");}
     else {matches.textContent="Buscando en Google Maps…";input.setAttribute("aria-expanded","true");}
@@ -6914,6 +6987,13 @@ function initializeTourismSelector(part, view) {
     searchPlaces();
   });
   listen(input,"focus",searchPlaces);
+  if (view) {
+    const refreshSearch=()=>{
+      if (document.activeElement===input && !selected.value && !view.signal?.aborted) searchPlaces();
+    };
+    listen(window,"online",refreshSearch);
+    listen(window,"offline",refreshSearch);
+  }
   const field=view?.field || input.closest(".tourism-location-field");
   const closeWhenOutside=event=>{if(!field.contains(event.target))closeMatches();};
   // Un desenfoque táctil puede llegar antes del click y sin relatedTarget.
@@ -7506,7 +7586,7 @@ function ensureOpsSalidasBoard() {
   });
   return opsSalidasBoard;
 }
-adminWorkspace=mountAdminWorkspace({getState:adminWorkspaceState,loadDocuments:async input=>(await httpsCallable(functions,'adminMonthlyDocuments',{timeout:300000})(input)).data,openDebt:openAdminDebt,openDigital:()=>openAdminDigitalExpense(),onDriverAction:(action,uid)=>{
+adminWorkspace=mountAdminWorkspace({getState:adminWorkspaceState,remittances,driverBillingMode:async input=>(await driverBillingModeCallable(input)).data,loadDocuments:async input=>(await httpsCallable(functions,'adminMonthlyDocuments',{timeout:300000})(input)).data,openDebt:openAdminDebt,openDigital:()=>openAdminDigitalExpense(),onDriverAction:(action,uid)=>{
   if(!isAdminProfile()||!dashboardLoad?.complete()||!adminDriverById(uid))return;
   if(action==='income')openAdminCashboxIncome(uid);
   if(action==='invoices')showInvoices(false,uid);

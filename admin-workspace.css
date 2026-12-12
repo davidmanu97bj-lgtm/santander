@@ -117,14 +117,15 @@
 }
 @media(max-width:850px){
  .admin-driver-card{grid-template-columns:1fr;gap:17px;}
- .admin-driver-identity{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 15px;border-right:0;border-bottom:1px solid #e7ecf0;}
- .admin-driver-identity h2{margin:0;}.admin-driver-card-balance{text-align:right;flex-shrink:0;}.admin-driver-actions{gap:8px;}
+ .admin-driver-identity{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;gap:0 16px;padding:0 0 7px;border-right:0;border-bottom:1px solid #e7ecf0;}
+ .admin-driver-identity h2{margin:0;}.admin-driver-card-balance{text-align:right;grid-column:2;grid-row:1;}.admin-driver-actions{gap:8px;}
+ .admin-driver-links{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 22px}
 }
 @media(max-width:600px){
  #app:not(.driver-view)>.main{padding:0 16px 24px;}#app:not(.driver-view)>.topbar{padding:max(16px,env(safe-area-inset-top)) 18px 12px;}
  .admin-dashboard{padding:20px 0 0;}.admin-workspace-heading{margin-bottom:20px;gap:14px;}.admin-workspace-heading h1{font-size:26px;}.admin-workspace-heading p{font-size:12px;}.admin-exit{padding:10px 12px;}.admin-eyebrow{font-size:9px;}
  .admin-primary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:24px;}.admin-primary-actions>button{flex-direction:column;gap:7px;padding:11px 4px;font-size:11px;line-height:1.35;min-height:73px;}
- .admin-driver-card{padding:17px 13px;border-radius:15px;}.admin-driver-identity{gap:8px;}.admin-driver-identity h2{font-size:15px;}.admin-driver-card-balance>span{font-size:10px;}.admin-driver-card-balance>strong{font-size:19px;}
+ .admin-driver-card{padding:17px 13px;border-radius:15px;}.admin-driver-identity{column-gap:8px;}.admin-driver-identity h2{font-size:15px;}.admin-driver-card-balance>span{font-size:10px;}.admin-driver-card-balance>strong{font-size:19px;}
  .admin-cashbox-card dl{grid-template-columns:repeat(2,minmax(0,1fr));}
  .admin-driver-actions{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}.admin-driver-action{grid-column:span 2;font-size:11px;min-height:85px;padding:10px 5px;gap:6px;}
  .admin-driver-action.action-income,.admin-driver-action.action-digital{grid-column:span 3;}
@@ -133,3 +134,64 @@
  .admin-digital-card{max-height:calc(100dvh - 24px);overflow:auto;}
 }
 @media(prefers-reduced-motion:reduce){.admin-driver-action{transition:none;}}
+.admin-driver-identity h2{margin-bottom:0}
+.admin-driver-links button{display:flex;align-items:center;gap:5px;min-height:44px;padding:0;border:0;background:none;color:#245876;font-weight:600;font-size:13px;line-height:1.3;cursor:pointer}
+.admin-driver-links svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.admin-driver-links button:hover{text-decoration:underline}
+.admin-driver-links button:disabled{opacity:.55;cursor:wait}
+#adminDashboard .admin-billing-editor{
+  position:fixed;inset:auto 0;top:calc(var(--explora-viewport-top,0px) + var(--explora-visible-height,100dvh)/2);
+  transform:translateY(-50%);margin:0 auto;width:min(440px,calc(100% - 24px));max-height:calc(var(--explora-visible-height,100dvh) - 26px);
+  padding:0 19px 18px;border:1px solid #dce5ec;border-radius:18px;color:#17394e;background:#fff;
+  box-shadow:0 14px 50px #102b1d35;box-sizing:border-box;overscroll-behavior:contain;overflow:auto;
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;text-align:left;overflow-wrap:anywhere;color-scheme:light;
+}
+.admin-billing-editor::backdrop{background:#13253080}
+.admin-billing-editor header{display:flex;justify-content:space-between;align-items:center;gap:10px;background:white;padding:15px 0 12px}
+.admin-billing-editor h2,.admin-billing-editor h3{margin:0;color:#17394e;font-size:21px;letter-spacing:-.45px;font-weight:670;line-height:1.25}
+.admin-billing-editor h3{font-size:17px}
+.admin-billing-editor p{font-size:13px;color:#425c70;margin:10px 0 0}
+.admin-billing-editor header p{margin-top:3px;font-weight:600}
+.admin-billing-editor button{padding:9px 13px;border:1px solid #cad8e1;border-radius:10px;background:white;color:#24495c;cursor:pointer;font-size:14px;font-weight:600;min-height:44px}
+.admin-billing-editor button:disabled{opacity:.5;cursor:wait}
+.admin-billing-editor [data-role="close"]{border:0;border-radius:50%;min-width:44px;padding:0;background:#f4f7f8;font-size:24px;font-weight:400}
+.admin-billing-editor fieldset{padding:0;margin:0;border:none;min-width:0}
+.admin-billing-editor legend{font-size:13px;font-weight:650;margin:0 0 8px;padding:0;color:#24495c}
+.admin-billing-editor label{margin:0;font-size:13px;font-weight:600;color:#24495c}
+.admin-billing-editor .billing-options label{padding:12px;border:1px solid #dce5ec;border-radius:12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.admin-billing-editor .billing-options label+label{margin-top:8px}
+.admin-billing-editor .billing-options label:has(:checked){background:#eef7f4;border-color:#609a88}
+.admin-billing-editor .billing-options span{font-weight:400;color:#465f71}
+.admin-billing-editor .billing-options strong{display:block;font-size:15px;color:#183b50;line-height:1.2;margin-bottom:4px}
+.admin-billing-editor input[type="radio"]{appearance:auto;-webkit-appearance:radio;padding:0;margin:0;flex:0 0 19px;height:19px;width:19px;min-height:19px;accent-color:#176653;box-shadow:none}
+.admin-billing-editor .billing-recipient{margin-top:15px}
+.admin-billing-editor .billing-recipient label{display:grid;gap:4px;margin-bottom:9px}
+.admin-billing-editor .billing-recipient :is(input,select){padding:8px 10px;border:1px solid #cad8e1;border-radius:9px;background:#f9fbfc;color:#183b50;font-size:16px;line-height:1.25;min-height:44px;width:100%;min-width:0;box-sizing:border-box;scroll-margin-block:12px}
+.admin-billing-editor .billing-last,.admin-billing-editor .billing-requirement,
+.admin-billing-editor .billing-status:not(:empty){border-radius:10px;padding:10px 12px;background:#edf5f2;color:#175847;font-weight:550}
+.admin-billing-editor .billing-last{margin:0 0 14px;background:#f3f6fa;color:#234657}
+.admin-billing-editor .billing-error:not(:empty){color:#9d312c;background:#fff2ef}
+.admin-billing-editor .billing-status:empty{display:none}
+.admin-billing-editor .billing-confirm>div{display:flex;gap:8px}
+.admin-billing-editor .billing-save{background:#17394e;color:white;border-color:#17394e;width:100%}
+.admin-billing-editor :is(form>.billing-save,.billing-confirm>div,[data-role="retry"]){margin-top:13px}
+.admin-billing-editor .billing-notice{font-size:12px;color:#506878}
+@media(max-width:600px){
+  #adminDashboard .admin-billing-editor{padding-inline:14px}
+  .admin-billing-editor .billing-options label{padding:10px}
+}
+.admin-remittances header{position:sticky;top:0;z-index:1}
+.admin-remittances article{padding:12px 0;border-top:1px solid #dce5ec;font-variant-numeric:tabular-nums}
+.admin-remittances article:last-child{padding-bottom:0}
+.admin-remittances .remittance-date,.admin-remittances .remittance-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.admin-remittances .remittance-date{font-size:13px;color:#516c7d}
+.admin-remittances .remittance-date span{font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:#f1f5f8}
+.admin-remittances .remittance-date .is-closed{background:#e7f4ef;color:#1c6450}
+.admin-remittances article strong{display:block;font-size:20px;margin:3px 0}
+.admin-remittances article button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:6px;text-align:left;background:#f7fafc;border-color:#dae4eb}
+.admin-remittances article button span{font-weight:400}
+.admin-remittances article button b{margin-left:auto;text-align:right}
+.admin-remittances article button svg{flex:none;width:17px;fill:none;stroke:currentColor;stroke-width:1.7}
+.admin-remittances .remittance-toolbar a{display:flex;align-items:center;min-height:44px;color:#205b7b;font-weight:600}
+.admin-remittances .remittance-preview :is(img,iframe){display:block;width:100%;border:none;margin-top:10px;object-fit:contain;max-height:60vh;max-height:60dvh}
+.admin-remittances .remittance-preview iframe{height:60vh;height:60dvh}

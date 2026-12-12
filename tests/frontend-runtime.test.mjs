@@ -16,24 +16,110 @@ test('la entrada actual carga app.js, estilos, manifest y registra su service wo
   assert.match(app, /serviceWorker\.register\("\.\/service-worker\.js"\)/);
 });
 
-test('el service worker retira solamente sus cachÃ©s antiguas y deja las peticiones a la red', async () => {
+function shell() {
+  const scope = 'https://demo.invalid/santander/';
   const listeners = {};
-  const removed = [];
-  let claimed = false;
-  let skipped = false;
+  const files = new Map(), removed = [], requests = [];
+  const state = {online:true, claimed:false, skipped:false, fail:''};
+  const self = {
+    navigator:{onLine:true}, registration:{scope},
+    addEventListener:(event, callback) => { listeners[event] = callback; },
+    skipWaiting:() => { state.skipped = true; }, clients:{claim:() => { state.claimed = true; }}
+  };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8'), {
-    self: { addEventListener: (event, callback) => { listeners[event] = callback; },
-      skipWaiting: () => { skipped = true; }, clients: { claim: () => { claimed = true; } } },
-    caches: { keys: async () => ['explora-shell-old', 'another-app'], delete: async key => removed.push(key) }
+    self, URL, setTimeout, clearTimeout,
+    caches:{
+      keys:async () => ['explora-shell:' + scope + ':old', 'explora-shell:other:old', 'another-app', state.cache],
+      delete:async key => removed.push(key),
+      open:async key => {
+        state.cache = key;
+        return {match:url => files.get(url)?.clone(), put:(url, response) => files.set(url, response)};
+      }
+    },
+    fetch:async (request, options) => {
+      const url = request.url || request;
+      requests.push(url);
+      if (!state.online) throw new Error('Sin conexión');
+      if (!options) return new Response('nueva versión');
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.mode, 'cors');
+      if (state.fail && url.includes(state.fail)) return new Response('Error', {status:503});
+      if (url.startsWith('https://www.gstatic.com/firebasejs/11.10.0/')) return new Response('SDK');
+      assert.ok(url.startsWith(scope), url);
+      const file = url.slice(scope.length).split('?')[0];
+      assert.ok(HOSTING_FILES.includes(file), file);
+      return new Response(fs.readFileSync(path.join(ROOT,file)));
+    }
   });
-  listeners.install();
-  let pending;
-  listeners.activate({ waitUntil: promise => { pending = promise; } });
-  await pending;
-  assert.equal(skipped, true);
-  assert.equal(claimed, true);
-  assert.deepEqual(removed, ['explora-shell-old']);
-  listeners.fetch({ respondWith: () => assert.fail('El worker no debe servir una versiÃ³n cacheada') });
+  return {scope, files, removed, state, self, requests, listeners,
+    run(event) {
+      let pending;
+      listeners[event]({waitUntil:promise => { pending = promise; }});
+      return pending;
+    },
+    get(url, mode='cors', extras={}) {
+      let response;
+      listeners.fetch({request:{url, mode, method:'GET', headers:new Headers(), ...extras},
+        respondWith:result => {response = result;}});
+      return response;
+    }
+  };
+}
+
+test('una primera visita en línea alcanza para volver a abrir la caja sin red', async () => {
+  const sw = shell();
+  await sw.run('install');
+  await sw.run('activate');
+  assert.equal(sw.state.skipped, true);
+  assert.equal(sw.state.claimed, true);
+  assert.deepEqual(sw.removed, ['explora-shell:' + sw.scope + ':old']);
+  const saved = [...sw.files.keys()];
+  const unused = new Set(['service-worker.js','admin-digital-expense.js','assets/explora-logo.png','assets/explora-logo-login.png']);
+  for (const file of HOSTING_FILES.filter(item => !unused.has(item))) {
+    assert.ok(saved.some(href => href.split('?')[0] === sw.scope + file), file);
+    if (!/\.(?:html|m?js)$/.test(file)) continue;
+    const source = fs.readFileSync(path.join(ROOT, file),'utf8');
+    for (const [, specifier] of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']((?:\.|https:)[^"']+)["']/g)) {
+      const url = new URL(specifier, sw.scope + file).href;
+      assert.ok(sw.files.has(url), file + ' → ' + url);
+    }
+  }
+  for (const sdk of ['app','auth','firestore','functions','storage']) {
+    assert.ok(sw.files.has('https://www.gstatic.com/firebasejs/11.10.0/firebase-' + sdk + '.js'));
+  }
+  const fresh = await sw.get(sw.scope, 'navigate');
+  assert.equal(await fresh.text(), 'nueva versión');
+  sw.state.online = false;
+  assert.match(await (await sw.get(sw.scope + '?iphone=1', 'navigate')).text(), /id="loginScreen"/);
+  sw.self.navigator.onLine = false;
+  const firstCount = sw.requests.length;
+  for (const url of saved) {
+    const response = await sw.get(url, url.endsWith('/index.html') ? 'navigate' : 'cors');
+    assert.ok(response?.ok, url);
+  }
+  assert.equal(sw.requests.length, firstCount);
+});
+
+test('el worker no intercepta APIs, escrituras, credenciales ni recursos ajenos', async () => {
+  const sw = shell();
+  for (const url of ['https://firestore.googleapis.com/Data','https://identitytoolkit.googleapis.com/login',
+    'https://example.invalid/santander/app.js', sw.scope + 'app.js?token=private',
+    sw.scope + 'api',sw.scope + 'documents/receipt.pdf']) {
+    assert.equal(sw.get(url),undefined);
+  }
+  assert.equal(sw.get(sw.scope + 'app.js','cors',{method:'POST'}),undefined);
+  assert.equal(sw.get(sw.scope + 'app.js','cors',{headers:new Headers({Authorization:'Bearer test'})}),undefined);
+  assert.equal(sw.get('https://demo.invalid/another/', 'navigate'),undefined);
+  assert.equal(sw.requests.length,0);
+});
+
+test('una instalación incompleta no activa el worker ni borra el respaldo anterior', async () => {
+  const sw = shell();
+  sw.state.fail = 'firebase-auth.js';
+  await assert.rejects(sw.run('install'), /Recurso estático no disponible/);
+  assert.equal(sw.state.skipped,false);
+  assert.equal(sw.state.claimed,false);
+  assert.deepEqual(sw.removed,[]);
 });
 
 test('el paquete de Hosting contiene solo recursos publicados, limpia sobrantes y detecta recursos faltantes', () => {
@@ -65,4 +151,20 @@ test('el paquete de Hosting contiene solo recursos publicados, limpia sobrantes 
     if (path.dirname(root) === path.resolve(os.tmpdir()) && path.basename(root).startsWith('explora-hosting-test-'))
       fs.rmSync(root, { recursive: true, force: true });
   }
+});
+test('una alerta no expone información bancaria y abre el cierre correcto en EXPLORA',async()=>{
+  const sw=shell();
+  const cycleId='d1b67e5f-3914-4095-a4f5-76d012156789';
+  let display,launch,wait;
+  const waitUntil=promise=>{wait=promise;};
+  sw.self.registration.showNotification=async(title,options)=>{display={title,options};};
+  sw.listeners.push({data:{json:()=>({cycleId,amount:12345,driverName:'Privado'})},waitUntil});
+  await wait;
+  assert.match(display.title,/Caja cerrada/);
+  assert.doesNotMatch(JSON.stringify(display),/Privado|12345,/);
+  sw.self.clients.matchAll=async()=>[];
+  sw.self.clients.openWindow=async url=>{launch=url;};
+  sw.listeners.notificationclick({notification:{close(){},data:display.options.data},waitUntil});
+  await wait;
+  assert.equal(launch,sw.scope+'index.html#cierre='+cycleId);
 });

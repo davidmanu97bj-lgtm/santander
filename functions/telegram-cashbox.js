@@ -14,8 +14,14 @@ function isRealMovement(data) {
 
 function isCashboxService(data) {
   return Boolean(isRealMovement(data) && data.source === 'driver_cashbox' && data.type === 'billing' &&
-    data.status === 'completed' && data.invoiceRequest?.version === 'arca_c_v1' &&
+    data.status === 'completed' && data.billingMode !== 'rental' && data.invoiceRequest?.version === 'arca_c_v1' &&
     Number.isFinite(data.amount) && data.amount > 0);
+}
+
+function isRentalCashboxService(data) {
+  return Boolean(isRealMovement(data) && data.source === 'driver_cashbox' && data.type === 'billing' &&
+    data.status === 'completed' && data.billingMode === 'rental' && data.method === 'driver_collected' &&
+    !data.invoiceRequest && field(data.driverUid) && Number.isFinite(data.amount) && data.amount > 0);
 }
 
 function isCashboxExpense(data) {
@@ -24,6 +30,9 @@ function isCashboxExpense(data) {
 }
 
 function serviceCaption(data) {
+  if (isRentalCashboxService(data)) return [
+    'Chofer: '+field(data.driverName), 'Servicio · Alquiler mensual', 'Valor: '+pesos.format(data.amount)
+  ].join('\n');
   return [
     'Chofer: '+field(data.driverName),
     'Salida: '+field(data.origin?.label || data.invoiceRequest.origin),
@@ -40,4 +49,4 @@ function expenseCaption(data,driverName,detail) {
   return 'Chofer: '+field(driverName)+'\nGasto: '+concept+' · '+pesos.format(data.amountCents/100);
 }
 
-module.exports = {isCashboxService,isCashboxExpense,serviceCaption,expenseCaption};
+module.exports = {isCashboxService,isRentalCashboxService,isCashboxExpense,serviceCaption,expenseCaption};
