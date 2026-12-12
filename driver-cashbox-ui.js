@@ -727,9 +727,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   function paint(state) {
     const {pending,busy} = state;
     const snapshot=projectedCashbox(state.snapshot,state.queued);
-    const empty=!snapshot || (snapshot.revenue===0 && snapshot.expenses===0);
-    const due=!empty && snapshot.toDavid>0;
-    if (enteringPin && (empty || due || closeBase?.cycleId!==snapshot.cycleId)) {
+    const canClose=Boolean(snapshot && snapshot.revenue>0 && snapshot.revenue>=snapshot.expenses);
+    const due=canClose && snapshot.toDavid>0;
+    if (enteringPin && (!canClose || due || closeBase?.cycleId!==snapshot.cycleId)) {
       enteringPin=false;
       refs.closeForm.reset();
     }
@@ -796,10 +796,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.balance.hidden = !due;
     refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || enteringPin;
     setText(refs.driverShare, due ? '$'+pesos.format(snapshot.toDavid) : '');
-    refs.close.disabled = empty || due || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
+    refs.close.disabled = !canClose || due || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'Cerrar caja');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
-    refs.close.hidden = empty || enteringPin || due;
+    refs.close.hidden = !canClose || enteringPin || due;
     refs.closeForm.hidden = !enteringPin;
     refs.closePin.disabled = refs.cancelClose.disabled = locked;
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
