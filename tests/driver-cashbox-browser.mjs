@@ -181,6 +181,8 @@ try {
   }
   await page.setViewportSize({width,height:iphone?844:800});
   async function service(value,checkAmountLayout=false) {
+    await page.locator('#cbOpenService').tap();
+    await page.locator('#cbTripDialog[open]').waitFor();
     await cb('origin').fill('aeropuerto iguazu');
     await cb('originMatches').getByRole('option',{name:/Aeropuerto Internacional de Puerto Iguazú.*catálogo/}).tap();
     await cb('destination').waitFor({state:'visible'});
@@ -294,7 +296,7 @@ try {
   assert.equal(historyImports,1);
   await cb('closeHistory').tap();
   await cb('historyDialog').waitFor({state:'hidden'});
-  await expectText('direction','Tu parte');
+  await expectText('direction','Rendir:');
   await expectText('driverShare','$20.000');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-positiva.png'),fullPage:true});
@@ -445,7 +447,7 @@ try {
   await service(10000);
   await expectText('net','+$10.000');
   await cb('balance').waitFor({state:'visible'});
-  await expectText('direction','Tu parte');
+  await expectText('direction','Rendir:');
   await expectText('driverShare','$5.000');
   assert.equal(await cb('balance').locator('svg').isVisible(),true);
 
@@ -457,6 +459,9 @@ try {
   await rows.filter({hasText:'62.341'}).getByRole('button',{name:'Gasto · Seguro',exact:true}).tap();
   const detail=history.locator('[data-cb="historyDetail"]');
   assert.equal(await detail.isVisible(),true);
+  assert.equal(await cb('close').isVisible(),false);
+  await expenses(10000);
+  await expectShareHidden();
   await cb('close').tap();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();

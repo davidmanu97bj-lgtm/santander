@@ -131,6 +131,7 @@ function authHarness(profile) {
     $:()=>({reset:noop,classList:{add:noop},textContent:'',className:''}),RECENT_RECEIPTS_LIMIT:10,visibleReceiptCount:10,
     ROOT_COLLECTIONS:{payments:'payments'},ADMIN_REQUIRED_SNAPSHOT_KEYS:new Set(['drivers']),
     fallbackProfile:()=>({displayName:'A',role:'chofer'}),loadProfile:()=>profile,
+    startDriverSession:(_user,_admin,load)=>load(),rememberDriverSession:noop,clearDriverSession:noop,
     createDashboardLoad:createLoad,
     subscribeToday:()=>counts.driver++,subscribeClosures:()=>counts.closures++,subscribeAdminDashboard:()=>counts.admin++,
     signOut:async()=>counts.signOut++,finishSplash:async target=>counts.shown.push(target),
