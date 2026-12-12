@@ -185,3 +185,21 @@ test('una alerta no expone información bancaria y abre el cierre correcto en EX
   await wait;
   assert.equal(launch,sw.scope+'index.html#cierre='+cycleId);
 });
+
+test('el aviso real ignora la prueba de alquiler y abre la administración',async()=>{
+  const sw=shell();
+  const id='5b54431b-c616-455d-a290-e2a081a85d67';
+  const events=[];
+  const trial={url:sw.scope+'?prueba=alquiler',focus:()=>events.push('prueba'),postMessage:()=>events.push('filtrado')};
+  const live={url:sw.scope+'index.html?v=actual',focus:()=>events.push('real'),postMessage:m=>events.push(structuredClone(m))};
+  sw.self.clients.openWindow=async url=>events.push(url);
+  const click=clients=>new Promise((resolve,reject)=>{
+    sw.self.clients.matchAll=async()=>clients;
+    sw.listeners.notificationclick({notification:{close(){},data:{id}},waitUntil:p=>p.then(resolve,reject)});
+  });
+  await click([trial,live]);
+  assert.deepEqual(events,['real',{type:'open-closure',id}]);
+  events.length=0;
+  await click([trial]);
+  assert.deepEqual(events,[sw.scope+'index.html#cierre='+id]);
+});

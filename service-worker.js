@@ -116,7 +116,12 @@ self.addEventListener('notificationclick',event=>{
   const id=event.notification.data?.id || '';
   event.waitUntil((async()=>{
     const clients=await self.clients.matchAll({type:'window'});
-    const app=clients.find(c=>[HOME,SCOPE].includes(c.url.split(/[?#]/)[0]));
+    // A practice tab uses the same URL path, but has no admin listener.
+    // Never forward a real closure ID to it or interrupt its test session.
+    const app=clients.find(c=>{
+      const url=new URL(c.url);
+      return [HOME,SCOPE].includes(url.origin+url.pathname) && url.searchParams.get('prueba')!=='alquiler';
+    });
     if(app) {
       await app.focus();
       app.postMessage({type:'open-closure',id});
