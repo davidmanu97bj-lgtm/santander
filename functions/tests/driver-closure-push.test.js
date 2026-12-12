@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
   createECDH,createDecipheriv,createHmac,createPublicKey,randomBytes,randomUUID,verify
 } = require('node:crypto');
-const {closureAlerts,notifyClosure} = require('../driver-closure-push');
+const {closureAlerts,notifyClosure,notifyProofCorrection} = require('../driver-closure-push');
 
 const ownerUids = new Set(['owner']);
 const apple = 'https://web.push.apple.com/device_test-token';
@@ -27,6 +27,15 @@ function memory() {
     async get() {
       const ids = [...data.keys()].filter(k=>k.startsWith(path+'/')).map(k=>k.slice(path.length+1)).filter(k=>!k.includes('/'));
       return {docs:await Promise.all(ids.map(id=>this.doc(id).get()))};
+    },
+    where(field,op,value) {
+      assert.equal(op,'==');
+      return {select:(...keys)=>({get:async()=>{
+        const {docs}=await this.get();
+        return {docs:docs.filter(doc=>doc.data()[field]===value).map(doc=>({
+          data:()=>Object.fromEntries(keys.map(key=>[key,doc.data()[key]]))
+        }))};
+      }})};
     }
   });
   let queue = Promise.resolve();
@@ -50,7 +59,13 @@ function memory() {
     const event = {params:{cycleId},data:{data:()=>source}};
     return notifyClosure({db,event,ownerUids:owners});
   };
-  return {data,call,add,key,close};
+  const correct=(before,after,current=after)=>{
+    const cycleId=after.cycleId;
+    data.set('driver_cashbox_closures/'+cycleId,current);
+    const event={params:{cycleId},data:{before:{data:()=>before},after:{data:()=>after}}};
+    return notifyProofCorrection({db,event,ownerUids});
+  };
+  return {data,call,add,key,close,correct};
 }
 
 // Independent RFC 8291 receiver using the HMAC steps, not the sender's HKDF.
@@ -171,6 +186,86 @@ test('distingue un cierre sin dinero de un importe ausente y evita mostrar corre
     const {body}=send.mock.calls.at(-1).arguments[1];
     assert.deepEqual(decrypt(device,body),{cycleId,driverName,remitted});
   }
+});
+
+test('el iPhone recibe solo importes por medio que coincidan con el total rendido',async t=>{
+  const {key,add,close}=memory(),device=browser();
+  await key();
+  await add(device);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  for (const [depositCents,transferCents,valid] of [
+    [5000000,15000000,true],[20000000,0,true],[0,20000000,true],
+    [0,15000000,false],[-1,20000001,false],['0',20000000,false],[1.5,19999998.5,false]
+  ]) {
+    const cycleId=randomUUID(),driverName='Gisella',remitted=200000;
+    await close(cycleId,{driverName,remitted,depositCents,transferCents,
+      proofs:[{path:'privado.pdf'}],corrected:true});
+    const {body}=send.mock.calls.at(-1).arguments[1];
+    const methods=valid?{depositCents,transferCents}:{};
+    assert.deepEqual(decrypt(device,body),{cycleId,driverName,remitted,...methods});
+  }
+});
+
+test('si la caja tenía pagos anteriores, el aviso suma solo los del mismo chofer y ciclo',async t=>{
+  const {key,add,close,data}=memory(),device=browser();
+  await key();
+  await add(device);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  const cycleId=randomUUID(),driverUid='titular-caja';
+  const row={cycleId,driverUid,depositCents:0,transferCents:3000000,proofs:{transfer:'privado.pdf'}};
+  data.set('driver_remittances/1',row);
+  data.set('driver_remittances/2',{...row,depositCents:5000000,transferCents:12000000});
+  data.set('driver_remittances/3',{...row,cycleId:randomUUID()});
+  data.set('driver_remittances/4',{...row,driverUid:'otra-caja'});
+  await close(cycleId,{driverUid,driverName:'Javier',remitted:200000});
+  const {body}=send.mock.calls[0].arguments[1];
+  assert.deepEqual(decrypt(device,body),{cycleId,driverName:'Javier',remitted:200000,
+    depositCents:5000000,transferCents:15000000});
+});
+
+test('el cierre y cada versión de comprobantes corregidos se notifican una sola vez',async t=>{
+  const {key,add,close,correct}=memory(),device=browser();
+  await key();
+  await add(device);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  const cycleId=randomUUID(),driverName='Javier',remitted=200000;
+  const payload={cycleId,driverName,remitted,depositCents:5000000,transferCents:15000000};
+  const closure={...payload,driverUid:'conductor',status:'closed',closedAtMs:Date.now()};
+  await close(cycleId,closure);
+  const rejected={...closure,reviewStatus:'rejected',reviewVersion:0};
+  const first={...rejected,reviewStatus:'pending',reviewVersion:1,correctedAtMs:Date.now()};
+  await Promise.allSettled([correct(rejected,first),correct(rejected,first)]);
+  await correct(rejected,first);
+  await close(cycleId,closure);
+  const next={...first,reviewStatus:'pending',reviewVersion:2,correctedAtMs:first.correctedAtMs+1};
+  await correct({...first,reviewStatus:'rejected'},next);
+  const sent=send.mock.calls.map(call=>call.arguments[1]);
+  assert.equal(new Set(sent.map(item=>item.headers.Topic)).size,3);
+  assert.deepEqual(sent.map(item=>decrypt(device,item.body)),[
+    payload,{...payload,corrected:true},{...payload,corrected:true}
+  ]);
+});
+
+test('solo se avisa la corrección pendiente y vigente aunque el cierre sea antiguo',async t=>{
+  const {key,add,correct}=memory(),device=browser();
+  await key();
+  await add(device);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  const before={cycleId:randomUUID(),driverUid:'conductor',driverName:'Gisella',remitted:200000,
+    status:'closed',closedAtMs:Date.now()-3*86400000,reviewStatus:'rejected',reviewVersion:1,
+    correctedAtMs:Date.now()-2*86400000};
+  const after={...before,reviewStatus:'pending',reviewVersion:2,correctedAtMs:Date.now()};
+  for (const bad of [{reviewStatus:'accepted'},{reviewStatus:'rejected'},{reviewVersion:3},{reviewVersion:1},
+    {correctedAtMs:before.correctedAtMs},{correctedAtMs:Date.now()-86400001},{correctedAtMs:null},
+    {status:'open'},{isSimulated:true},{remitted:400000},{driverUid:'otro'}])
+    await correct(before,{...after,...bad});
+  await correct({...before,reviewStatus:'pending'},after);
+  await correct(before,after,{...after,reviewStatus:'accepted'});
+  await correct(before,after,{...after,reviewVersion:3});
+  assert.equal(send.mock.callCount(),0);
+  await correct(before,after);
+  assert.equal(send.mock.callCount(),1);
+  assert.equal(decrypt(device,send.mock.calls[0].arguments[1].body).corrected,true);
 });
 
 test('no reenvía a dispositivos ya entregados y retira solo los vencidos',async t=>{
