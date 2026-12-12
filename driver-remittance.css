@@ -1,0 +1,169 @@
+/* Reuse the cashbox surfaces, recessed amount fields and raised controls. */
+#driverCashbox .cb-remittance {
+  --gutter:clamp(12px,4vw,17px);
+  position:fixed;
+  inset:auto 0;
+  top:calc(var(--explora-viewport-top,0px) + var(--explora-visible-height,100dvh) / 2);
+  transform:translateY(-50%);
+  width:min(405px,calc(100% - 24px));
+  max-height:calc(var(--explora-visible-height,100dvh) - 24px);
+  padding:0;
+  margin:0 auto;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding-block:12px;
+  border:1px solid var(--cb-edge);
+  border-radius:19px;
+  box-shadow:inset 0 1px var(--cb-glint),0 2px var(--cb-rim),0 15px 44px #001a1861;
+  background:var(--cb-face);
+  color:var(--cb-ink);
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+#driverCashbox .cb-remittance::backdrop {
+  background:rgb(10 21 26 / 47%);
+  -webkit-backdrop-filter:blur(5px);
+  backdrop-filter:blur(5px);
+}
+#driverCashbox .cb-remittance header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:5px 8px 4px var(--gutter);
+}
+#driverCashbox .cb-remittance h3 {
+  margin:0;
+  font-size:clamp(18px,5.3vw,21px);
+  font-weight:660;
+  letter-spacing:-.45px;
+}
+#driverCashbox .cb-remittance button {
+  min-height:44px;
+  -webkit-text-fill-color:currentColor;
+  text-transform:none;
+  letter-spacing:normal;
+}
+#driverCashbox .cb-remittance [data-dismiss] {
+  flex:none;
+  width:44px;
+  border:0;
+  padding:0;
+  font-size:23px;
+  line-height:1;
+  color:var(--cb-ink);
+  background:radial-gradient(circle closest-side,var(--cb-well) 74%,transparent 76%);
+}
+#driverCashbox .cb-remittance form {
+  display:block;
+  margin:0;
+  padding:0 var(--gutter) 17px;
+}
+#driverCashbox .cb-remittance p { margin:0; font-size:13px; }
+#driverCashbox .remit-balance {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  padding:13px 15px;
+  background:radial-gradient(ellipse 64% 120% at 78% -10%,#81bbaa7d,transparent),
+    linear-gradient(118deg,#0a2e2c,#125047 55%,#0c322f);
+  box-shadow:inset 0 1px 1px #bce6cf5c,0 2px 0 -1px #062f28,0 6px 14px -5px #05262144;
+  color:#fff;
+  border-radius:14px;
+  margin-bottom:16px;
+}
+#driverCashbox .remit-balance::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:57%;
+  height:145%;
+  right:-11%;
+  top:-30%;
+  border:1px solid #ccfffa18;
+  border-radius:17px;
+  background:linear-gradient(125deg,#e4fff71a,transparent 69%);
+  transform:perspective(265px) rotateX(14deg) rotateZ(-23deg);
+  box-shadow:-8px -8px 0 -3px #bfdcd514,-16px -16px 0 -6px #bfdcd511;
+}
+#driverCashbox :is(.remit-balance,.remit-summary) > div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  line-height:1.2;
+}
+#driverCashbox :is(.remit-balance,.remit-summary) > div span { flex:none; font-weight:520; }
+#driverCashbox .remit-balance strong {
+  font-size:clamp(20px,6.4vw,26px);
+  font-weight:670;
+  letter-spacing:-.5px;
+  text-align:right;
+  text-shadow:0 2px 2px #03221f50;
+}
+#driverCashbox .remit-balance [data-caption] { margin-top:4px; color:#d4eee8; }
+#driverCashbox .remit-method { margin:0 0 7px; padding:0; }
+#driverCashbox .remit-method label { margin-bottom:5px; color:var(--cb-ink); font-size:15px; }
+#driverCashbox .remit-entry {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:9px;
+  align-items:stretch;
+}
+#driverCashbox .remit-entry .cb-secondary {
+  padding:4px clamp(11px,3.6vw,16px);
+  font-size:14px;
+  color:var(--cb-accent);
+  border-radius:10px;
+}
+#driverCashbox .remit-proof { display:flex; align-items:center; gap:8px; }
+#driverCashbox .remit-proof button {
+  padding:0;
+  background:none;
+  border:0;
+  font-size:13px;
+  font-weight:580;
+  color:var(--cb-accent);
+}
+#driverCashbox .remit-proof [data-attach] { display:flex; gap:7px; align-items:center; min-width:0; }
+#driverCashbox .remit-proof [data-attach] span {
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#driverCashbox .remit-proof [data-remove] { margin-left:auto; color:var(--cb-alert); }
+#driverCashbox .remit-summary {
+  padding:12px 13px;
+  border-radius:13px;
+  border:1px solid var(--cb-edge);
+  background:linear-gradient(162deg,var(--cb-face),var(--cb-key));
+  box-shadow:var(--cb-key-shadow);
+  font-size:14px;
+}
+#driverCashbox .remit-summary strong { font-weight:650; }
+#driverCashbox .remit-summary > div { margin-top:7px; color:var(--cb-soft); }
+#driverCashbox .remit-summary > div + div { padding-top:9px; border-top:1px solid var(--cb-edge); }
+#driverCashbox .remit-summary b { text-align:right; color:var(--cb-ink); font-weight:600; }
+#driverCashbox .remit-summary [data-left] { color:var(--cb-accent); }
+#driverCashbox .cb-remittance [data-status] { margin-top:11px; color:var(--cb-soft); }
+#driverCashbox .cb-remittance p.remit-error { color:var(--cb-alert); }
+#driverCashbox .cb-remittance .cb-primary { padding:9px; margin-top:12px; min-height:48px; }
+@media (max-height:700px) {
+  #driverCashbox .remit-balance { padding:9px 12px; margin-bottom:12px; }
+  #driverCashbox .remit-method { margin-bottom:2px; }
+  #driverCashbox .remit-summary { padding:9px 12px; }
+}
+@media (prefers-color-scheme:dark) {
+  #driverCashbox .cb-remittance { color-scheme:dark; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #driverCashbox .cb-remittance[open] { animation:cb-remit-in .22s ease-out; }
+  #driverCashbox .cb-remittance[open] .remit-balance::before { animation:cb-remit-cards .44s ease-out; }
+  @keyframes cb-remit-in {
+    from { opacity:.3; transform:translateY(calc(-50% + 8px)) perspective(750px) rotateX(-4deg) scale(.97); }
+  }
+  @keyframes cb-remit-cards {
+    from { transform:perspective(265px) translateX(45px) rotateX(32deg) rotateZ(-15deg); }
+  }
+}

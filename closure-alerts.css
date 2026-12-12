@@ -1,0 +1,15 @@
+#closureAlerts:not([hidden]) {
+  display:grid; gap:6px; margin:0 0 12px; padding:10px 13px;
+  border:1px solid #14604921; border-radius:16px; background:#eff8f4;
+  color:#103e32; box-shadow:inset 0 1px 0 #fff,0 3px 8px #123c310a;
+}
+#closureAlerts .ca-line { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#closureAlerts button { appearance:none; font:inherit; font-size:13px; font-weight:650; border:0;
+  color:#fff; padding:9px 12px; background:#12533f; border-radius:11px; min-height:40px; }
+#closureAlerts button:disabled { opacity:.6; }
+#closureAlerts b { font-size:14px; }
+#closureAlerts small { font-size:12px; line-height:1.4; color:#38594f; }
+#closureAlerts .ca-last { display:flex; width:100%; text-align:left; justify-content:space-between;
+  border-top:1px solid #14604922; background:none; border-radius:0; color:inherit; padding:10px 0 3px; gap:8px; }
+#closureAlerts .ca-last::after { content:'›'; font-size:20px; line-height:1; }
+#closureAlerts [hidden], #closureAlerts small:empty { display:none; }

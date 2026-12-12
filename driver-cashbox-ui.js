@@ -1,5 +1,6 @@
 import {todayKey} from './calendar-core.js';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
+import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
 
 const pesos = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
 const formatAmount = value => '$ ' + pesos.format(Math.abs(value));
@@ -23,38 +24,6 @@ export function readPesos(input) {
   return Number.isFinite(numeric) && Number.isSafeInteger(Math.round(numeric * 100)) ? numeric : null;
 }
 
-// Keep the *exact* outstanding request until the server acknowledges it. The
-// transaction also serializes two tabs trying to start their own operation.
-async function pendingTransaction(uid, mode, update) {
-  return new Promise((resolve, reject) => {
-    const opened = indexedDB.open('explora-driver-cashbox', 1);
-    opened.onupgradeneeded = () => opened.result.createObjectStore('pending');
-    opened.onerror = () => reject(opened.error);
-    opened.onsuccess = () => {
-      const db = opened.result;
-      const tx = db.transaction('pending', mode);
-      const records = tx.objectStore('pending');
-      let result;
-      const read = records.get(uid);
-      read.onsuccess = () => { result = update(read.result || null, records); };
-      tx.oncomplete = () => { db.close(); resolve(result); };
-      tx.onabort = () => { db.close(); reject(tx.error || new Error('No se guardó la operación.')); };
-    };
-  });
-}
-
-const durablePending = {
-  read: uid => pendingTransaction(uid, 'readonly', current => current),
-  claim: (uid, proposed) => pendingTransaction(uid, 'readwrite', (current, records) => {
-    if (current) return current;
-    records.add(proposed, uid);
-    return proposed;
-  }),
-  release: (uid, id) => pendingTransaction(uid, 'readwrite', (current, records) => {
-    if (current?.operationId === id) records.delete(uid);
-  })
-};
-
 function verifiedSnapshot(data) {
   if (!data?.cycleId || !Number.isInteger(data.revision) || data.revision < 0 ||
       !Number.isInteger(data.serviceCount) || data.serviceCount < 0 ||
@@ -71,10 +40,12 @@ const successMessage = {
 const regularExpenseLabels = {lavadero:'Lavadero', combustible:'Nafta', otro:'Otro'};
 const monthlyItems = new Map(cashboxMonthlyExpenses.map(item => [item.category,item]));
 
-export function createCashboxSession({uid, call, store=durablePending, newId=()=>crypto.randomUUID(),
+export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), newId=()=>crypto.randomUUID(),
+  online=()=>globalThis.navigator?.onLine!==false, notify,
   isCurrent=()=>true, onChange=()=>{}, onRestore=()=>{}, onCommit=()=>{}}) {
-  const state = {snapshot:null, pending:null, busy:false, draftReady:false, feedback:null};
-  let firstLiveSnapshot = null;
+  const state = {snapshot:null, pending:null, busy:false, draftReady:false, feedback:null,
+    queued:[], connected:false, syncing:false, storageError:false, authError:false};
+  let firstLiveSnapshot = null, loading=false;
   const paint = () => { if (isCurrent()) onChange(state); };
   function applySnapshot(data) {
     const next = verifiedSnapshot(data);
@@ -83,11 +54,26 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
     state.snapshot = next;
     return true;
   }
+  const outbox = store.update && createOutbox({state,store,call,maps,online,notify,
+    verify:verifiedSnapshot,applySnapshot,paint,isCurrent,onConfirmed:(action,updated,op)=>{
+      if (!state.queued.length && !state.pending) {
+        const closed=action==='remit' && updated.cycleId!==op.cycleId;
+        if (closed) onCommit('close');
+        const detail=action!=='remit' ? successMessage[action] : closed ? 'Rendición enviada. Caja cerrada.' :
+          'Rendición enviada. Queda por rendir '+formatAmount(Math.max(0,updated.toDavid))+'.';
+        state.feedback={kind:'success',action,detail};
+        paint();
+      }
+    }});
+  function storageError() {
+    if (isCurrent()) { state.storageError=true; paint(); }
+  }
   function receive(data) {
-    if (!isCurrent()) return;
+    if (!isCurrent() || state.authError) return;
     // The stream can arrive before the callable has verified this driver's eligibility.
     if (!state.snapshot) { firstLiveSnapshot = data; return; }
-    if (applySnapshot(data)) paint();
+    if (outbox) outbox.accept(data).catch(storageError);
+    else if (applySnapshot(data)) paint();
   }
   function restore(operation) {
     state.pending = operation;
@@ -95,41 +81,58 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
     state.feedback = {kind:'pending', action:operation.action, detail:'Reintentá para verificar la operación pendiente.'};
   }
   async function load() {
-    if (state.busy || !isCurrent()) return;
-    state.busy = true;
-    state.draftReady = false;
+    if (loading || state.busy || !isCurrent()) return;
+    loading=true;
+    let ownsBusy=!state.snapshot;
+    if (ownsBusy) { state.busy=true; state.draftReady=false; }
     paint();
     try {
       const recover = async () => {
         const pending = await store.read(uid);
         if (!isCurrent()) return;
         if (pending) restore(pending);
+        if (outbox) await outbox.read();
+        if (!isCurrent()) return;
         state.draftReady = true;
+        if (outbox && state.snapshot && ownsBusy) { state.busy=false; ownsBusy=false; }
         paint();
         return pending;
       };
-      const [saved, current] = await Promise.allSettled([recover(), call({action:'get'})]);
+      const [saved, current] = await Promise.allSettled([recover(),
+        !outbox || online() ? call({action:'get'}) : null]);
       if (!isCurrent()) return;
       if (saved.status === 'rejected') throw saved.reason;
       if (current.status === 'rejected') throw current.reason;
-      applySnapshot(current.value);
-      if (Number.isSafeInteger(state.snapshot.sequence) && Number.isSafeInteger(firstLiveSnapshot?.sequence)) {
-        applySnapshot(firstLiveSnapshot);
+      if (!current.value) {
+        if (!state.snapshot) throw Error('Abrí la caja con internet una vez.');
+        return;
       }
-      if (!saved.value) { state.pending = null; state.feedback = null; }
-    } catch {
+      state.authError=false;
+      if (outbox) await outbox.accept(current.value);
+      else applySnapshot(current.value);
+      if (Number.isSafeInteger(state.snapshot?.sequence) && Number.isSafeInteger(firstLiveSnapshot?.sequence)) {
+        if (outbox) await outbox.accept(firstLiveSnapshot);
+        else applySnapshot(firstLiveSnapshot);
+      }
+      if (!saved.value && (!outbox || state.feedback?.action==='get')) { state.pending = null; state.feedback = null; }
+    } catch (error) {
       if (!isCurrent()) return;
+      outbox?.disconnected(error);
       if (!state.pending && !state.snapshot) {
-        state.feedback = {kind:'error',action:'get',detail:'No se pudo cargar tu caja.'};
+        state.feedback = {kind:'error',action:'get',detail:!online()
+          ? 'Conectate para abrir esta caja por primera vez.' : 'No se pudo cargar tu caja.'};
       }
     } finally {
       firstLiveSnapshot = null;
-      state.busy = false;
+      loading=false;
+      if (ownsBusy) state.busy=false;
       paint();
+      outbox?.flush();
     }
   }
   async function run(action, fields, retrying, pin, expected) {
     if (!isCurrent() || state.busy || (!retrying && (!state.snapshot || state.pending))) return;
+    if (outbox && (state.authError || (action==='close' && (!online() || state.queued.length || (!retrying && !state.connected))))) return;
     state.busy = true;
     state.feedback = null;
     paint();
@@ -139,8 +142,15 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
         op = state.pending;
       } else {
         const base = expected || state.snapshot;
-        const proposed = {action,cycleId:base.cycleId,revision:base.revision,operationId:newId()};
-        if (action !== 'close') Object.assign(proposed,fields);
+        const proposed = {...(action==='close' ? {} : fields),action,cycleId:base.cycleId,revision:base.revision,operationId:newId()};
+        if (outbox && (action==='service' || action==='expense')) {
+          delete proposed.pin;
+          await outbox.enqueue(proposed);
+          if (!isCurrent()) return;
+          onCommit(action);
+          outbox.flush();
+          return;
+        }
         op = await store.claim(uid, proposed);
         if (!isCurrent()) return;
         if (op.operationId !== proposed.operationId) { restore(op); return; }
@@ -150,6 +160,7 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
       // The PIN authorizes this request only. The durable command contains no credential.
       const request = pin ? {...op,pin} : op;
       const updated = verifiedSnapshot(await call(request));
+      if (outbox) await outbox.accept(updated);
       await store.release(uid, op.operationId);
       if (!isCurrent()) return;
       applySnapshot(updated);
@@ -169,19 +180,21 @@ export function createCashboxSession({uid, call, store=durablePending, newId=()=
         try {
           await store.release(uid, op.operationId);
           state.pending = null;
-          applySnapshot(await call({action:'get'}));
+          const current=await call({action:'get'});
+          if (outbox) await outbox.accept(current);
+          else applySnapshot(current);
         } catch { /* A subsequent load or replay can safely recover. */ }
         detail = code === 'aborted' ? 'La caja cambió. Revisá los importes y volvé a confirmar.' :
           error.message || 'Revisá los datos y volvé a confirmar.';
       }
-      state.feedback = {kind:'error',action:state.snapshot || state.pending ? action : 'get',detail};
+      state.feedback = {kind:'error',action:state.snapshot || state.pending ? action : 'get',detail:error?.local ? error.message : detail};
     } finally {
       state.busy = false;
       paint();
     }
   }
   return {
-    state, load, receive,
+    state, load, receive, outbox,
     submit:(action,fields={},expected) => run(action,fields,false,undefined,expected),
     close:(pin,expected) => /^\d{4}$/.test(pin) ? run('close',{},false,pin,expected) : Promise.resolve(),
     retry:() => state.pending ? run(state.pending.action,{},true) : load()
@@ -213,12 +226,26 @@ function formatTypedPesos(input,event) {
   input.setSelectionRange(atEnd ? next.length : cursor,atEnd ? next.length : cursor);
 }
 
+export function driverServiceFields(snapshot, amount, selected, distanceKm, receiver) {
+  // An amount-only entry must never acquire passenger details, a trip request,
+  // or a route left in the UI by an earlier billing mode.
+  if (snapshot?.billingMode==='rental') {
+    return {billingMode:'rental',billingModeVersion:snapshot.billingModeVersion, amount, earnedDay:todayKey()};
+  }
+  return {...selected,distanceKm,amount,...(receiver ? {customer:receiver} : {})};
+}
+
 export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,tourismRoute,logout,isCurrent,newId}) {
   const refs = Object.fromEntries([...root.querySelectorAll('[data-cb]')].map(el => [el.dataset.cb,el]));
   const listeners = new AbortController();
   const active = () => !listeners.signal.aborted && isCurrent();
   const bind = (el,event,fn) => el.addEventListener(event,fn,{signal:listeners.signal});
   const selected = {origin:null,destination:null};
+  const serviceButton = root.querySelector('#cbOpenService');
+  const way = refs.originField.closest('.cb-way');
+  const kmBox = refs.km.closest('.cb-km');
+  const invoiceLabel = refs.named.closest('label');
+  let previousMode;
   const pickers = {};
   let distance = null, routeVersion = 0, statedRouteError = false;
   let enteringPin = false;
@@ -226,6 +253,84 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let historyView, historyModule, historyEpoch = 0, historyImportFailures = 0;
   let historyCycleId = null;
   let closeBase, expenseSelection = null;
+  const online = () => navigator.onLine!==false;
+  let channel;
+  try { channel = new BroadcastChannel('explora-driver-cashbox'); } catch { /* Resume also checks IndexedDB. */ }
+  const syncBar=document.createElement('div');
+  syncBar.className='cb-sync';
+  syncBar.hidden=true;
+  const syncMessage=document.createElement('span');
+  syncMessage.setAttribute('role','status');
+  const makeButton=(text,cls)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className=cls;
+    button.textContent=text;
+    return button;
+  };
+  const retrySync=makeButton('Reintentar','cb-text cb-sync-retry');
+  const reviewSync=makeButton('Ver','cb-text cb-sync-review');
+  syncBar.append(syncMessage,retrySync,reviewSync);
+  root.querySelector('.cb-wallet').before(syncBar);
+  const review=document.createElement('dialog');
+  review.className='cb-sync-dialog';
+  review.setAttribute('aria-label','Movimientos pendientes');
+  root.append(review);
+  const when=new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  function description({op,time}) {
+    if (op.action==='remit') return when.format(time)+' · Rendición · '+formatAmount((op.depositCents+op.transferCents)/100);
+    const label=op.billingMode==='rental' ? 'Servicio · Alquiler mensual'
+      : op.action==='service' ? (op.origin.label || op.origin.name)+' → '+(op.destination.label || op.destination.name)
+      : monthlyItems.get(op.category)?.label || regularExpenseLabels[op.category] || 'Gasto';
+    return when.format(time)+' · '+label+' · '+signedAmount(op.action==='service' ? op.amount : -op.amount);
+  }
+  let reviewed;
+  function showPending() {
+    reviewed=session.state.queued;
+    const title=document.createElement('h3');
+    title.textContent='Movimientos pendientes';
+    const back=makeButton('Volver','cb-text');
+    back.onclick=()=>review.close();
+    review.replaceChildren(title,back);
+    for (const item of reviewed) {
+      const line=document.createElement('p');
+      line.textContent=description(item)+(item.issue ? ' · '+item.issue : '');
+      review.append(line);
+      // Only an explicit rejection can be removed. A timeout might be a
+      // committed charge whose response was lost and must be replayed.
+      if (item.issue) {
+        const remove=makeButton('Quitar de pendientes','cb-secondary');
+        remove.onclick=async()=>{
+          if (!window.confirm('El servidor rechazó este envío. ¿Quitar de este dispositivo los datos de '+description(item)+'?')) return;
+          try { await session.outbox.dismiss(item.op.operationId); }
+          catch { storageError(); }
+        };
+        review.append(remove);
+      }
+    }
+    if (!review.open) review.showModal();
+  }
+  function syncStatus(state) {
+    const count=state.queued.length;
+    const failed=state.queued.some(entry=>entry.issue);
+    const offline=!online();
+    let detail='';
+    if (state.authError) detail='Volvé a iniciar sesión para sincronizar.';
+    else if (state.storageError) detail='No se pudo actualizar la copia local.';
+    else if (failed) detail='Hay movimientos rechazados para revisar.'+(state.queued.some(item=>!item.issue) ? ' Saldo provisional.' : '');
+    else if (state.queued.some(item=>item.op.action==='remit')) detail=offline ?
+      'Rendición guardada. Se enviará al volver la conexión.' : 'Confirmando rendición y comprobantes…';
+    else if (count) detail=(offline ? 'Sin conexión' : state.syncing ? 'Sincronizando' : 'Guardado en el dispositivo')+
+      ' · '+count+(count===1?' pendiente':' pendientes')+' · Saldo provisional';
+    else if (offline) detail='Sin conexión · Los movimientos se guardarán en este dispositivo.';
+    else if (state.snapshot && !state.connected) detail='Última caja guardada · Esperando conexión.';
+    syncBar.hidden=!detail;
+    setText(syncMessage,detail);
+    reviewSync.hidden=!count || state.authError;
+    retrySync.hidden=offline || state.syncing || state.authError || (state.connected && !state.storageError && !state.queued.some(item=>!item.issue));
+    if (review.open && (!count || state.authError)) review.close();
+    else if (review.open && reviewed!==state.queued) showPending();
+  }
   const categoryControls = [];
   const regularItems = Object.entries(regularExpenseLabels).map(([category,label]) => ({category,label}));
   for (const [items,group] of [[regularItems,refs.dailyExpenseOptions],[selectableCashboxMonthlyExpenses,refs.monthlyExpenseOptions]]) {
@@ -254,7 +359,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let expenseDay = todayKey(), dayTimer, expenseObserver;
   let monthlyStatus = null, statusRequest = null, statusCheckedAt = 0;
   function refreshExpenseStatus(force = false) {
-    if (!active() || statusRequest) return;
+    if (!active() || statusRequest || !online() || session.state.authError) return;
     // Older payments entered by an administrator can live outside the cashbox document.
     const requestedMonth = expenseDay.slice(0,7);
     if (force !== true && monthlyStatus?.expenseMonth === requestedMonth && Date.now()-statusCheckedAt < 30000) return;
@@ -262,9 +367,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     statusRequest = request;
     paint(session.state);
     request.then(status => {
-      if (active()) {
+      if (active() && !session.state.authError) {
         monthlyStatus = status;
         statusCheckedAt = Date.now();
+        session.outbox.monthly(status).catch(storageError);
       }
     }, () => {
       // Submitting an expense also checks whether this month has already been paid.
@@ -295,10 +401,31 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     else stopWatch();
   }
   function resume() {
-    if (!document.hidden && active() && !stopWatching && !session.state.busy) session.load().then(watchConfirmed);
+    if (document.hidden || !active()) return;
+    checkPending();
+    if (!online()) { session.outbox.disconnected(); return; }
+    if (!distance && selected.origin && selected.destination && statedRouteError) calculate();
+    if ((!stopWatching || !session.state.connected) && !session.state.busy && online()) session.load().then(watchConfirmed);
   }
   let noticeTimer;
-  const session = createCashboxSession({uid,call,newId,isCurrent:active,onChange:paint,onRestore:restore,onCommit:committed});
+  const session = createCashboxSession({uid,call,maps,newId,online,isCurrent:active,onChange:paint,onRestore:restore,
+    onCommit:committed,notify:()=>channel?.postMessage('changed')});
+  function storageError() {
+    if (!active()) return;
+    session.state.storageError=true;
+    paint(session.state);
+  }
+  async function checkPending() {
+    if (!active() || !session.state.draftReady || session.state.authError) return;
+    try {
+      session.state.storageError=false;
+      await session.outbox.read();
+      if (active()) await session.outbox.flush();
+    } catch { storageError(); }
+  }
+  if (channel) channel.onmessage=checkPending;
+  bind(retrySync,'click',resume);
+  bind(reviewSync,'click',showPending);
   function routeStatus(text,failed=false) {
     refs.km.textContent = text;
     statedRouteError = failed;
@@ -322,6 +449,11 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       paint(session.state);
       return;
     }
+    if (!online()) {
+      routeStatus('Distancia al recuperar la conexión.',true);
+      paint(session.state);
+      return;
+    }
     const token = routeVersion;
     routeStatus('Calculando distancia…');
     try {
@@ -332,7 +464,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       routeStatus(pesos.format(distance) + ' km · Google Maps');
     } catch {
       if (!active() || token !== routeVersion) return;
-      routeStatus('No se pudo calcular la distancia.',true);
+      routeStatus('Distancia pendiente. Se calculará al sincronizar.',true);
     }
     paint(session.state);
   }
@@ -356,6 +488,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   function restore(op) {
     if (expenseSelection) clearExpenseEntry();
+    if (op.action==='service' && op.billingMode==='rental') {
+      refs.amount.value = pesos.format(op.amount);
+      return;
+    }
     if (op.action === 'service') {
       for (const part of ['origin','destination']) { selected[part]=op[part]; pickers[part].select(op[part]); }
       routeVersion++;
@@ -375,6 +511,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (action === 'expense' || action === 'close') clearExpenseEntry();
     if (action === 'service' || action === 'close') resetService();
     if (action === 'close') { enteringPin=false; refs.closeForm.reset(); }
+    if (action==='service' && root.dispatchEvent && typeof CustomEvent!=='undefined') root.dispatchEvent(new CustomEvent('cb-service-saved'));
   }
   function customer() {
     if (!refs.named.checked) return null;
@@ -427,53 +564,78 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (kind === 'success') noticeTimer=setTimeout(()=>{panel.hidden=true;},3000);
   }
   function paint(state) {
-    const {snapshot,pending,busy} = state;
-    if (refs.historyDialog.open && snapshot && acceptHistoryCycle(snapshot.cycleId)) {
-      historyView?.observe(snapshot);
+    const {pending,busy} = state;
+    const snapshot=projectedCashbox(state.snapshot,state.queued);
+    const rental = snapshot?.billingMode === 'rental';
+    const modeKey = rental ? 'rental-'+snapshot.billingModeVersion : 'service';
+    if (snapshot && previousMode!==modeKey) {
+      const changed = previousMode!==undefined;
+      previousMode = modeKey;
+      if (changed) {
+        // Changing the fiscal meaning of an open draft needs a fresh confirmation.
+        resetService();
+        root.dispatchEvent(new CustomEvent('cb-mode-changed'));
+      }
+    }
+    serviceButton.disabled = !snapshot || !state.draftReady || Boolean(pending) || enteringPin || state.authError;
+    way.hidden = kmBox.hidden = invoiceLabel.hidden = rental;
+    refs.serviceForm.dataset.billing = rental ? 'rental' : 'service';
+    syncStatus(state);
+    if (refs.historyDialog.open && state.snapshot && acceptHistoryCycle(state.snapshot.cycleId)) {
+      historyView?.observe(state.snapshot);
     }
     const month = expenseDay.slice(0,7);
-    const external = snapshot && monthlyStatus?.expenseMonth === month ? monthlyStatus.monthlyExpenses : null;
+    const external = snapshot && (monthlyStatus?.expenseMonth===month ? monthlyStatus.monthlyExpenses :
+      state.monthly?.expenseMonth===month ? state.monthly.monthlyExpenses : null);
     const paid = {canon:external?.canon,patente:external?.patente,
       ...(snapshot?.expenseMonth === month ? snapshot.monthlyExpenses : {})};
+    const reserved=new Set(state.queued.filter(item=>!item.issue && item.op.expenseMonth===month).map(item=>item.op.category));
     const staleExpense = expenseSelection && !expenseSelection.pending && !pending && !busy && (paid[expenseSelection.category] > 0 ||
         (expenseSelection.expenseMonth && expenseSelection.expenseMonth !== month) ||
         expenseSelection.base?.cycleId !== snapshot?.cycleId);
     if (staleExpense && (state.feedback === expenseSelection.feedbackAtOpen || state.feedback?.kind !== 'error'))
       clearExpenseEntry();
-    const locked = !state.draftReady || Boolean(pending) || (busy && Boolean(snapshot));
+    const sendingPayment=state.queued.some(item=>item.op.action==='remit' && !item.issue);
+    const locked = state.authError || !state.draftReady || Boolean(pending) || (busy && Boolean(snapshot)) || sendingPayment;
+    if (sendingPayment) serviceButton.disabled=true;
     for (const el of refs.serviceForm.querySelectorAll('input,select,button')) el.disabled = locked;
     const amount = readPesos(refs.amount.value);
     const validServiceAmount = amount > 0 && amount <= 100000000;
     refs.amount.setAttribute('aria-invalid',String(Boolean(refs.amount.value) && !validServiceAmount));
-    const requiresReceiver = amount >= 10000000;
+    const requiresReceiver = !rental && amount >= 10000000;
     if (requiresReceiver) refs.named.checked = true;
-    refs.named.disabled = locked || requiresReceiver;
+    refs.named.disabled = rental || locked || requiresReceiver;
     const amountNote = amount > 100000000 ? 'El máximo por servicio es $ 100.000.000.' :
       requiresReceiver ? 'Por este importe, completá los datos del pasajero.' : '';
     refs.amountNote.hidden = !amountNote;
     setText(refs.amountNote, amountNote);
-    const named = refs.named.checked;
+    const named = !rental && refs.named.checked;
     const needsCuit = named && ['registered','monotributo','exempt'].includes(refs.vat.value);
     if (needsCuit) refs.docType.value = 'CUIT';
     refs.docType.disabled = locked || needsCuit;
     refs.named.setAttribute('aria-expanded',String(named));
     refs.customerFields.hidden = !named;
     refs.customerFields.disabled = !named || locked;
-    refs.destinationField.hidden = !selected.origin;
-    refs.destination.disabled = locked || !selected.origin;
-    refs.serviceDetails.hidden = !(selected.origin && selected.destination);
-    refs.charge.disabled = locked || !snapshot || !distance || !validServiceAmount || expenseSelection !== null || enteringPin || !validCustomer(customer());
-    setText(refs.charge, busy && pending?.action === 'service' ? 'Guardando cobro…' : 'Confirmar cobro');
+    refs.destinationField.hidden = rental || !selected.origin;
+    refs.origin.disabled = rental || locked;
+    refs.destination.disabled = rental || locked || !selected.origin;
+    refs.serviceDetails.hidden = !rental && !(selected.origin && selected.destination);
+    const routePending=!rental && statedRouteError && selected.origin && selected.destination;
+    refs.charge.disabled = locked || !snapshot || (!rental && !distance && !routePending) || !validServiceAmount || expenseSelection !== null || enteringPin || (!rental && !validCustomer(customer()));
+    setText(refs.charge, !online() || routePending ? 'Guardar cobro pendiente' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
-    refs.balance.hidden = !(snapshot?.net > 0);
-    setText(refs.driverShare, refs.balance.hidden ? '' : formatAmount(driverShareOf(snapshot)));
-    refs.close.disabled = locked || expenseSelection !== null || !snapshot || (snapshot.revenue === 0 && snapshot.expenses === 0);
-    setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'CERRAR MI CAJA');
+    const due=snapshot?.toDavid>0;
+    refs.balance.hidden = !due;
+    refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || enteringPin;
+    setText(refs.driverShare, due ? '$'+pesos.format(snapshot.toDavid) : '');
+    refs.close.disabled = locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null || !snapshot || (snapshot.revenue === 0 && snapshot.expenses === 0);
+    setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'Cerrar caja');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
-    refs.close.hidden = enteringPin;
+    refs.close.hidden = enteringPin || due;
+    if (due) refs.close.disabled=true;
     refs.closeForm.hidden = !enteringPin;
     refs.closePin.disabled = refs.cancelClose.disabled = locked;
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
@@ -482,14 +644,15 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       const sharedWithAdmin = category === 'canon' || category === 'patente';
       const paidAmount = paid[category];
       const isPaid = Number.isFinite(paidAmount) && paidAmount > 0;
-      button.disabled = isPaid || expenseLocked || !snapshot || (sharedWithAdmin && Boolean(statusRequest) && !external);
+      button.disabled = isPaid || reserved.has(category) || expenseLocked || !snapshot || (online() && sharedWithAdmin && Boolean(statusRequest) && !external);
       button.setAttribute('aria-expanded',String(expenseSelection?.category === category));
       if (check) {
         const unpaid = !isPaid && Boolean(snapshot) && (!sharedWithAdmin || Boolean(external));
         button.toggleAttribute('data-paid',isPaid);
         button.toggleAttribute('data-unpaid',unpaid);
         check.hidden = !isPaid;
-        button.setAttribute('aria-label',label+(isPaid ? ', pagado' : unpaid ? ', sin pagar' : ''));
+        button.toggleAttribute('data-queued',reserved.has(category));
+        button.setAttribute('aria-label',label+(isPaid ? ', pagado' : reserved.has(category) ? ', pendiente de sincronización' : unpaid ? ', sin pagar' : ''));
       }
     }
     const enteredAmount = readPesos(refs.expenseEntryAmount.value);
@@ -517,9 +680,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.serviceForm,'submit',e => {
     e.preventDefault();
     if (refs.charge.disabled) return;
-    const receiver = customer();
-    const trip = {...selected,distanceKm:distance,amount:readPesos(refs.amount.value)};
-    if (receiver) trip.customer = receiver;
+    const trip = driverServiceFields(session.state.snapshot,readPesos(refs.amount.value),selected,distance,customer());
     session.submit('service',trip);
   });
   function clearExpenseEntry() {
@@ -618,6 +779,19 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.openHistory.setAttribute('aria-expanded','true');
     refs.closeHistory.focus({preventScroll:true});
     refs.historyScroll.scrollTop = 0;
+    if (!online()) {
+      refs.historySpinner.hidden=true;
+      refs.historyList.setAttribute('aria-busy','false');
+      refs.historyStatus.textContent='Sin conexión. Los movimientos confirmados se consultan con internet.';
+      const rows=session.state.queued.filter(entry=>!entry.issue && entry.op.cycleId===historyCycleId);
+      refs.historyList.replaceChildren(...rows.map(item=>{
+        const row=document.createElement('p');
+        row.textContent=description(item)+' · Pendiente';
+        return row;
+      }));
+      return;
+    }
+    if (!historyView) refs.historyList.replaceChildren();
     try {
       // A failed ES module URL can stay failed for the document's lifetime in Safari.
       const retry = historyImportFailures ? '&retry='+historyImportFailures : '';
@@ -644,6 +818,38 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.moreHistory,'click',() => historyView?.older());
   bind(refs.retryHistory,'click',() => historyView ? historyView.retry() : openHistory());
   bind(refs.historyList,'click',event => historyView?.showDetail(event.target));
+  let remittance,openingRemittance=false;
+  bind(refs.balance,'click',async()=>{
+    if (refs.balance.disabled || remittance || openingRemittance) return;
+    const snapshot=session.state.snapshot;
+    openingRemittance=true;
+    try {
+      const {openRemittance}=await import('./driver-remittance.js?v=20261212-rendiciones');
+      if (!active() || refs.balance.disabled || snapshot!==session.state.snapshot) return;
+      remittance=openRemittance({root,name,snapshot,onClose:()=>{
+        remittance=null;
+        if(active())refs.balance.focus({preventScroll:true});
+      },submit:async fields=>{
+        if (!active() || session.state.authError) throw Error('Volvé a iniciar sesión.');
+        const {cycleId,revision}=snapshot;
+        const command={action:'remit',cycleId,revision,...fields};
+        if (!command.depositCents) delete command.depositFile;
+        if (!command.transferCents) delete command.transferFile;
+        try { await session.outbox.enqueue(command); }
+        catch(e) { throw e.local?e:Error('No se pudo guardar el comprobante en el teléfono. Revisá el espacio disponible.'); }
+        if (active()) {
+          session.state.feedback=null;
+          paint(session.state);
+          session.outbox.flush();
+        }
+      }});
+    } catch {
+      if (active()) {
+        session.state.feedback={kind:'error',action:'remit',detail:'No se pudo abrir la rendición. Volvé a intentar con conexión.'};
+        paint(session.state);
+      }
+    } finally {openingRemittance=false;}
+  });
   bind(refs.close,'click',()=>{
     if (refs.close.disabled) return;
     closeBase=session.state.snapshot;
@@ -680,12 +886,26 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     }
   });
   bind(window,'online',refreshExpenseStatus);
+  bind(window,'offline',()=>{
+    session.outbox.disconnected();
+    if (!distance && selected.origin && selected.destination) calculate();
+  });
   bind(document,'visibilitychange',resume);
+  bind(window,'pageshow',resume);
   bind(window,'online',resume);
+  bind(window,'online',()=>{
+    if (refs.historyDialog.open && !historyView) openHistory();
+  });
   startWatch();
   session.load().then(watchConfirmed);
   return {dispose() {
+    remittance?.close();
     stopWatching?.();
+    session.outbox.dispose();
+    channel?.close();
+    if (review.open) review.close();
+    review.remove();
+    syncBar.remove();
     clearTimeout(noticeTimer);
     clearTimeout(dayTimer);
     expenseObserver?.disconnect();
