@@ -1,15 +1,16 @@
 /* Driver cashbox only. All dimensions are in CSS pixels, including the short
    landscape/keyboard layout. The existing dialogs own their viewport offsets. */
 #app.driver-view:has(#driverCashbox:not([hidden])),
-#driverCashbox #cbTripDialog {
+#driverCashbox {
+  color-scheme:only light;
   --cb-ink:#14292e;
   --cb-soft:#52666d;
   --cb-accent:#006452;
-  --cb-back:#f2f5f6;
+  --cb-back:#f5f7f8;
   --cb-face:#fff;
   --cb-well:#f1f5f6;
   --cb-edge:#dce3e6;
-  --cb-sub:#e3f2ec;
+  --cb-sub:#e4f4ee;
   --cb-key:#f6f8f9;
   --cb-line:#dce1e3;
   --cb-glint:#fff;
@@ -240,6 +241,12 @@
   gap:4px;
 }
 #driverCashbox .cb-expense-options .cb-secondary:disabled:not([data-paid]) { opacity:.65; }
+#driverCashbox .cb-expense-options .cb-secondary[data-paid] {
+  background:linear-gradient(155deg,#edf9f4,var(--cb-sub)) var(--cb-sub);
+  border-color:#c9e1d8;
+  color:var(--cb-accent);
+  -webkit-text-fill-color:currentColor;
+}
 #driverCashbox button[data-unpaid]::before {
   content:"";
   display:block;
@@ -400,30 +407,6 @@
 #driverCashbox .cb-sync-dialog .cb-secondary { width:100%; color:var(--cb-alert); margin-top:6px; }
 #driverCashbox .cb-sync-dialog .cb-text { font-weight:600; }
 
-@media (prefers-color-scheme: dark) {
-  #app.driver-view:has(#driverCashbox:not([hidden])) {
-    --cb-ink:#f2f6f7;
-    --cb-soft:#b2c4ca;
-    --cb-accent:#83dbc1;
-    --cb-back:#0d171b;
-    --cb-face:#18262b;
-    --cb-well:#101d21;
-    --cb-edge:#304046;
-    --cb-sub:#12392f;
-    --cb-key:#202628;
-    --cb-line:#3a4042;
-    --cb-glint:#ffffff18;
-    --cb-shadow:#0005;
-    --cb-rim:#0b1216;
-    --cb-alert:#ffa89f;
-    --cb-dot:#ec8f82;
-  }
-  #driverCashbox .cb-header img { filter:invert(1); }
-  #driverCashbox .cb-expense-check { color:#7ee2ac; }
-  #driverCashbox .cb-notice .cb-text { color:inherit; }
-  #driverCashbox :is(.cb-wallet,.cb-expense-dialog,.cb-history-dialog,.cb-sync-dialog) { color-scheme:dark; }
-  #driverCashbox :is(.cb-wallet,.cb-expense-dialog,.cb-history-dialog,.cb-sync-dialog) button { -webkit-text-fill-color:currentColor; }
-}
 @media (prefers-reduced-motion:no-preference) {
   #driverCashbox :is(.cb-secondary,.cb-primary,.cb-close,.cb-history h2 button) {
     transition:transform .17s ease,box-shadow .17s ease;

@@ -154,9 +154,6 @@
   #driverCashbox .remit-method { margin-bottom:2px; }
   #driverCashbox .remit-summary { padding:9px 12px; }
 }
-@media (prefers-color-scheme:dark) {
-  #driverCashbox .cb-remittance { color-scheme:dark; }
-}
 @media (prefers-reduced-motion:no-preference) {
   #driverCashbox .cb-remittance[open] { animation:cb-remit-in .22s ease-out; }
   #driverCashbox .cb-remittance[open] .remit-balance::before { animation:cb-remit-cards .44s ease-out; }

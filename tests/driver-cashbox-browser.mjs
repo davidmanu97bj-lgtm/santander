@@ -21,7 +21,7 @@ let browser;
 try {
   const iphone=process.env.CASHBOX_BROWSER==='webkit';
   browser = iphone ? await webkit.launch() : await chromium.launch(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {});
-  const context = await browser.newContext({viewport:{width:iphone?390:360,height:iphone?844:800},hasTouch:true,isMobile:true});
+  const context = await browser.newContext({viewport:{width:iphone?390:360,height:iphone?844:800},hasTouch:true,isMobile:true,colorScheme:'dark'});
   const page = await context.newPage();
   const base = 'http://127.0.0.1:'+server.address().port;
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
@@ -345,6 +345,9 @@ try {
     ['licencia','Habilitación',27450]
   ];
   const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
+  const cards=page.locator('#driverCashbox .cb-card');
+  const backgrounds=await cards.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).backgroundColor));
+  assert.ok(backgrounds.length>=3 && backgrounds.every(color=>color==='rgb(255, 255, 255)'));
   assert.deepEqual(await monthlyButtons.evaluateAll(buttons=>buttons.map(el=>el.dataset.expenseCategory)),
     monthlyExpenses.map(([category])=>category));
   const expenseAppearance=button=>button.evaluate(el=>{
@@ -361,7 +364,12 @@ try {
     const state=paid?'data-paid':'data-unpaid';
     const button=page.locator('[data-expense-category="'+category+'"]['+state+']');
     await button.waitFor({state:'visible'});
-    assert.deepEqual(await expenseAppearance(button),neutral,'Mismo diseño mensual en '+category);
+    const appearance=await expenseAppearance(button);
+    assert.equal(appearance.radius,neutral.radius);
+    if (paid) {
+      const [r,g,b]=appearance.background.match(/[\d.]+/g).map(Number);
+      assert.ok(g>r && g>b && r>210,'Fondo verde claro para '+category);
+    } else assert.deepEqual(appearance,neutral,'Mismo diseño mensual en '+category);
     const check=button.locator('.cb-expense-check');
     assert.equal(await check.isVisible(),paid);
     if (paid) {
