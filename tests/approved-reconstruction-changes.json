@@ -110,16 +110,16 @@
       "reason": "Tarjetas por chofer aprobadas el 07/10/2026: conservar el UID bloqueado de cada formulario durante snapshots para impedir cambiar el destinatario de una acción."
     },
     "unsubscribeAdminDashboard": {
-      "hash": "af221dfd62689d21a6a6dedc1edf0d57fd7b6ee49bfc9868d370b1a0ba1dfa14",
-      "reason": "Al salir de administracion se libera el visor privado de notificaciones de cierre y el ultimo cierre del titular."
+      "hash": "853e0863e86d46f0b68c20ec94d5a857ad67793462c90f15a62660b77cc0b0b9",
+      "reason": "Al salir del panel se descartan también los vehículos asignados para no mezclar información entre sesiones."
     },
     "renderAdminDashboardUpdates": {
-      "hash": "1e08c996873f72ea62f49662daf916a662895d640ac9e1ac179cde7f5a9096b3",
-      "reason": "Muestra avisos de cierre con los datos ya disponibles en la vista autorizada del titular sin realizar otras consultas de movimientos."
+      "hash": "464a25d0ab90230333988a015ea1ae76259553b67b45ca8a923c7a1fc4bb45db",
+      "reason": "En teléfono muestra únicamente las cajas y las notificaciones. Conserva en notebook el panel de operaciones completo."
     },
     "subscribeAdminDashboard": {
-      "hash": "14c27c4c740a546f5b81c65c15067c81e540d524d273c5b11c79a1ed7d778c95",
-      "reason": "El panel conserva las diez colecciones y espera su confirmación. Al recibir cambios de Firestore procesa las filas afectadas y mantiene el orden de la consulta. Las pruebas de carga comprueban altas, modificaciones, bajas, confirmación de caché y aislamiento de sesiones."
+      "hash": "4f60190b4ad3e4ffdb6b0d41726d08bf6fa03ba3b99690810418a5c84102f869",
+      "reason": "En el móvil se suscribe solo a los perfiles, las cajas, sus cierres y los vehículos, sin esperar las colecciones de administración de notebook."
     },
     "startSplash": {
       "hash": "32da713c180bf09a7e82c6119ce411ecbaec70a9c9a403d12dfd2174fcb6d4ef",
@@ -212,6 +212,10 @@
     "reservePendingOperation": {
       "hash": "4147369daf5338fe45dc3e04963224444c4566522ba6517257b5b77f414bfb9c",
       "reason": "La carga administrativa de un ingreso o gasto de Caja conserva el ciclo y su revisión para reintentar la misma operación tras un corte de conexión o un cierre."
+    },
+    "maybeShowAdminPendingAction": {
+      "hash": "18b936261e39183f6b25c6657ba56966b875f7909e536c5fa688ee36bb823ac2",
+      "reason": "En móvil se omiten las ventanas de operaciones anteriores que interrumpían la revisión del cierre seleccionado."
     }
   },
   "handlers": {
@@ -230,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "4089b72a59fb725cc2dde0e91982f8c95d5394df706e9d9486cd2908cee664f2",
-      "reason": "Actualiza la caché de la caja clara con Movimientos y Cruze LTZ. El aviso al titular muestra el primer nombre y el importe total rendido, sin incluir comprobantes."
+      "hash": "78fce35553351d3a59b17ff59ee01bf9243b3c11f4570a1497c6bba2734772ef",
+      "reason": "Informa importes por medio y correcciones. Al tocar el aviso, abre el cierre en la sesión real y evita las pestañas de prueba."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -250,8 +254,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "e532ec5b5bcd036a27c3bd6dc11ba9e662c3b031ca8d5b4214ac4908a7d2f296",
-      "reason": "Configuracion fiscal por chofer, alquiler automatico mensual, archivo privado de rendiciones y alerta de cierre sin reintentos automaticos del proveedor."
+      "hash": "12adf0b63bcb0b33a54f758f61de4a72c2c4511fab068f04d1bdfe0a8d549051",
+      "reason": "Agrega el aviso al titular cuando el chofer corrige los comprobantes de un cierre rechazado, sin registrar otro pago."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
