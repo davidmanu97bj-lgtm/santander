@@ -1,6 +1,6 @@
 import {createRentalPractice} from './driver-rental-practice.js?v=20261212-caja-oscura';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261212-caja-oscura';
-import {mountDriverService} from './driver-service.js?v=20261212-cruze-offline';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261212-ltz';
+import {mountDriverService} from './driver-service.js?v=20261212-ltz';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261212-cruze';
 
 // Use the published driver view and its offline queue without starting a real

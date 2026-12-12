@@ -186,6 +186,25 @@ test('una alerta no expone información bancaria y abre el cierre correcto en EX
   assert.equal(launch,sw.scope+'index.html#cierre='+cycleId);
 });
 
+test('el aviso indica el chofer y el total rendido sin incluir datos de los comprobantes',async()=>{
+  const sw=shell(),cycleId='d1b67e5f-3914-4095-a4f5-76d012156789';
+  let notice,wait;
+  sw.self.registration.showNotification=async(title,options)=>{notice={title,options};};
+  for(const [driverName,remitted,expected] of [
+    ['Gisella',150000,'Gisella cerró su caja +150.000'],
+    ['Javier',200000,'Javier cerró su caja +200.000'],
+    ['Javier',1500.25,'Javier cerró su caja +1.500,25'],
+    ['Gisella',0,'Gisella cerró su caja 0'],
+    ['Gisella',null,'EXPLORA · Caja cerrada']
+  ]){
+    sw.listeners.push({data:{json:()=>({cycleId,driverName,remitted,receipt:'datos privados'})},waitUntil:p=>{wait=p;}});
+    await wait;
+    assert.equal(notice.title,expected);
+    assert.equal(notice.options.data.id,cycleId);
+    assert.doesNotMatch(JSON.stringify(notice),/datos privados/);
+  }
+});
+
 test('el aviso real ignora la prueba de alquiler y abre la administración',async()=>{
   const sw=shell();
   const id='5b54431b-c616-455d-a290-e2a081a85d67';

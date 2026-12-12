@@ -3,7 +3,7 @@ export function buildCar(){
   const verts=[],tris=[],rgb=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255)
   const unit=a=>{let n=Math.hypot(...a)||1;return a.map(v=>v/n)}
   const sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
-  const white='f4f7fa',graphite='182830',glass='213d4c',dark='101b25',green='087955',chrome='c2d1d9'
+  const white='e5ebee',graphite='182830',glass='213d4c',dark='101b25',chrome='c2d1d9'
   function vert(p,n,c,m){verts.push(...p,...n,...c,m);return verts.length/10-1}
   function face(points,c,m=0){
     let n=unit(cross(sub(points[1],points[0]),sub(points[2],points[0]))),cc=rgb(c)
@@ -55,7 +55,7 @@ export function buildCar(){
   lathe([[-.047,2.601],[-.03,2.602],[-.007,2.577]],'8da9a1',3,undefined,112)
   lathe([[-.012,2.587],[.001,2.568]],'3e7868',5,undefined,112)
   // Cruze II, sedán argentino. Ejes X longitudinal, Y vertical, Z transversal. Metros.
-  const metal='eef1f3', pearl='e8ebee', trim='8fa0ac', rubber='111922', black='09121b'
+  const metal='dfe4e8', pearl='d9dfe4', black='09121b'
   const mix=(a,b,t)=>a+(b-a)*t, sq=x=>x*x, clamp=x=>Math.min(1,Math.max(0,x))
   const peak=(x,w)=>Math.exp(-sq(x/w)), blend=(u,v,t)=>u.map((x,i)=>mix(x,v[i],t))
   const curve=points=>x=>{
@@ -65,7 +65,7 @@ export function buildCar(){
     return u*u*(1+2*t)*b+t*t*(3-2*t)*d+t*u*(c-a)*(u*(d-p[1])/(c-p[0])-t*(q[1]-b)/(q[0]-a))
   }
   function panel(F,n,m,color,type=1){
-    const col=rgb(color),base=verts.length/10
+    const col=rgb(color)
     let rows=[]
     for(let j=0;j<=m;j++){const row=[];for(let i=0;i<=n;i++)row.push(F(i/n,j/m));rows.push(row)}
     for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
@@ -106,7 +106,7 @@ export function buildCar(){
   const crease=curve([[-2,.651],[-1.65,.732],[-1.2,.788],[.12,.866],[1.32,.949],[2,.934]])
   const width=(x,y)=>{
     const rise=clamp((y-.16)/.16),b=shoulder(x)-y,at=crease(x)-y,arch=Math.hypot(fender(x),Math.max(0,y-R))
-    return bw(x)-.055*sq(1-rise)-.021*peak(y-.34-.047*x,.083)+.011*peak(at,.02)
+    return bw(x)-.055*sq(1-rise)-.029*peak(y-.365-.113*x,.086)+.011*peak(at,.02)
       -.019*peak(at-.074,.064)-.057*peak(b,.043)+.016*peak(arch-.389,.043)
   }
   function side(s,x,y,lift=0){return [x,y,s*(width(x,y)+lift)]}
@@ -123,7 +123,9 @@ export function buildCar(){
   function edge(end,z,y,over=0){
     let v=Math.abs(z)/Math.max(.64,width(2*end,y)),b=clamp(v)
     const deep=end<0?.328-.103*sq(clamp((y-.57)/.29))-.08*sq(clamp((.45-y)/.31)):.312-.055*sq(clamp((y-.64)/.39))-.105*sq(clamp((.49-y)/.32))
-    return [end*(2+deep*(1-.27*sq(b)-.73*Math.pow(b,4))+over),y,z]
+    const indent=end===1?.033*peak(y-.65,.143)*peak(z,.4)
+      :.032*peak(y-(.398+.45*(Math.abs(z)-.57)),.069)*peak(Math.abs(z)-.682,.134)
+    return [end*(2-indent+deep*(1-.27*sq(b)-.73*Math.pow(b,4))+over),y,z]
   }
   const onEnd=(sign,u,y)=>edge(sign,width(sign*2,y)*u,y)
   function crossEdge(sign,t){return onEnd(sign,t,shoulder(2*sign))}
@@ -158,7 +160,7 @@ export function buildCar(){
     }
     panel((a,b)=>{const x=mix(-1.09,1.875,a);return pillar(s,x,mix(shoulder(x),roof(x),b))},53,8,metal)
     line(t=>{let x=mix(-1.89,1.925,t);return side(s,x,crease(x)-.021,.001)},44,.0055,'c1cbd3')
-    line(t=>{let x=mix(-.948,.971,t);return side(s,x,.272+.056*x,.005)},23,.007,'ccd5d9',1)
+    line(t=>{let x=mix(-.948,.971,t);return side(s,x,.293+.106*x,.005)},23,.007,'ccd5d9',1)
     strip(t=>side(s,mix(-.98,.969,t),.178,.008),t=>side(s,mix(-.98,.969,t),.16,.001),12,1,'566570')
     const belt=x=>shoulder(x)+.018+.042*sq(clamp((x-.82)/.72))
     const upper=x=>roof(x)-.036
@@ -166,9 +168,10 @@ export function buildCar(){
     const glassBand=(lo,hi,paint,style=2,thick=.008)=>{
       panel((u,v)=>sideGlass(mix(lo(v),hi(v),u),s,v,thick),19,7,paint,style)
     }
-    const left=t=>-.963+.175*sq(t),right=t=>1.553-.286*t*t
+    const left=t=>-.963+.175*sq(t),right=t=>1.491-.286*t*t
     glassBand(left,right,black,0,.004)
-    glassBand(t=>left(t)+.024,t=>.139+.051*t,glass)
+    glassBand(t=>left(t)+.024,t=>-.794+.077*t,glass)
+    glassBand(t=>-.771+.087*t,t=>.139+.051*t,glass)
     glassBand(t=>.235+.054*t,t=>1.123-.207*t,glass)
     glassBand(t=>1.17-.209*t,t=>right(t)-.017,glass)
     for(const h of [0,1]){
@@ -187,11 +190,11 @@ export function buildCar(){
       line(t=>{let y=mix(p[0][0],p.at(-1)[0],t),x=F(y);return side(s,x,y,.004)},19,.0058,'6b7b87')
     }
     for(let x of [-.057,1.044]){
-      let y=crease(x)-.049,z=s*(width(x,y)+.008)
-      oval([x,y,z],.102,.022,.011,'74858c')
-      oval([x,y+.006,z+s*.012],.087,.015,.014,'f3f4f1',1)
+      let y=crease(x)-.039,z=s*(width(x,y)+.008)
+      oval([x,y,z],.102,.028,.014,'687881',1)
+      oval([x,y+.006,z+s*.014],.092,.016,.016,'e4e9eb',1)
     }
-    const mx=-.753,my=.992
+    const mx=-.749,my=.982
     beam([mx-.08,.955,.806*s],[mx,.97,.96*s],.03,dark)
     oval([mx,my-.01,s*.94],.098,.049,.092,dark)
     oval([mx-.017,my+.021,s*.943],.095,.048,.088,white,1)
@@ -230,7 +233,7 @@ export function buildCar(){
     }
     line(t=>{const k=2*t-1;return crossEdge(end,k*.9)},24,.006,'7b8489')
   }
-  // Curved grille with narrow upper slot and bright lower frame.
+  // Curved front and rear inserts follow the sheet metal.
   function fascia(sign,rows,c,mat=0,push=.007){
     const P=curve(rows)
     const low=rows[0][0],high=rows.at(-1)[0]
@@ -238,83 +241,171 @@ export function buildCar(){
     panel(surface,30,Math.max(rows.length*2,9),c,mat)
     return surface
   }
-  const mouth=fascia(-1,[[.206,.374],[.23,.44],[.446,.558],[.487,.538],[.549,.411]],'101820')
-  const topGrill=fascia(-1,[[.616,.367],[.707,.467],[.731,.501]],'131e24',0,.01)
-  for(let f of [mouth,topGrill])for(let s of [0,1]){
-    line(t=>f(s,t),16,.014,chrome,1);line(t=>f(t,s),22,.012,chrome,1)
+  // The 2017 LTZ has two separate grilles above the low bumper slot.
+  const mouth=fascia(-1,[[.292,.415],[.305,.47],[.478,.59],[.505,.58],[.545,.487],[.557,.425]],'080f16')
+  const topGrill=fascia(-1,[[.595,.356],[.613,.394],[.696,.465],[.716,.49]],'111922',0,.01)
+  for(const f of [mouth,topGrill])for(const s of [0,1]){
+    line(t=>f(s,t),16,.012,chrome,1);line(t=>f(t,s),22,.011,chrome,1)
   }
-  for(let y of [.291,.36,.43,.49,.667]){
-    const half=y>.6?.404:y>.47?.484:y>.38?.526:y>.32?.496:.451
-    line(t=>edge(-1,(2*t-1)*half,y,.017),24,.009,'4b5963',1)
+  for(const [y,half] of [[.326,.468],[.383,.51],[.441,.549],[.496,.559],[.636,.405],[.68,.435]]){
+    line(t=>edge(-1,(2*t-1)*half,y,.016),27,.008,'54606a',1)
+    for(let i=-5;i<5;i++){
+      const start=i*half/5
+      line(t=>edge(-1,start+t*.051,y-.025+.023*t,.015),2,.0036,'293540')
+    }
+  }
+  fascia(-1,[[.191,.598],[.226,.559],[.244,.456]],'0b141c',0,.011)
+  line(t=>edge(-1,(2*t-1)*.612,.171,.016),28,.012,pearl,1)
+  // The rear recess and chrome strip run between the inboard lamps.
+  fascia(1,[[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]],'afbbc4',1,.006)
+  line(t=>edge(1,(t*2-1)*.434,.807+.01*sq(2*t-1),.026),26,.019,'43525c')
+  line(t=>edge(1,(t*2-1)*.434,.813+.01*sq(2*t-1),.041),26,.012,'e2edf3',4)
+  for(const sign of [-1,1]){
+    const slot=curve([[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]])
+    line(t=>{const y=.522+t*.28;return edge(1,sign*slot(y),y,.015)},14,.007,'84909a')
   }
   function bow(sign,y,w,d){
-    for(const [q,h,c,m] of [[1,d,'e5e7e8',1],[.81,d+.009,'eaae32',4]]){
-      let pt=(a,b)=>edge(sign,w*a*q,y+w*b*q,h)
-      for(let x of [-1,1])face([pt(0,.171),pt(.861*x,.171),pt(1.017*x,-.164),pt(0,-.164)],c,m)
-      face([pt(-.351,.311),pt(.348,.311),pt(.348,-.31),pt(-.351,-.31)],c,m)
+    for(const [q,h,c,m] of [[1,d,'e3e7e9',1],[.79,d+.008,'dea232',4]]){
+      const pt=(a,b)=>edge(sign,w*a*q,y+w*b*q,h)
+      face([pt(-.799,.157),pt(1,.157),pt(.799,-.157),pt(-1,-.157)],c,m)
+      face([pt(-.345,.309),pt(.345,.309),pt(.345,-.309),pt(-.345,-.309)],c,m)
     }
   }
-  bow(-1,.6,.19,.041);bow(1,.816,.133,.026)
+  bow(-1,.626,.112,.036);bow(1,.876,.112,.029)
+  // Flat, double-sided lettering follows the model through a full turn. The
+  // local horizontal axis reverses with the car so both plates read left to right.
+  const strokes={
+    A:'090320405359 0555', B:'09004051534404 044455584909', C:'5140100108194958',
+    E:'50000959 0444', G:'51401001081949585535', I:'2029', L:'000959',
+    N:'09005950', O:'104051584919080110', P:'09004051544404', R:'09004051544404 2459',
+    T:'0050 2029', U:'000819495850', Z:'00500959',
+    '8':'104051534414030110 144455584919080514',
+    '9':'5444140301104051584909', '3':'005024445558491908', Q:'104051584919080110 3659'
+  }
+  // Paths are pairs of single-digit x,y coordinates on a 5 x 9 grid.
+  function lettering(at,text,advance,height,weight,paint,kind=4,centers){
+    const w=height*.48
+    Array.from(text).forEach((char,i)=>{
+      if(char===' ')return
+      const mid=centers?centers[i]:(i-(text.length-1)*.5)*advance
+      for(const path of strokes[char].split(' ')){
+        let last
+        for(let j=0;j<path.length;j+=2){
+          const x=mid+(+path[j]/5-.5)*w,y=(.5-path[j+1]/9)*height
+          if(last){
+            const [ax,ay]=last,l=Math.hypot(x-ax,y-ay)
+            const dx=(x-ax)*weight/(l*2),dy=(y-ay)*weight/(l*2)
+            face([at(ax-dx-dy,ay-dy+dx),at(ax-dx+dy,ay-dy-dx),
+              at(x+dx+dy,y+dy-dx),at(x+dx-dy,y+dy+dx)],paint,kind)
+          }
+          last=[x,y]
+        }
+      }
+    })
+  }
   function plate(sign,y){
-    block(sign*(sign===1?2.311:2.351),y,0,.041,.133,.437,.016,dark)
-    const x=sign*(sign===1?2.339:2.377)
-    block(x,y,0,.016,.108,.407,.007,'f2f5f4',1)
-    block(x+.01*sign,y+.044,0,.008,.022,.405,.003,'264383')
-    // AB 893 QO
-    const pattern=['010101111101101','110101110101110','111101111101111','111101111001111','111001111001111','010101101111011','111101101101111']
-    for(let i=0;i<7;i++)for(let j=0;j<15;j++)if(pattern[i][j]==='1'){
-      const z=sign*(.173-.054*i-(j%3)*.012),yy=y+.019-.014*Math.floor(j/3)
-      face([[x+sign*.013,yy,z],[x+sign*.013,yy-.014,z],[x+sign*.013,yy-.014,z+.012*sign],[x+sign*.013,yy,z+.012*sign]],dark)
+    const x=sign*(sign<0?2.377:2.327)
+    block(x-sign*.024,y,0,.049,.155,.479,.011,'0c151d')
+    const pos=(a,b,d=.004)=>[x+sign*d,y+b,-sign*a]
+    function rect(l,b,r,t,d,color){
+      face([pos(l,b,d),pos(r,b,d),pos(r,t,d),pos(l,t,d)],color,4)
     }
+    rect(-.233,-.071,.233,.071,.001,'f8faf9')
+    rect(-.233,.036,.233,.071,.002,'0756a6')
+    lettering((u,v)=>pos(u,v-.017),'AB893QO',0,.069,.0105,'0a1117',4,[-.189,-.135,-.055,0,.055,.135,.189])
+    lettering((u,v)=>pos(u,v+.053),'REPUBLICA ARGENTINA',.012,.016,.0026,'ffffff')
+    rect(.189,.043,.222,.065,.004,'89ceff')
+    rect(.189,.050,.222,.058,.005,'ffffff')
+    rect(.203,.052,.208,.056,.006,'ffcb45')
+    for(const [a,b] of [[-.211,.052],[-.201,.058],[-.192,.062],[-.194,.049]])
+      rect(a-.002,b-.002,a+.002,b+.002,.004,'ffffff')
+    rect(-.219,.04,-.184,.042,.004,'ffffff')
   }
-  plate(-1,.38);plate(1,.604)
+  plate(-1,.419);plate(1,.686)
+  const lightStrip='f2fbff'
   for(const s of [-1,1]){
-    const towards=(t,u,d=.016)=>{
-      const y=mix(.636-.036*sin(pi*t)+.078*t*t,.72+.045*t,t===1?1:u)
-      const k=.421+.373*t+.034*u*(1-t)
-      return edge(-1,s*k,y,d)
+    // A single swept lens from the grille to the front quarter panel.
+    const top=curve([[0,.708],[.36,.721],[.76,.764],[1,.826]])
+    const base=curve([[0,.617],[.24,.572],[.62,.597],[.79,.643],[1,.826]])
+    const head=(u,v,d=.014)=>{
+      const y=mix(base(u),top(u),v)
+      if (u<=.78) return onLamp(.372+.092*v,u/.78)
+      const x=-2+.34*(u-.78)/.22
+      return side(s,x,y,d)
+      function onLamp(lo,t) {
+        return edge(-1,s*mix(lo,width(-2,y),t),y,d*(1-t**6)).map((n,i)=>i===2?n+s*d*t**6:n)
+      }
     }
-    panel((t,u)=>towards(t,u),16,4,graphite)
-    panel((t,u)=>towards(.073+.89*t,.19+.65*u,.02),14,3,'abbcc5',1)
-    line(t=>towards(t,.18+.7*t*t*t,.028),18,.014,'f1ffff',4)
-    line(t=>towards(t,.962,.024),14,.007,'0e1922')
-    for(const z of [.532,.658]){
-      let center=edge(-1,s*z,.684,.031)
-      oval(center,.018,.039,.048,'27343b')
-      oval([center[0]-.012,center[1],center[2]],.02,.026,.031,'d3edff',4)
+    panel((u,v)=>head(u,v),32,6,'151e29',0)
+    panel((u,v)=>head(.034+.914*u,.12+.76*v,.022),24,4,'677681',1)
+    line(t=>head(t,.94,.027),32,.008,'152332')
+    line(t=>head(.032+.85*t,.82,.028),24,.0075,'eef6ff',1)
+    for(const [u,r] of [[.173,.046],[.475,.059]]){
+      const cp=head(u,.54,.027)
+      oval(cp,.023,r,r,'19212d')
+      oval([cp[0]-.015,cp[1],cp[2]],.017,r*.70,r*.72,u<.2?'dae3e5':'728294',1)
+      oval([cp[0]-.029,cp[1]+.002,cp[2]],.012,r*.49,r*.49,u<.2?'b7c1cb':'192836')
+      oval([cp[0]-.04,cp[1]+.013,cp[2]],.006,.009,.013,lightStrip,4)
     }
-    const fog=(u,v,up=.012)=>edge(-1,s*(.562+u*.209+.026*v),.235+.034*u+.166*v-.032*u*v,up)
-    panel((u,v)=>fog(u,v),10,6,'101e23',0)
-    line(t=>fog(t,.034,.025),10,.011,chrome,1)
-    line(t=>fog(.99,t,.023),6,.01,chrome,1)
-    let cp=fog(.556,.514,.026)
-    oval(cp,.03,.05,.052,'829398',1)
-    oval([cp[0]-.024,cp[1],cp[2]],.029,.032,.033,'f9ffff',4)
-    // Wrap lamps around both sides of the body.
-    panel((u,v)=>{
-      let x=-2+.293*u;return side(s,x,shoulder(x)-.014-(1-u)*(.066-.055*v),.01)
-    },8,2,'627584')
-    const tail=(u,v,d=.018)=>edge(1,s*(.378+.436*u+.027*(1-v)),.765+.036*u+.106*Math.pow(u,3)+v*(.141-.052*u),d)
-    panel((u,v)=>tail(u,v),15,5,'951c29')
-    line(t=>tail(t,.794,.028),14,.019,'fc4045',4)
-    line(t=>tail(.09+.59*t,.26,.028),11,.015,'f54844',4)
-    line(t=>tail(.05+.31*t,.48,.03),6,.014,'fee4db',4)
-    line(t=>tail(.54,t,.033),5,.005,'64151c')
-    panel((u,v)=>{
-      const x=1.576+.424*u;return side(s,x,.913+.064*u-.119*u*v,.009)
-    },12,5,'ae1726')
-    line(t=>{const x=1.635+.365*t;return side(s,x,.925+.023*t,.017)},10,.013,'f84248',4)
-    line(t=>edge(1,s*(.536+t*.23),.355+.015*t,.012),10,.014,'bf2d2b',1)
-    line(t=>edge(1,s*(.658-.138*t),.9-.375*t,.012),11,.006,'84909a')
-    line(t=>edge(1,s*.525*t,.527,.011),12,.005,'84909a')
+    line(t=>head(.331+.391*t,.153+.33*sq(Math.max(0,1-5*t))+.25*Math.pow(t,6),.062),21,.011,lightStrip,4)
+    line(t=>head(.69+.251*t,.42,.026),12,.006,'dce6f3',4)
+    // Deep fog-light pockets, bright horizontal lip and lower air dam.
+    const fog=(u,v,d=.014)=>edge(-1,s*mix(.492+.052*v,.81-.039*v,u),
+      .201+.031*u+.165*v-.06*v*sq(1-u),d)
+    panel((u,v)=>fog(u,v),13,5,'101921',0)
+    panel((u,v)=>fog(u*.62,.18+.63*(1-u)*v,.022),10,3,'d9e2e9',1)
+    line(t=>fog(.84*t,.155+.045*t,.031),14,.011,chrome,1)
+    const cp=fog(.706,.616,.015)
+    oval(cp,.016,.042,.036,'b7c5cd',1)
+    oval([cp[0]-.008,cp[1],cp[2]],.015,.036,.032,'111c25')
+    strip(t=>edge(-1,s*(.533+.23*t),.381+.119*t,.005),t=>edge(-1,s*(.544+.223*t),.393+.113*t,.008),14,2,'bbc4cb',1)
+    // Trapezoidal split tail lamps, with white insets on both sides of the lid seam.
+    const tailTop=curve([[0,.817],[.30,.86],[.67,.934],[1,.905]])
+    const tailBase=curve([[0,.817],[.21,.695],[.37,.681],[.68,.693],[1,.741]])
+    const tail=(u,v,d=.015)=>{
+      const y=mix(tailBase(u),tailTop(u),v)
+      const z=mix(.406,width(2,y),u)
+      const p=edge(1,s*z,y,d*(1-u**6))
+      p[2]+=s*d*u**6
+      return p
+    }
+    panel((u,v)=>tail(u,v),22,6,'85101c',0)
+    panel((u,v)=>tail(.03+.961*u,.09+.85*v,.022),23,4,'c61827',0)
+    line(t=>tail(.024+.939*t,.85,.036),21,.012,'ff4e44',4)
+    line(t=>tail(.093+.79*t,.129,.033),18,.011,'ef3530',4)
+    for(const [start,end] of [[.125,.454],[.578,.867]]){
+      const inset=(u,v)=>tail(mix(start+.074*(1-v),end-.048*(1-v),u),.29+v*(.36-.116*u),.035)
+      panel(inset,13,3,'efe8db',1)
+      line(t=>inset(t,.05),9,.006,'fbe5db',4)
+    }
+    line(t=>tail(.49+.057*t,t,.045),8,.006,'43121d')
+    const wrap=(t,v,offset=.006)=>{
+      const x=1.703+.297*t
+      return side(s,x,.906+.026*t*(1-t)-(1-v)*.164*t,offset)
+    }
+    panel((u,v)=>wrap(u,v,.006),14,5,'ad1524',0)
+    line(t=>wrap(t,.79,.012),14,.009,'fc383b',4)
+    panel((u,v)=>wrap(.65+.35*u,.33+.25*v,.013),6,2,'eaebde',1)
+    line(t=>edge(1,s*(.603+.209*t),.349+.03*t,.015),14,.016,'b01421',4)
+    line(t=>edge(1,s*(.578+.228*t),.326+.03*t,.016),12,.005,chrome,1)
+    const trunk=curve([[.454,.352],[.47,.493],[.531,.603],[.693,.635]])
+    line(t=>{const y=.454+.239*t;return edge(1,s*trunk(y),y,.015)},15,.006,'33424d')
+    line(t=>edge(1,s*.352*t,.454,.015),11,.006,'33424d')
+    for(const z of [.35,.734])oval(edge(1,s*z,.389,.007),.006,.011,.01,'71808a')
   }
-  fascia(-1,[[.168,.711],[.197,.678]],'1d272c')
-  fascia(1,[[.167,.723],[.31,.695]],'283239')
+  lettering((u,v)=>edge(1,.367-u,.893+v,.028),'CRUZE',.035,.031,.0051,'5b6974',4)
+  lettering((u,v)=>edge(1,-.368-u,.893+v,.028),'LTZ',.032,.031,.0051,'5b6974',4)
+  // Whip antenna and the high brake light at the top of the rear window.
+  oval([.682,1.453,0],.068,.024,.044,'121d24')
+  beam([.689,1.46,0],[.802,1.68,0],.006,'111920')
+  line(t=>cab(.858,(t-.5)*.6,.019),12,.009,'982227')
+  line(t=>side(1,1.48+.096*cos(t*tau),.855+.087*sin(t*tau),.005),20,.004,'8a959c')
+  fascia(1,[[.167,.683],[.197,.644],[.227,.56]],'465159')
   for(const x of axles)for(let s of [-1,1]){
     let z=x<0?.766:.775
     const W=(a,b,c)=>[x+a,R-c,s*(z+b)]
     lathe([[-.109,.229],[-.105,.288],[-.082,.32],[-.067,.327],[.062,.328],[.093,.317],[.113,.29],[.118,.249],[.115,.222]],'191f27',0,W,50)
-    lathe([[.113,.226],[.121,.224],[.123,.207]],'d2d6d7',1,W,42)
+    lathe([[.113,.226],[.121,.224],[.123,.207]],'848f96',1,W,42)
     lathe([[.123,.208],[.125,.204]],'151c25',0,W,42)
     lathe([[.126,.163],[.128,.161]],'686f74',0,W,36)
     lathe([[.129,.111],[.131,.109]],'343e42',0,W,32)
@@ -322,8 +413,10 @@ export function buildCar(){
       let A=tau*k/5+.23
       function radial(a,r,d=.143){return W(r*cos(a),d,r*sin(a))}
       for(const q of [-1,1]){
-        let pts=[radial(A+q*.02,.048),radial(A+q*.204,.214),radial(A+q*.389,.214),radial(A+q*.60,.056)]
-        face(pts,'e8edec',1)
+        let pts=[radial(A+q*.07,.05),radial(A+q*.094,.214),radial(A+q*.36,.214),radial(A+q*.49,.058)]
+        face(pts,'707982',1)
+        face([pts[1],pts[2],radial(A+q*.246,.197,.154),radial(A+q*.103,.128,.149)],'b1babe',1)
+        face([pts[0],pts[1],radial(A+q*.103,.129,.151)],'d5d9dc',1)
         face([pts[1],pts[0],radial(A+q*.06,.049,.135),radial(A+q*.244,.212,.135)],'869497',1)
       }
       let v=radial(A,.054,.158);oval(v,.009,.009,.006,graphite)
@@ -337,7 +430,7 @@ export function buildCar(){
 }
 
 // Mount after the first paint. Geometry and shaders stay local to the device.
-export function mountCruze(stage, control, reduce, signal) {
+export function mountCruze(stage, reduce, signal) {
   let screen = stage.querySelector('canvas')
   const listen = (target, name, handler) => target.addEventListener(name, handler, {signal})
   let running = !reduce.matches, suspended = false, visible = true
@@ -345,7 +438,7 @@ export function mountCruze(stage, control, reduce, signal) {
   let frame = 0, previous = 0, draw, observer
   function redraw() {
     if (!draw || signal.aborted || suspended || !visible || !stage.clientWidth) return
-    draw(angle-.745+.16*sin(clock*.57), .215+.02*sin(clock*.45), 0)
+    draw(angle-.872+.145*sin(clock*.51), .215+.02*sin(clock*.45), 0)
   }
   function loop(now) {
     frame = 0
@@ -372,8 +465,6 @@ export function mountCruze(stage, control, reduce, signal) {
   function play(enabled) {
     running=enabled
     if (!enabled) spin=null
-    control.toggleAttribute('data-paused',!enabled)
-    control.setAttribute('aria-label',enabled?'Pausar movimiento':'Activar movimiento')
     wake()
   }
   function fit() {
@@ -422,9 +513,7 @@ export function mountCruze(stage, control, reduce, signal) {
     if(reduce.matches&&!running){angle+=pi/2;redraw();return}
     spin={from:angle,time:performance.now()};wake()
   })
-  listen(control,'click',()=>play(!running))
   listen(reduce,'change',()=>play(!reduce.matches))
-  control.hidden=false
   fit()
   play(running)
   return {

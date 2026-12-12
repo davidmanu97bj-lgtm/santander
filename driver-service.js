@@ -46,7 +46,6 @@ export function mountDriverService(root) {
   const placeholder = () => {
     stage.disabled = true;
     stage.setAttribute('aria-label', 'Cruze AB893QO');
-    $('#cbCarMotion').hidden = true;
     stage.classList.add('cb-model-unavailable');
   };
   // Rendering the car must never delay login or the first cashbox request.
@@ -55,9 +54,9 @@ export function mountDriverService(root) {
   stage.setAttribute('aria-label','Girar el Chevrolet Cruze AB893QO en 3D');
   frame = requestAnimationFrame(async () => {
     try {
-      const {mountCruze} = await import('./driver-cruze.js?v=20261212-cruze-offline');
+      const {mountCruze} = await import('./driver-cruze.js?v=20261212-ltz');
       if (signal.aborted) return;
-      car = mountCruze(stage, $('#cbCarMotion'), reduced, signal);
+      car = mountCruze(stage, reduced, signal);
       update();
     } catch {
       if (!signal.aborted) placeholder();
@@ -69,6 +68,5 @@ export function mountDriverService(root) {
     controller.abort();
     cancelAnimationFrame(frame);
     car?.dispose();
-    $('#cbCarMotion').hidden = true;
   }};
 }

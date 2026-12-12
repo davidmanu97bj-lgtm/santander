@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261212-caja-oscura';
+const CACHE = PREFIX + '20261212-ltz';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -101,13 +101,19 @@ self.addEventListener('fetch', event => {
   }
 });
 
-// Lock-screen messages contain no names, payment amounts or proof URLs.
+// Only the short name and the settled total belong in the owner notification.
+// Older deliveries have just a cycle id and must still open that closure.
 self.addEventListener('push', event => {
-  let id='';
-  try { id=event.data.json().cycleId; } catch { /* Always display a visible alert. */ }
-  if (typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id)) id='';
-  event.waitUntil(self.registration.showNotification('EXPLORA · Caja cerrada',{
-    body:'Abrí Administración para ver el cierre y los comprobantes.',
+  let payload;
+  try { payload=event.data.json(); } catch { /* Always display a visible alert. */ }
+  const {cycleId,driverName,remitted}=payload || {};
+  const id=typeof cycleId==='string' && /^[a-f0-9-]{36}$/i.test(cycleId)?cycleId:'';
+  const name=typeof driverName==='string'?driverName.trim().split(/\s+/)[0].slice(0,32):'';
+  const detailed=id && name && Number.isFinite(remitted) && remitted>=0;
+  const amount=detailed ? new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(remitted) : '';
+  const title=detailed ? name+' cerró su caja '+(remitted>0?'+':'')+amount : 'EXPLORA · Caja cerrada';
+  event.waitUntil(self.registration.showNotification(title,{
+    body:detailed && remitted===0?'Sin saldo para rendir. Abrí Administración para ver el cierre.':'Abrí Administración para ver el cierre y los comprobantes.',
     icon:new URL('icon-192.png',SCOPE).href,tag:id?'cierre-'+id:undefined,data:{id}
   }));
 });

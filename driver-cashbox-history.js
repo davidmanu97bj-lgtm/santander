@@ -15,18 +15,25 @@ function shortDestination(destination,country) {
   return parts.length > 1 || destination.includes(' · ') || /\d|\b(?:calle|avenida|ruta|argentina|brasil|brazil|paraguay|foz|misiones)\b/i.test(address) ? name : destination;
 }
 
-export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}) {
+export function createHistoryView({refs,call,isOpen,canRefresh=()=>true,acceptHistoryCycle,snapshot}) {
   let items = [], nextCursor = null, failedCursor = null;
   let loading = false, refreshQueued = false;
   let observed = snapshot, selectedId = null;
 
   function controls(message,busy=false,failed=false) {
     refs.historyStatus.textContent = message;
-    refs.historySpinner.hidden = !busy;
+    refs.historySpinner.toggleAttribute('hidden',!busy);
     refs.historyList.setAttribute('aria-busy',String(busy));
     refs.retryHistory.hidden = !failed;
     refs.moreHistory.hidden = !nextCursor || failed;
     refs.moreHistory.disabled = busy;
+  }
+
+  function renderDetail(button) {
+    selectedId = button?.parentElement.dataset.movementId ?? null;
+    refs.historyDetail.hidden = !button;
+    (button?.parentElement || refs.historyCard).append(refs.historyDetail);
+    refs.historyDetail.textContent = button?.title || '';
   }
 
   function rowFor(item) {
@@ -62,7 +69,7 @@ export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}
       const day = dayFormat.format(item.createdAtMs).replace(',','');
       if (!group || group.firstChild.textContent !== day) {
         group = document.createElement('section');
-        const heading = document.createElement('h4');
+        const heading = document.createElement('h3');
         heading.className = 'cb-history-day';
         heading.textContent = day;
         group.append(heading,document.createElement('ul'));
@@ -97,19 +104,15 @@ export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}
     refs.historyList.replaceChildren();
     items = merged;
     appendRows(items);
+    if (selectedId) renderDetail(refs.historyList.querySelector('[aria-expanded="true"]'));
     if (oldPosition > 0 && overlaps) scroller.scrollTop = oldPosition + scroller.scrollHeight - oldContentHeight;
     if (focused) refs.historyList.querySelector('[data-movement-id="'+CSS.escape(focused)+'"] button')?.focus({preventScroll:true});
-    if (selectedId) {
-      const selected = refs.historyList.querySelector('[aria-expanded="true"]');
-      refs.historyDetail.textContent = selected?.title || '';
-      refs.historyDetail.hidden = !selected;
-      if (!selected) selectedId = null;
-    }
   }
 
   async function load(cursor=null) {
     if (!isOpen()) return;
-    if (loading) { if (!cursor) refreshQueued = true; return; }
+    if (loading || !canRefresh()) { if (!cursor) refreshQueued = true; return; }
+    if (!cursor) refreshQueued = false;
     loading = true;
     controls('Buscando movimientos',true);
     try {
@@ -125,7 +128,7 @@ export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}
       controls('No se pudieron cargar los movimientos.',false,true);
     } finally {
       loading = false;
-      if (refreshQueued && isOpen()) { refreshQueued = false; void load(); }
+      if (refreshQueued && isOpen() && canRefresh()) void load();
     }
   }
 
@@ -134,21 +137,18 @@ export function createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot}
     older() { if (nextCursor) void load(nextCursor); },
     retry() { void load(failedCursor); },
     observe(current) {
-      if (!current || current === observed) return;
+      if (!current || (current === observed && !refreshQueued)) return;
       const changed = !observed || current.cycleId !== observed.cycleId ||
         (current.sequence ?? current.revision) !== (observed.sequence ?? observed.revision);
       observed = current;
-      if (changed) void load();
+      if (changed || (refreshQueued && !loading)) void load();
     },
     showDetail(target) {
       const button = target.closest('.cb-history-description');
       if (!button) return;
       refs.historyList.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded','false');
-      const id = button.parentElement.dataset.movementId;
-      selectedId = id === selectedId ? null : id;
+      renderDetail(button.parentElement.dataset.movementId === selectedId ? null : button);
       button.setAttribute('aria-expanded',String(selectedId !== null));
-      refs.historyDetail.textContent = selectedId === null ? '' : button.title;
-      refs.historyDetail.hidden = selectedId === null;
     }
   };
 }

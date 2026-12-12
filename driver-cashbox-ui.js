@@ -235,6 +235,98 @@ export function driverServiceFields(snapshot, amount, selected, distanceKm, rece
   return {...selected,distanceKm,amount,...(receiver ? {customer:receiver} : {})};
 }
 
+// The card can enter the viewport before the box loads, or after several
+// changes. Read only the latest confirmed cycle and keep the list across scrolls.
+export function createHistoryCard({refs,call,active,online,description,
+  loadModule=retry=>import('./driver-cashbox-history.js?v=20261212-ltz'+retry)}) {
+  let snapshot,view,modulePromise,offlineQueue,visible=false,phase='idle',epoch=0,failures=0;
+  function status(message='',busy=false,failed=false) {
+    refs.historyStatus.textContent=message;
+    refs.historySpinner.toggleAttribute('hidden',!busy);
+    refs.historyList.setAttribute('aria-busy',String(busy));
+    refs.retryHistory.hidden=!failed;
+    refs.moreHistory.hidden=true;
+  }
+  function clear() {
+    epoch++;
+    phase='idle';
+    view=offlineQueue=null;
+    refs.historyDetail.hidden=true;
+    refs.historyDetail.textContent='';
+    refs.historyCard.append(refs.historyDetail);
+    refs.historyList.replaceChildren();
+    refs.historyScroll.scrollTop=0;
+    status();
+  }
+  function acceptHistoryCycle(cycleId) {
+    if (snapshot.cycleId===cycleId) return true;
+    // A close reached the server before its live snapshot. Never mix cycles
+    // or refetch the previous cycle on every unrelated UI repaint.
+    clear();
+    phase='failed';
+    status('La caja cambió. Actualizá los movimientos.',false,true);
+    return false;
+  }
+  async function start() {
+    const generation=epoch;
+    const isOpen=()=>active() && generation===epoch;
+    phase='loading';
+    status('Buscando movimientos',true);
+    try {
+      // Safari may cache a failed module URL for the lifetime of the page.
+      modulePromise ||= loadModule(failures ? '&retry='+failures : '').catch(error=>{
+        modulePromise=null;
+        failures++;
+        throw error;
+      });
+      const {createHistoryView}=await modulePromise;
+      if (!isOpen()) return;
+      if (!visible) { phase='idle'; status(); return; }
+      view=createHistoryView({refs,call,isOpen,canRefresh:()=>visible,acceptHistoryCycle,snapshot});
+      phase='ready';
+      view.load();
+    } catch {
+      if (!isOpen()) return;
+      phase='failed';
+      status('No se pudieron cargar los movimientos.',false,true);
+    }
+  }
+  function render(state,inView) {
+    if (!active()) return;
+    visible=inView && !state.syncing;
+    const current=state.authError ? null : state.snapshot;
+    if (snapshot?.cycleId!==current?.cycleId) clear();
+    snapshot=current;
+    if (!snapshot) return;
+    if (!online() || !state.connected) {
+      if (phase!=='offline') {
+        clear();
+        phase='offline';
+        status('Sin conexión. Los movimientos confirmados se consultan con internet.');
+      }
+      if (!visible || offlineQueue===state.queued) return;
+      offlineQueue=state.queued;
+      const rows=offlineQueue.filter(entry=>!entry.issue && entry.op.cycleId===snapshot.cycleId);
+      refs.historyList.replaceChildren(...rows.map(item=>{
+        const row=document.createElement('p');
+        row.textContent=description(item)+' · Pendiente';
+        return row;
+      }));
+      return;
+    }
+    if (phase==='offline') clear();
+    if (!visible) return;
+    if (phase==='idle') void start();
+    else view?.observe(snapshot);
+  }
+  return {
+    render,dispose:clear,
+    older:()=>view?.older(),
+    retry:()=>{ if (view) view.retry(); else if (phase==='failed') void start(); },
+    showDetail:target=>view?.showDetail(target)
+  };
+}
+
 export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,tourismRoute,logout,isCurrent,newId,sampleProof}) {
   const refs = Object.fromEntries([...root.querySelectorAll('[data-cb]')].map(el => [el.dataset.cb,el]));
   const listeners = new AbortController();
@@ -250,8 +342,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let distance = null, routeVersion = 0, statedRouteError = false;
   let enteringPin = false;
   let lastFeedback, stopWatching;
-  let historyView, historyModule, historyEpoch = 0, historyImportFailures = 0;
-  let historyCycleId = null;
+  let historyObserver,historyVisible=false;
   let closeBase, expenseSelection = null;
   const online = () => navigator.onLine!==false;
   let channel;
@@ -410,6 +501,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let noticeTimer;
   const session = createCashboxSession({uid,call,maps,newId,online,isCurrent:active,onChange:paint,onRestore:restore,
     onCommit:committed,notify:()=>channel?.postMessage('changed')});
+  const historyCard=createHistoryCard({refs,call,active,online,description});
+  const renderHistory=()=>historyCard.render(session.state,historyVisible && !document.hidden);
   function storageError() {
     if (!active()) return;
     session.state.storageError=true;
@@ -581,9 +674,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     way.hidden = kmBox.hidden = invoiceLabel.hidden = rental;
     refs.serviceForm.dataset.billing = rental ? 'rental' : 'service';
     syncStatus(state);
-    if (refs.historyDialog.open && state.snapshot && acceptHistoryCycle(state.snapshot.cycleId)) {
-      historyView?.observe(state.snapshot);
-    }
+    renderHistory();
     const month = expenseDay.slice(0,7);
     const external = snapshot && (monthlyStatus?.expenseMonth===month ? monthlyStatus.monthlyExpenses :
       state.monthly?.expenseMonth===month ? state.monthly.monthlyExpenses : null);
@@ -749,75 +840,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (!button || button.disabled || button.hidden) return;
     openExpenseEntry(button.dataset.expenseCategory,button);
   });
-  function acceptHistoryCycle(cycleId) {
-    if (historyCycleId && historyCycleId !== cycleId) {
-      closeHistory();
-      return false;
-    }
-    historyCycleId = cycleId;
-    return true;
-  }
-  function closeHistory() {
-    historyEpoch++;
-    historyView = null;
-    historyCycleId = null;
-    if (refs.historyDialog.open) refs.historyDialog.close();
-    refs.openHistory.setAttribute('aria-expanded','false');
-    refs.historyList.replaceChildren();
-    refs.historyDetail.textContent = '';
-    refs.historyDetail.hidden = true;
-  }
-  async function openHistory() {
-    const epoch = ++historyEpoch;
-    historyCycleId = session.state.snapshot?.cycleId ?? null;
-    const isOpen = () => active() && epoch === historyEpoch && refs.historyDialog.open;
-    refs.historySpinner.hidden = false;
-    refs.historyStatus.textContent = 'Buscando movimientos';
-    refs.retryHistory.hidden = refs.moreHistory.hidden = true;
-    refs.historyList.setAttribute('aria-busy','true');
-    if (!refs.historyDialog.open) refs.historyDialog.showModal();
-    refs.openHistory.setAttribute('aria-expanded','true');
-    refs.closeHistory.focus({preventScroll:true});
-    refs.historyScroll.scrollTop = 0;
-    if (!online()) {
-      refs.historySpinner.hidden=true;
-      refs.historyList.setAttribute('aria-busy','false');
-      refs.historyStatus.textContent='Sin conexión. Los movimientos confirmados se consultan con internet.';
-      const rows=session.state.queued.filter(entry=>!entry.issue && entry.op.cycleId===historyCycleId);
-      refs.historyList.replaceChildren(...rows.map(item=>{
-        const row=document.createElement('p');
-        row.textContent=description(item)+' · Pendiente';
-        return row;
-      }));
-      return;
-    }
-    if (!historyView) refs.historyList.replaceChildren();
-    try {
-      // A failed ES module URL can stay failed for the document's lifetime in Safari.
-      const retry = historyImportFailures ? '&retry='+historyImportFailures : '';
-      historyModule ||= import('./driver-cashbox-history.js?v=20261211-mensuales'+retry).catch(error => {
-        historyModule = null;
-        historyImportFailures++;
-        throw error;
-      });
-      const {createHistoryView} = await historyModule;
-      if (!isOpen()) return;
-      historyView = createHistoryView({refs,call,isOpen,acceptHistoryCycle,snapshot:session.state.snapshot});
-      historyView.load();
-    } catch {
-      if (!isOpen()) return;
-      refs.historyStatus.textContent = 'No se pudieron cargar los movimientos.';
-      refs.historySpinner.hidden = true;
-      refs.historyList.setAttribute('aria-busy','false');
-      refs.retryHistory.hidden = false;
-    }
-  }
-  bind(refs.openHistory,'click',openHistory);
-  bind(refs.closeHistory,'click',() => { closeHistory(); refs.openHistory.focus({preventScroll:true}); });
-  bind(refs.historyDialog,'cancel',event => { event.preventDefault(); refs.closeHistory.click(); });
-  bind(refs.moreHistory,'click',() => historyView?.older());
-  bind(refs.retryHistory,'click',() => historyView ? historyView.retry() : openHistory());
-  bind(refs.historyList,'click',event => historyView?.showDetail(event.target));
+  bind(refs.moreHistory,'click',()=>historyCard.older());
+  bind(refs.retryHistory,'click',()=>historyCard.retry());
+  bind(refs.historyList,'click',event=>historyCard.showDetail(event.target));
   let remittance,openingRemittance=false;
   bind(refs.balance,'click',async()=>{
     if (refs.balance.disabled || remittance || openingRemittance) return;
@@ -881,8 +906,17 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       if (entries.some(entry => entry.isIntersecting)) refreshExpenseStatus();
     });
     expenseObserver.observe(refs.expenseCategories);
-  } else refreshExpenseStatus();
+    historyObserver=new IntersectionObserver(entries=>{
+      historyVisible=entries.at(-1).isIntersecting;
+      renderHistory();
+    });
+    historyObserver.observe(refs.historyCard);
+  } else {
+    historyVisible=true;
+    refreshExpenseStatus();
+  }
   bind(document,'visibilitychange',() => {
+    renderHistory();
     if (!document.hidden) {
       refreshExpenseDay();
       if (monthlyStatus) refreshExpenseStatus();
@@ -896,9 +930,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(document,'visibilitychange',resume);
   bind(window,'pageshow',resume);
   bind(window,'online',resume);
-  bind(window,'online',()=>{
-    if (refs.historyDialog.open && !historyView) openHistory();
-  });
+  bind(window,'online',renderHistory);
   startWatch();
   session.load().then(watchConfirmed);
   return {dispose() {
@@ -912,8 +944,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     clearTimeout(noticeTimer);
     clearTimeout(dayTimer);
     expenseObserver?.disconnect();
+    historyObserver?.disconnect();
     listeners.abort();
-    closeHistory();
+    historyCard.dispose();
     root.hidden = true;
     if (theme) theme.content = previousColor;
     refs.serviceForm.reset(); refs.closeForm.reset(); clearExpenseEntry();

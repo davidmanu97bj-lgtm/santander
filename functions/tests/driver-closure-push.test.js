@@ -111,13 +111,15 @@ test('valida el origen, la ruta y las claves P-256 y auth',async()=>{
   assert.equal(data.size,1);
 });
 
-test('firma VAPID válida y solo el UUID del cierre en un mensaje cifrado para el iPhone',async t=>{
-  const {key,add,close} = memory();
+test('firma VAPID válida y aviso cifrado para el iPhone con nombre corto y total rendido',async t=>{
+  const {key,add,close,data} = memory();
   const {publicKey} = await key(), device = browser(), cycleId = randomUUID();
   await add(device);
   const send = t.mock.method(globalThis,'fetch',async()=>({status:201}));
-  await close(cycleId);
-  await close(cycleId);
+  const closure = {driverName:'  Gisella  Gómez',remitted:150000,revenue:400000,toDavid:0,
+    amount:70000,proofs:['privado.pdf'],driverUid:'cuenta-privada'};
+  await close(cycleId,closure);
+  await close(cycleId,closure);
   assert.equal(send.mock.callCount(),1);
   const [url,{method,headers,body,redirect}] = send.mock.calls[0].arguments;
   assert.equal(url,apple);
@@ -140,12 +142,35 @@ test('firma VAPID válida y solo el UUID del cierre en un mensaje cifrado para e
   assert.ok(verify('sha256',Buffer.from(head+'.'+claims),{key:signing,dsaEncoding:'ieee-p1363'},Buffer.from(signature,'base64url')));
   assert.notDeepEqual(body.subarray(21,86),point);
   assert.ok(!body.includes(cycleId));
-  assert.deepEqual(decrypt(device,body),{cycleId});
-  await close();
+  assert.ok(!body.includes('Gisella') && !body.includes('150000'));
+  assert.doesNotMatch(JSON.stringify([headers,...data.values()]),/Gisella|Gómez|privado\.pdf|cuenta-privada/);
+  assert.deepEqual(decrypt(device,body),{cycleId,driverName:'Gisella',remitted:150000});
+  const nextId=randomUUID();
+  await close(nextId,{driverName:'Javier Ortiz',remitted:200000});
   const next = send.mock.calls[1].arguments[1];
+  assert.deepEqual(decrypt(device,next.body),{cycleId:nextId,driverName:'Javier',remitted:200000});
   assert.equal(next.headers.Authorization,headers.Authorization);
   assert.notEqual(next.headers.Topic,headers.Topic);
   assert.notDeepEqual(next.body.subarray(21,86),body.subarray(21,86));
+});
+
+test('distingue un cierre sin dinero de un importe ausente y evita mostrar correos u otros datos',async t=>{
+  const {key,add,close} = memory(),device=browser();
+  await key();
+  await add(device);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  for (const [source,driverName,remitted] of [
+    [{driverName:'José Luis',remitted:0},'José',0],
+    [{driverName:'María-José Pérez',remitted:187.25},'María-José',187.25],
+    [{driverName:'chofer@example.com',amount:99},'Chofer',null],
+    [{driverName:'\u202eJuan',remitted:-1},'Chofer',null],
+    [{driverName:null,remitted:'200000'},'Chofer',null]
+  ]) {
+    const cycleId=randomUUID();
+    await close(cycleId,source);
+    const {body}=send.mock.calls.at(-1).arguments[1];
+    assert.deepEqual(decrypt(device,body),{cycleId,driverName,remitted});
+  }
 });
 
 test('no reenvía a dispositivos ya entregados y retira solo los vencidos',async t=>{
