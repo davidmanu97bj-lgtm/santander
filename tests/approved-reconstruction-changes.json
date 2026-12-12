@@ -230,8 +230,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "8eeabb05a885fb0027b09c86cfc117298e72343ffeaac57fb429cb6a4ad8b871",
-      "reason": "Renueva la caché de la caja oscura, las tres filas de importes y la entrada de prueba de alquiler. Mantiene los avisos de cierre y la cola de movimientos reales."
+      "hash": "4f8846897bc2bac4de25184be5ae49bf99dcaef1755a317205aec6fe114de612",
+      "reason": "La caja oscura y la práctica de alquiler comparten ruta. El aviso de cierre debe abrir la sesión real aunque haya una prueba abierta en otra pestaña."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
