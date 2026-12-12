@@ -10,7 +10,7 @@ import {
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261212-rendiciones";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-cruze-offline";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-caja-oscura";
 import { mountDriverService } from "./driver-service.js?v=20261212-cruze-offline";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -1089,10 +1089,12 @@ function ensureShellVisible() {
 if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash("Abriendo Explora…");
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
+  const registerWorker = () => {
     navigator.serviceWorker.register("./service-worker.js")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
-  });
+  };
+  if (document.readyState === "complete") registerWorker();
+  else window.addEventListener("load", registerWorker, {once:true});
 }
 
 const moneyFormatter = new Intl.NumberFormat("es-AR", {

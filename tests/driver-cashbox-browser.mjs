@@ -21,7 +21,7 @@ let browser;
 try {
   const iphone=process.env.CASHBOX_BROWSER==='webkit';
   browser = iphone ? await webkit.launch() : await chromium.launch(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {});
-  const context = await browser.newContext({viewport:{width:iphone?390:360,height:iphone?844:800},hasTouch:true,isMobile:true,colorScheme:'dark'});
+  const context = await browser.newContext({viewport:{width:iphone?390:360,height:iphone?844:800},hasTouch:true,isMobile:true,colorScheme:iphone?'light':'dark'});
   const page = await context.newPage();
   const base = 'http://127.0.0.1:'+server.address().port;
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
@@ -80,6 +80,11 @@ try {
         const layout=await cb('openHistory').evaluate(button=>{
           const root=button.closest('#driverCashbox'), rect=button.getBoundingClientRect();
           const first=root.querySelector('.cb-header').getBoundingClientRect();
+          const totals=[...root.querySelectorAll('.cb-wallet .cb-row')].map(row=>{
+            const label=row.querySelector('span').getBoundingClientRect(), amount=row.querySelector('strong');
+            const {right,left,top,bottom}=amount.getBoundingClientRect();
+            return {key:amount.dataset.cb,right,top,bottom,aligned:label.right<left && label.top<bottom && label.bottom>top};
+          });
           const expenses=[...root.querySelectorAll('[data-expense-category]')].map(el=>el.getBoundingClientRect());
           const groups=[...root.querySelectorAll('.cb-expense-options')].map(group=>{
             const label=document.getElementById(group.getAttribute('aria-labelledby'));
@@ -92,7 +97,7 @@ try {
             return {x,top,width,bottom};
           });
           const doc=document.scrollingElement;
-          return {top:first.top,bottom:rect.bottom,screenTop:visualViewport.offsetTop,
+          return {top:first.top,bottom:rect.bottom,screenTop:visualViewport.offsetTop,totals,
             screenBottom:visualViewport.offsetTop+visualViewport.height,expensesAbove:expenses.every(el=>el.bottom<=rect.top),
             count:expenses.length,minHeight:Math.min(...expenses.map(el=>el.height)),monthly,groups,
             overflowX:doc.scrollWidth-doc.clientWidth,overflowY:doc.scrollHeight-doc.clientHeight,
@@ -106,6 +111,9 @@ try {
           habituales.bottom<=mensuales.headingTop+1,'Los títulos deben quedar visibles entre los grupos en '+size);
         const [cannon,seguro,patente,habilitacion]=layout.monthly;
         const aligned=(a,b)=>Math.abs(a-b)<=1;
+        assert.deepEqual(layout.totals.map(row=>row.key),['revenue','expenses','net']);
+        assert.ok(layout.totals.every((row,i,rows)=>row.aligned && aligned(row.right,rows[0].right) &&
+          (!i || row.top>=rows[i-1].bottom)),'Una fila por concepto con montos alineados a la derecha en '+size);
         assert.ok(aligned(cannon.top,seguro.top) && aligned(seguro.top,patente.top) &&
           cannon.x<seguro.x && seguro.x<patente.x && habilitacion.top>=seguro.bottom &&
           aligned(habilitacion.x,seguro.x) && aligned(habilitacion.width,seguro.width),
@@ -347,7 +355,7 @@ try {
   const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
   const cards=page.locator('#driverCashbox .cb-card');
   const backgrounds=await cards.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).backgroundColor));
-  assert.ok(backgrounds.length>=3 && backgrounds.every(color=>color==='rgb(255, 255, 255)'));
+  assert.ok(backgrounds.length>=3 && backgrounds.every(color=>color==='rgb(24, 38, 43)'));
   assert.deepEqual(await monthlyButtons.evaluateAll(buttons=>buttons.map(el=>el.dataset.expenseCategory)),
     monthlyExpenses.map(([category])=>category));
   const expenseAppearance=button=>button.evaluate(el=>{
@@ -368,7 +376,7 @@ try {
     assert.equal(appearance.radius,neutral.radius);
     if (paid) {
       const [r,g,b]=appearance.background.match(/[\d.]+/g).map(Number);
-      assert.ok(g>r && g>b && r>210,'Fondo verde claro para '+category);
+      assert.ok(g>r && g>b && g<100,'Fondo verde oscuro para '+category);
     } else assert.deepEqual(appearance,neutral,'Mismo diseño mensual en '+category);
     const check=button.locator('.cb-expense-check');
     assert.equal(await check.isVisible(),paid);

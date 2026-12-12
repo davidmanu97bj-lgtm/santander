@@ -4,13 +4,21 @@ import {readFileSync} from 'node:fs';
 import {buildCar} from '../driver-cruze.js';
 import {mountDriverService} from '../driver-service.js';
 
-test('la caja y sus diálogos conservan el fondo blanco en modo oscuro del teléfono',()=>{
+test('la caja y sus diálogos conservan el tema oscuro incluso en teléfonos con tema claro',()=>{
   const css=['driver-studio','driver-remittance','driver-service','driver-cashbox-ui']
     .map(name=>readFileSync(new URL('../'+name+'.css',import.meta.url),'utf8')).join('\n');
-  assert.match(css,/#driverCashbox\s*\{\s*color-scheme:\s*only light;/);
-  assert.match(css,/--cb-face:\s*#fff;/);
-  assert.doesNotMatch(css,/prefers-color-scheme:\s*dark|color-scheme:\s*dark|filter:\s*invert\(1\)/i);
+  assert.match(css,/#driverCashbox\s*\{\s*color-scheme:\s*dark;/);
+  assert.match(css,/--cb-face:\s*#18262b;/);
+  assert.doesNotMatch(css,/prefers-color-scheme|color-scheme:\s*(?:only )?light/i);
+  assert.match(css,/#cbTripDialog\s*\{[^}]+background:var\(--cb-face\)/);
+  assert.match(css,/\.cb-remittance\s*\{[^}]+background:var\(--cb-face\)/);
   assert.match(css,/\.cb-secondary\[data-paid\]\s*\{[^}]+var\(--cb-sub\)/);
+});
+
+test('cada importe de Mi caja ocupa una fila completa, con el monto a la derecha',()=>{
+  const css=readFileSync(new URL('../driver-studio.css',import.meta.url),'utf8');
+  assert.match(css,/\.cb-card\.cb-wallet \.cb-row\s*\{[^}]+grid-column:1 \/ -1;[^}]+justify-content:space-between;/);
+  assert.match(css,/\.cb-wallet \.cb-row > strong\s*\{[^}]+text-align:right;/);
 });
 
 test('el Cruze tiene una malla finita con índices de 16 bits y matrícula visible',()=>{

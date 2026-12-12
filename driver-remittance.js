@@ -88,7 +88,7 @@ function section([key,label]) {
   </section>`;
 }
 
-export function openRemittance({root,name,snapshot,submit,onClose}) {
+export function openRemittance({root,name,snapshot,submit,onClose,sampleProof}) {
   const available=Math.max(0,Math.round(snapshot.toDavid*100));
   const dialog=document.createElement('dialog');
   dialog.className='cb-remittance';
@@ -115,6 +115,7 @@ export function openRemittance({root,name,snapshot,submit,onClose}) {
   const send=find('button[type="submit"]'),dismiss=find('[data-dismiss]'),status=find('[data-status]');
   const date=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'medium'});
   find('[data-balance]').textContent=pesos(available);
+  if (sampleProof) find('#cbRemittanceTitle').textContent='Rendición de prueba';
   find('[data-caption]').textContent=[name,date.format(new Date())].filter(Boolean).join(' · ');
   let disposed=false,busy=false,operationId,error='';
   const rows=methods.map(([key,label])=>{
@@ -142,8 +143,8 @@ export function openRemittance({root,name,snapshot,submit,onClose}) {
       r.fill.disabled=busy || !available;
       r.attach.disabled=busy || r.loading;
       r.remove.hidden=!r.file;
-      r.caption.textContent=r.loading?'Preparando foto…':r.file?.name||'Adjuntar foto o PDF';
-      r.attach.setAttribute('aria-label',(r.file?'Cambiar comprobante de ':'Adjuntar comprobante de ')+r.label);
+      r.caption.textContent=r.loading?'Preparando foto…':r.file?.name||(sampleProof?'Usar comprobante de prueba':'Adjuntar foto o PDF');
+      r.attach.setAttribute('aria-label',(sampleProof?'Usar comprobante de prueba de ':r.file?'Cambiar comprobante de ':'Adjuntar comprobante de ')+r.label);
       if(r.loading || issue || (r.cents>0 && !r.file))ready=false;
     }
     find('[data-total]').textContent=invalid?'—':pesos(sum);
@@ -173,7 +174,11 @@ export function openRemittance({root,name,snapshot,submit,onClose}) {
       r.amount.value=r.cents?number.format(r.cents/100):'';
       update(true);
     };
-    r.attach.onclick=()=>r.picker.click();
+    r.attach.onclick=()=>{
+      if (!sampleProof) return r.picker.click();
+      r.file=sampleProof(r.label);
+      update(true);
+    };
     r.picker.onchange=async()=>{
       const file=r.picker.files[0];
       if(!file)return;

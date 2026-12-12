@@ -9,6 +9,7 @@ export const HOSTING_FILES = [
   'driver-billing-admin.js',
   'driver-remittance-admin.js','driver-remittance.js','driver-remittance.css','closure-alerts.js','closure-alerts.css',
   'driver-cruze.js', 'driver-service.js', 'driver-service.css', 'driver-studio.css', 'driver-session.js', 'driver-cashbox-offline.js',
+  'driver-rental-entry.js', 'driver-rental-practice.js',
   'driver-cashbox-ui.js', 'driver-cashbox-history.js', 'driver-cashbox-ui.css', 'mobile-viewport.js', 'functions/tourism-catalog.mjs',
   'uber-fleet-ui.js', 'uber-fleet-ui.css', 'admin-uber-liquidation-ui.js', 'admin-uber-liquidation-ui.css', 'functions/uber-weekly-policy.js', 'ops-salidas-store.js',
   'ops-salidas.js', 'ops-salidas.css', 'monthly-management.js', 'login-entry.js', 'admin-workspace.js', 'admin-workspace.css', 'admin-digital-expense.js', 'admin-monthly-charges.js', 'functions/monthly-expense-policy.mjs',

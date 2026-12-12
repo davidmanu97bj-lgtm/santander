@@ -1,4 +1,7 @@
 #app #driverDashboard[hidden], #driverCashbox[hidden], #driverCashbox [hidden] { display:none !important; }
+#driverManagerModal .rental-practice-link { display:block; text-align:center; color:#006452; padding:14px 4px 8px; font-size:14px; text-underline-offset:3px; }
+#driverCashbox .cb-practice { display:flex; align-items:center; gap:10px; justify-content:space-between; font-size:12px; line-height:1.35; color:var(--cb-soft); padding:0 4px; }
+#driverCashbox .cb-practice button { flex-shrink:0; min-height:44px; font-size:13px; color:var(--cb-accent); }
 #app.driver-view { min-height:100vh; min-height:100dvh; background:#f5f7f5; }
 #app.driver-view > .main { --cb-gutter:max(clamp(12px,4vw,18px),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)); box-sizing:border-box; width:100%; max-width:460px; margin-inline:auto; padding:env(safe-area-inset-top,0px) var(--cb-gutter) calc(max(16px,env(safe-area-inset-bottom,0px)) + var(--explora-keyboard-inset,0px)); }
 #driverCashbox { color:#182820; font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:normal; }

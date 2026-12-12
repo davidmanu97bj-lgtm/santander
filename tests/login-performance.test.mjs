@@ -16,7 +16,7 @@ const credentialError=()=>Object.assign(new Error('Credenciales'),{code:'auth/in
 test('el inicio reutiliza exactamente el módulo precargado y no descarga otra versión de la app',()=>{
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const preloads=[...html.matchAll(/<link\b[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map(match=>match[1]);
-  const scripts=[...html.matchAll(/<script\b[^>]*type="module"[^>]*src="([^"]+)"/g)].map(match=>match[1]);
+  const scripts=[...html.matchAll(/\bimport\("([^"]+)"\)/g)].map(match=>match[1]);
   const app=scripts.find(url=>url.startsWith('./app.js?'));
   assert.ok(app);assert.deepEqual(preloads.filter(url=>url.startsWith('./app.js?')),[app]);
 });
@@ -137,5 +137,6 @@ test('auth empieza en un módulo temprano sin resolver de ventanas ni segunda mi
   vm.runInContext(executable,ctx);
   assert.deepEqual(Array.from(ctx.options.persistence),['local','indexed','session','memory']);
   assert.equal('popupRedirectResolver' in ctx.options,false);assert.doesNotMatch(source,/setPersistence\s*\(|getAuth\s*\(/);
-  assert.ok(html.indexOf('src="./auth-session.js')<html.indexOf('src="./app.js'));
+  const authStart=html.indexOf('import("./auth-session.js');
+  assert.ok(authStart>=0 && authStart<html.indexOf('import("./login-entry.js') && authStart<html.indexOf('import("./app.js'));
 });
