@@ -254,8 +254,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "12adf0b63bcb0b33a54f758f61de4a72c2c4511fab068f04d1bdfe0a8d549051",
-      "reason": "Agrega el aviso al titular cuando el chofer corrige los comprobantes de un cierre rechazado, sin registrar otro pago."
+      "hash": "8b7ab64eefd33cff5b671bddb694852c731ba33013bd2f4d06ce839b05dcc3e2",
+      "reason": "Agrega el aviso al titular cuando el chofer corrige comprobantes, sin registrar otro pago y sin activar reintentos automáticos del proveedor."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
