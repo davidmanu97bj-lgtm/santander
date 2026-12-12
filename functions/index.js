@@ -83,7 +83,7 @@ exports.notifyDriverCashboxClosure = onDocumentCreated({
   document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:false
 },event=>require("./driver-closure-push").notifyClosure({db,event,ownerUids:ADMIN_UIDS}));
 exports.notifyDriverProofCorrection = onDocumentUpdated({
-  document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:true
+  document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:false
 },event=>require("./driver-closure-push").notifyProofCorrection({db,event,ownerUids:ADMIN_UIDS}));
 
 exports.driverBillingMode = onCall({region:"southamerica-east1",invoker:"public"}, request =>
