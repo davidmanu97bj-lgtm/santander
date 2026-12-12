@@ -9,6 +9,7 @@ const {withinArea} = require('./google-route-service');
 const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
 const {isIgrDeparture,remisNumbers} = require('./driver-cashbox-airport');
 const {decodeHistoryCursor,driverCashboxHistory} = require('./driver-cashbox-history');
+const {checkedClosure,proofKinds} = require('./driver-remittance-proofs');
 const {
   cashboxMonthlyExpenses,monthlyChargeMonth,monthlyChargeId,monthlyChargeConcept,monthlyDigitalExpenseConcept,
   monthlyExpenseOwner,monthlyExpenseOwnerFields,validMonth
@@ -84,18 +85,25 @@ function normalize(data) {
   const action = data?.action;
   if (action === 'get' || action === 'expense-status') return {action};
   if (action === 'history') return {action,cursor:decodeHistoryCursor(data.cursor)};
-  if (!['service','expense','expenses','close','remit'].includes(action)) invalid('Operación de caja inválida.');
+  if (!['service','expense','expenses','close','remit','correctProof'].includes(action)) invalid('Operación de caja inválida.');
   const {cycleId,revision,operationId} = data;
   if (typeof cycleId !== 'string' || !keyPattern.test(cycleId) || typeof operationId !== 'string' ||
-      !keyPattern.test(operationId) || !Number.isSafeInteger(revision) || revision < 0) invalid('Falta identificar la operación y la versión de la caja.');
+      !keyPattern.test(operationId) || (action!=='correctProof' && (!Number.isSafeInteger(revision) || revision < 0)))
+    invalid('Falta identificar la operación y la versión de la caja.');
   const command = {action,cycleId,revision,operationId};
   if (action === 'close') return command;
-  if (action === 'remit') {
+  if (action === 'remit' || action === 'correctProof') {
     const {depositCents,transferCents}=data;
     if (![depositCents,transferCents].every(value=>Number.isSafeInteger(value) && value>=0))
       invalid('Revisá los importes del depósito y la transferencia.');
     const amountCents=depositCents+transferCents;
     if (!Number.isSafeInteger(amountCents) || !amountCents) invalid('Ingresá el importe a rendir.');
+    if (action==='correctProof') {
+      const {remittanceId,reviewVersion}=data;
+      if (typeof remittanceId!=='string' || !/^[a-f0-9]{64}$/.test(remittanceId) ||
+          !Number.isSafeInteger(reviewVersion) || reviewVersion<0) invalid('Elegí la rendición que querés corregir.');
+      return {action,cycleId,operationId,depositCents,transferCents,remittanceId,reviewVersion};
+    }
     return {...command,depositCents,transferCents,amountCents};
   }
   if (action === 'expense' && adminMonthlyAmounts.has(data.category) && data.amount == null) {
@@ -201,6 +209,10 @@ function summary(box) {
     driverShare:driverShare / 100, davidShare:davidShare / 100,
     serviceCount:box.serviceCount,...billingSnapshot(box),
     ...monthlySnapshot(box)};
+}
+
+function currentSummary(box) {
+  return {...summary(box),...(box.proofCorrections ? {proofCorrections:box.proofCorrections} : {})};
 }
 
 function incrementGross(box,key,driverKey,amountCents,holder) {
@@ -413,14 +425,12 @@ async function checkPin(tx,ref,expected,entered,now,operation,details) {
 
 // Archived files and their server metadata are the only source of evidence.
 // A hash can be claimed just once, across drivers, methods and cashbox cycles.
-async function recordRemittance({db,tx,uid,profileId,name,now,command,operationKey,archived,closed}) {
-  const {depositCents,transferCents,amountCents,cycleId,operationId}=command;
+async function claimProofs({db,tx,now,command,remittanceId,archived,previous}) {
   const proofs={}, guards=new Map();
   const duplicate=()=>new HttpsError('already-exists','Ese comprobante ya se usó en una rendición.',{
     reason:'remittance-proof-used'
   });
-  for (const method of ['deposit','transfer']) {
-    if (!command[method+'Cents']) continue;
+  for (const method of proofKinds(command)) {
     const {path,generation,contentType,size,md5Hash}=archived?.[method] || {};
     const digest=typeof md5Hash==='string' ? Buffer.from(md5Hash,'base64') : null;
     if (typeof path!=='string' || !path || !/^\d+$/.test(String(generation)) ||
@@ -432,16 +442,60 @@ async function recordRemittance({db,tx,uid,profileId,name,now,command,operationK
     proofs[method]={path,generation:String(generation),contentType,size:Number(size),md5Hash};
     const key=hash(md5Hash);
     if (guards.has(key)) throw duplicate();
-    guards.set(key,db.collection('driver_remittance_proofs').doc(key));
+    guards.set(key,{ref:db.collection('driver_remittance_proofs').doc(key),
+      retained:previous?.[method]?.md5Hash===md5Hash});
   }
-  const claims=await Promise.all([...guards.values()].map(ref=>tx.get(ref)));
-  if (claims.some(row=>row.exists)) throw duplicate();
-  for (const ref of guards.values()) tx.create(ref,{remittanceId:operationKey,createdAtMs:now});
+  const entries=[...guards.values()];
+  if (previous && entries.every(item=>item.retained))
+    throw new HttpsError('failed-precondition','Adjuntá al menos un comprobante diferente.',
+      {reason:'remittance-proof-unchanged'});
+  const claims=await Promise.all(entries.map(({ref})=>tx.get(ref)));
+  for (const [index,{ref,retained}] of entries.entries()) {
+    if (retained ? claims[index].data()?.remittanceId!==remittanceId : claims[index].exists) throw duplicate();
+    if (!retained) tx.create(ref,{remittanceId,createdAtMs:now});
+  }
+  return proofs;
+}
+
+async function recordRemittance({db,tx,uid,profileId,name,now,command,operationKey,archived}) {
+  const {depositCents,transferCents,amountCents,cycleId,operationId}=command;
+  const proofs=await claimProofs({db,tx,now,command,remittanceId:operationKey,archived});
   tx.create(db.collection('driver_remittances').doc(operationKey),{
     driverUid:uid,driverProfileId:profileId,driverName:name,operationId,cycleId,proofs,
-    depositCents,transferCents,amountCents,currency:'ARS',status:'submitted',closed,
+    depositCents,transferCents,amountCents,currency:'ARS',status:'submitted',closed:true,
     createdAtMs:now,createdAt:Timestamp.fromMillis(now)
   });
+}
+
+// Corrections replace evidence only. The original payment ID, amounts and
+// operation remain immutable. Keep each rejected generation for audit.
+async function correctProof({db,tx,box,boxRef,profileId,now,command,upload}) {
+  const {cycleId,remittanceId,reviewVersion,operationId,depositCents,transferCents}=command;
+  const stale=()=>new HttpsError('failed-precondition','Esta rendición ya no espera correcciones.',
+    {reason:'remittance-correction-stale'});
+  const pending=box.proofCorrections?.find(entry=>entry.remittanceId===remittanceId);
+  if (!pending || pending.cycleId!==cycleId || pending.reviewVersion!==reviewVersion) throw stale();
+  const {ref,closed,docs}=await checkedClosure(db,tx,profileId,cycleId);
+  const doc=docs.find(record=>record.id===remittanceId);
+  const row=doc?.data();
+  if (!row || closed.driverUid!==box.driverUid || closed.reviewStatus!=='rejected' ||
+      closed.reviewVersion!==reviewVersion || operationId===row.operationId) throw stale();
+  if (row.depositCents!==depositCents || row.transferCents!==transferCents)
+    invalid('Solo se pueden corregir los comprobantes. Los importes ya están registrados.');
+  const proofs=await claimProofs({db,tx,now,command,remittanceId,archived:await upload(),previous:row.proofs});
+  const version=db.collection('driver_remittances/'+remittanceId+'/proof_versions').doc(String(reviewVersion));
+  tx.create(version,{proofs:row.proofs,operationId:row.proofOperationId??row.operationId,
+    rejectedByUid:closed.reviewedByUid,rejectedAtMs:closed.reviewedAtMs,replacedAtMs:now});
+  const correctedAtMs=Math.max(now,(closed.correctedAtMs??0)+1);
+  tx.update(doc.ref,{proofs,proofOperationId:operationId,correctedAtMs});
+  const proofCorrections=box.proofCorrections.filter(entry=>entry.remittanceId!==remittanceId);
+  if (!proofCorrections.some(entry=>entry.cycleId===cycleId)) {
+    tx.update(ref,{reviewStatus:'pending',reviewVersion:reviewVersion+1,correctedAtMs,
+      reviewedByUid:null,reviewedAtMs:null});
+  }
+  const changes={proofCorrections,sequence:(box.sequence??box.revision)+1,updatedAtMs:now};
+  tx.update(boxRef,changes);
+  return currentSummary({...box,...changes});
 }
 
 async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin,getRemittanceProofs}) {
@@ -496,7 +550,7 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
         }
       }
       if (!existing.exists) tx.create(boxRef,openSnapshot(box,name,now,driver.id));
-      return summary(box);
+      return currentSummary(box);
     }
     if (command.action === 'expense-status') {
       const expenseMonth = monthlyChargeMonth(now);
@@ -508,7 +562,16 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     if (receipt?.exists) {
       if (receipt.data().fingerprint !== fingerprint) throw new HttpsError('already-exists','La clave de la operación ya se usó con otros datos.');
       if (!existing.exists) throw new HttpsError('failed-precondition','No se encontró la caja de esta operación.');
-      return summary(box);
+      return currentSummary(box);
+    }
+    if (command.action==='correctProof') {
+      if (!existing.exists || box.driverUid!==uid || (box.driverProfileId && box.driverProfileId!==driver.id)) denied();
+      if (!getRemittanceProofs) throw new HttpsError('failed-precondition','No se pueden verificar los comprobantes.');
+      const result=await correctProof({db,tx,box,boxRef,profileId:driver.id,now,command,
+        upload:()=>proofRequest??=getRemittanceProofs(uid,command)});
+      tx.create(receiptRef,{driverUid:uid,action:command.action,cycleId:command.cycleId,operationId:command.operationId,
+        remittanceId:command.remittanceId,fingerprint,createdAtMs:now,createdAt:Timestamp.fromMillis(now)});
+      return result;
     }
     if (command.action === 'expenses') {
       throw new HttpsError('failed-precondition','Los gastos totales se calculan con los gastos cargados por concepto.');
@@ -572,19 +635,22 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
       if (pinError) return pinError;
     } else if (command.action === 'remit') {
       const {toDavid,remitted}=settlementCents(box);
-      if (command.amountCents>toDavid || !Number.isSafeInteger(remitted+command.amountCents)) {
-        throw new HttpsError('failed-precondition','La rendición supera el saldo pendiente. Actualizá la caja.',{
-          reason:'remittance-amount-exceeds-balance'
-        });
+      // Recheck the exact balance on every transaction attempt, including
+      // after another device changes this box while proofs are being archived.
+      if (command.amountCents!==toDavid || !Number.isSafeInteger(remitted+command.amountCents)) {
+        const partial=command.amountCents<toDavid;
+        throw new HttpsError('failed-precondition',partial ?
+          'Tenés que rendir el saldo completo. Actualizá la caja.' :
+          'La rendición supera el saldo pendiente. Actualizá la caja.',
+          {reason:partial?'remittance-amount-below-balance':'remittance-amount-exceeds-balance'});
       }
       if (!getRemittanceProofs) throw new HttpsError('failed-precondition','No se pueden verificar los comprobantes.');
       // Retry a conflicted transaction with the same immutable file generations.
       proofRequest ??= getRemittanceProofs(uid,command);
-      const closed=command.amountCents===toDavid;
-      await recordRemittance({db,tx,uid,profileId:driver.id,name,now,command,operationKey,archived:await proofRequest,closed});
+      await recordRemittance({db,tx,uid,profileId:driver.id,name,now,command,operationKey,archived:await proofRequest});
       next.remittedCents=remitted+command.amountCents;
       receiptData.remittanceId=operationKey;
-      if (closed) closingBox=next;
+      closingBox=next;
     } else {
       if (!box.revenueCents && !box.expensesCents) throw new HttpsError('failed-precondition','La caja está vacía.');
       if (settlementCents(box).toDavid>0) {
@@ -602,17 +668,23 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     if (closingBox) {
       const closed = summary(closingBox);
       const closureRef = db.collection('driver_cashbox_closures').doc(box.cycleId);
-      tx.create(closureRef,{...closed,driverUid:uid,driverName:name,
+      // Do not present the final payment alone as the entire breakdown
+      // when this cycle already contained a legacy partial remittance.
+      const methods=command.action==='remit' && !box.remittedCents ?
+        {depositCents:command.depositCents,transferCents:command.transferCents} : {};
+      tx.create(closureRef,{...closed,driverUid:uid,driverProfileId:driver.id,driverName:name,...methods,
+        ...(closed.remitted>0 ? {reviewStatus:'pending',reviewVersion:0} : {}),
         settlementModel:MODEL,status:'closed',currency:'ARS',openedAtMs:box.openedAtMs,closedAtMs:now,
         closedAt:Timestamp.fromMillis(now),operationId:command.operationId});
       receiptData.closureId = closureRef.id;
-      next = {...newCycle(uid,now),sequence,...billingSnapshot(box),...monthlySnapshot(box)};
+      next = {...newCycle(uid,now),sequence,...billingSnapshot(box),...monthlySnapshot(box),
+        ...(box.proofCorrections ? {proofCorrections:box.proofCorrections} : {})};
     }
     if (command.action !== 'close') receiptData.amountCents = command.amountCents;
     if (sourceRef) tx.create(sourceRef,adminMovementRecord({uid,profileId:driver.id,name,actorUid,command,now,businessId,proof,billingMode:next.billingMode}));
     tx.set(boxRef,openSnapshot(next,name,now,driver.id));
     tx.create(receiptRef,receiptData);
-    return summary(next);
+    return currentSummary(next);
   });
   if (result instanceof HttpsError) throw result;
   return result;

@@ -2,7 +2,7 @@
 
 const crypto = require("node:crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
@@ -82,6 +82,9 @@ exports.closureAlerts = onCall({region:"southamerica-east1",invoker:"public"},re
 exports.notifyDriverCashboxClosure = onDocumentCreated({
   document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:false
 },event=>require("./driver-closure-push").notifyClosure({db,event,ownerUids:ADMIN_UIDS}));
+exports.notifyDriverProofCorrection = onDocumentUpdated({
+  document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:true
+},event=>require("./driver-closure-push").notifyProofCorrection({db,event,ownerUids:ADMIN_UIDS}));
 
 exports.driverBillingMode = onCall({region:"southamerica-east1",invoker:"public"}, request =>
   require("./driver-billing-mode").driverBillingMode({
