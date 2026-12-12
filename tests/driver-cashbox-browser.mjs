@@ -177,6 +177,14 @@ try {
     assert.equal(await cb('balance').locator('svg').isVisible(),false);
     for (const name of ['revenue','expenses','net']) assert.equal(await cb(name).isVisible(),true);
   }
+  async function expectNegativeCashbox() {
+    await expectShareHidden();
+    for (const key of ['close','closeForm','closePin','confirmClose']) {
+      assert.equal(await cb(key).isVisible(),false,'Con pérdidas no se muestra '+key);
+    }
+    assert.equal(await cb('close').isDisabled(),true,'El cierre con PIN queda bloqueado con saldo negativo');
+    assert.equal(await cb('balance').isDisabled(),true,'El cierre por rendición queda bloqueado con saldo negativo');
+  }
   await expectText('net','$0');
   await expectShareHidden();
   assert.equal(await cb('close').isVisible(),false,'Una caja sin movimientos no ofrece cerrar caja');
@@ -328,13 +336,30 @@ try {
   await otherShows('driverShare','$20.000');
   await historyCard.scrollIntoViewIfNeeded();
   await cb('historyList').getByText('Gasto · Otro',{exact:true}).waitFor();
+  assert.ok(await historyCard.evaluate(card=>{
+    const key=document.querySelector('[data-expense-category="otro"]');
+    const shadow=getComputedStyle(key).boxShadow;
+    return shadow!=='none' && getComputedStyle(card.querySelector('.cb-history-day')).boxShadow!=='none' &&
+      [...card.querySelectorAll('li')].every(row=>getComputedStyle(row).boxShadow===shadow);
+  }),'Movimientos debe compartir el relieve de los botones de gasto');
   assert.equal(await cb('historyList').getByRole('listitem').count(),2);
-  assert.equal(await cb('historyList').getByRole('listitem').evaluateAll(rows=>rows.every(row=>{
-    const [time,label,amount]=[...row.querySelectorAll('time,button,strong')].map(el=>el.getBoundingClientRect());
-    return time.right<=label.left+1 && label.right<=amount.left+1 &&
-      Math.max(time.top,label.top,amount.top)<Math.min(time.bottom,label.bottom,amount.bottom) &&
-      amount.right<=innerWidth && row.scrollWidth<=row.clientWidth+1;
-  })),true,'Hora, descripción e importe deben leerse en una sola fila');
+  const originalViewport=page.viewportSize();
+  for (const viewport of [{width:320,height:568},{width:390,height:844},
+    devices['iPhone 14 Pro Max'].viewport,devices['iPhone 17 Pro Max'].viewport]) {
+    await page.setViewportSize(viewport);
+    await historyCard.scrollIntoViewIfNeeded();
+    assert.equal(await historyCard.evaluate(card=>{
+      const bounds=card.getBoundingClientRect(), rows=[...card.querySelectorAll('li')];
+      return bounds.left>=0 && bounds.right<=innerWidth && card.scrollWidth<=card.clientWidth+1 &&
+        rows.length===2 && rows.every(row=>{
+          const [time,label,amount]=[...row.querySelectorAll('time,button,strong')].map(el=>el.getBoundingClientRect());
+          return bounds.left<=time.left && time.right<=label.left+1 && label.right<=amount.left+1 &&
+            Math.max(time.top,label.top,amount.top)<Math.min(time.bottom,label.bottom,amount.bottom) &&
+            amount.right<=bounds.right && row.scrollWidth<=row.clientWidth+1;
+        });
+    }),true,'Movimientos sin desborde y hora, detalle e importe en una sola fila a '+viewport.width+' px');
+  }
+  await page.setViewportSize(originalViewport);
   assert.equal(historyImports,1);
   await expectText('direction','Cerrar caja');
   await expectText('driverShare','$20.000');
@@ -344,8 +369,12 @@ try {
   await expectText('driverShare','$20.000');
   await expenses(80000,true);
   await expectText('net','−$40.000');
-  await expectShareHidden();
+  await expectNegativeCashbox();
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-negativa.png'),fullPage:true});
+  await service(40000);
+  await expectText('net','$0');
+  await expectShareHidden();
+  assert.equal(await cb('close').isVisible(),true,'Al cubrir el déficit debe volver el cierre con PIN');
   await cb('close').click();
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'pin-de-cierre.png'),fullPage:true});
   await cb('cancelClose').click();
@@ -360,9 +389,10 @@ try {
   if(!(await cb('closePin').isVisible()))await cb('close').click();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').click();
+  await expectText('revenue','$0');
   await expectText('net','$0');
   await expectShareHidden();
-  await otherShows('net','$0');
+  await otherShows('revenue','$0');
   assert.equal(await cb('close').isDisabled(),true);
   assert.equal(await cb('close').isVisible(),false);
   await page.reload();
@@ -371,9 +401,11 @@ try {
   const {records} = await result.json();
   const closures = Object.entries(records).filter(([key])=>key.startsWith('driver_cashbox_closures/'));
   assert.equal(closures.length,1);
-  assert.equal(closures[0][1].toDavid,-20000);
+  assert.equal(closures[0][1].toDavid,0);
+  assert.equal(closures[0][1].revenue,90000);
+  assert.equal(closures[0][1].expenses,90000);
   const trips=Object.values(records).filter(record=>record.method==='driver_collected');
-  assert.equal(trips.length,1);
+  assert.equal(trips.length,2);
   assert.equal(trips[0].invoiceRequest.customer.name,'Pasajero de prueba');
   let testTime = Date.UTC(2030,11,12,15);
   const backend = createRequire(import.meta.url)('../functions/driver-cashbox.js');
@@ -386,6 +418,7 @@ try {
     ['licencia','Habilitación',27450]
   ];
   const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
+  await monthlyButtons.first().waitFor({state:'visible'});
   const cards=page.locator('#driverCashbox .cb-card');
   const backgrounds=await cards.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).backgroundColor));
   assert.ok(backgrounds.length>=3 && backgrounds.every(color=>color==='rgb(255, 255, 255)'));
@@ -448,11 +481,14 @@ try {
   await expectMonthlyState('licencia',true);
   await page.reload();
   await expectText('net','−$53.275');
-  await expectShareHidden();
+  await expectNegativeCashbox();
   assert.equal(await habilitacion.isDisabled(),true);
+  await service(53275);
+  await expectText('net','$0');
   await cb('close').tap();
   await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();
+  await expectText('expenses','$0');
   await expectText('net','$0');
   await expectShareHidden();
   await page.reload();
@@ -489,7 +525,7 @@ try {
   // A collection equal to expenses brings the open cycle to zero; an additional trip makes the share visible again.
   const currentExpenses=monthlyExpenses.reduce((sum,[,,amount])=>sum+amount,0);
   await expectText('net','−$'+new Intl.NumberFormat('es-AR').format(currentExpenses));
-  await expectShareHidden();
+  await expectNegativeCashbox();
   await service(currentExpenses);
   await expectText('net','$0');
   await expectShareHidden();
@@ -499,6 +535,7 @@ try {
   await cb('balance').waitFor({state:'visible'});
   await expectText('direction','Cerrar caja');
   await expectText('driverShare','$5.000');
+  await page.getByRole('button',{name:'Cerrar caja $5.000',exact:true}).waitFor({state:'visible'});
   assert.equal(await cb('balance').locator('svg').isVisible(),true);
 
   // Another phone can be reading an expanded movement when the driver closes the box.
