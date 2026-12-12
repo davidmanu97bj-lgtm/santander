@@ -103,7 +103,7 @@ async function cachedAuthorization(db,tx,vapid,origin) {
 
 // RFC 8291 §3.4 and RFC 8188. A fresh ephemeral ECDH key per message,
 // independent of the persistent VAPID signing key, and a single final record.
-function encrypt(ua,auth,cycleId) {
+function encrypt(ua,auth,payload) {
   const sender = createECDH('prime256v1');
   const pub = sender.generateKeys();
   const info = Buffer.concat([Buffer.from('WebPush: info\0'),ua,pub]);
@@ -115,18 +115,18 @@ function encrypt(ua,auth,cycleId) {
   const header = Buffer.alloc(5);
   header.writeUInt32BE(4096);
   header[4] = pub.length;
-  return Buffer.concat([salt,header,pub,cipher.update(JSON.stringify({cycleId})),
+  return Buffer.concat([salt,header,pub,cipher.update(JSON.stringify(payload)),
     cipher.update(Buffer.from([2])),cipher.final(),cipher.getAuthTag()]);
 }
 
-async function sendPush({url,ua,auth},header,cycleId,topic,ttl) {
+async function sendPush({url,ua,auth},header,payload,topic,ttl) {
   const result = await fetch(url.href,{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
     headers:{
       Authorization:header,TTL:String(ttl),Urgency:'high',Topic:topic,
       'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'
     },
-    body:encrypt(ua,auth,cycleId)
+    body:encrypt(ua,auth,payload)
   });
   await result.body?.cancel().catch(()=>{});
   return result.status;
@@ -134,8 +134,8 @@ async function sendPush({url,ua,auth},header,cycleId,topic,ttl) {
 
 // Retry only unfinished devices. A provider may accept a request just before
 // a timeout, so keep the same Topic and client notification tag on every retry.
-async function deliver({db,sub,cycleId,closedAtMs,ownerUids,vapid}) {
-  const id = hash(cycleId + ':' + sub.id);
+async function deliver({db,sub,payload,closedAtMs,ownerUids,vapid}) {
+  const id = hash(payload.cycleId + ':' + sub.id);
   const receipt = root(db).collection('deliveries').doc(id);
   const token = randomUUID();
   const claim = await db.runTransaction(async tx => {
@@ -154,7 +154,7 @@ async function deliver({db,sub,cycleId,closedAtMs,ownerUids,vapid}) {
   if (claim.busy) return true;
   const ttl = Math.max(1,Math.min(86400,Math.ceil((closedAtMs+DAY-Date.now())/1000)));
   let code;
-  try { code = await sendPush(claim.target,claim.header,cycleId,id.slice(0,32),ttl); }
+  try { code = await sendPush(claim.target,claim.header,payload,id.slice(0,32),ttl); }
   catch { code = 0; } // Never propagate provider URLs, headers or response bodies.
   const gone = code === 404 || code === 410;
   const retry = !code || [408,425,429].includes(code) || code >= 500;
@@ -177,9 +177,15 @@ async function notifyClosure({db,event,ownerUids}) {
     const ref = root(db);
     const vapid = (await ref.get()).data();
     if (!vapid) return;
+    // Limit lock-screen details to a short name and the actual total remitted
+    // in this closed cycle. Neither field belongs in headers or delivery logs.
+    const first = typeof data.driverName === 'string' ? data.driverName.trim().split(/\s+/,1)[0] : '';
+    const driverName = /^\p{L}[\p{L}\p{M}'’-]{0,27}$/u.test(first) ? first : 'Chofer';
+    const remitted = Number.isFinite(data.remitted) && data.remitted >= 0 ? data.remitted : null;
+    const payload = {cycleId,driverName,remitted};
     const devices = await ref.collection('subscriptions').get();
     const results = await Promise.allSettled(devices.docs.map(({ref:sub}) =>
-      deliver({db,sub,cycleId,closedAtMs:data.closedAtMs,ownerUids,vapid})));
+      deliver({db,sub,payload,closedAtMs:data.closedAtMs,ownerUids,vapid})));
     if (results.every(r=>r.status === 'fulfilled' && !r.value)) return;
   } catch {} // Cloud Functions logs uncaught errors. Only expose a generic retry signal.
   throw new Error('CLOSURE_PUSH_RETRY');
