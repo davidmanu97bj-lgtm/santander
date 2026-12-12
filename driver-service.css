@@ -12,7 +12,7 @@
   background:#001d19c4; border-radius:50%; filter:blur(7px); z-index:-1;
 }
 #driverCashbox #cbServiceTitle {margin:0; width:34%; color:white; flex:none;}
-#driverCashbox :is(#cbOpenService,#cbCarSpin,#cbCarMotion,#cbTripDismiss) {
+#driverCashbox :is(#cbOpenService,#cbCarSpin,#cbTripDismiss) {
   appearance:none; -webkit-appearance:none; display:flex; padding:0; min-height:0; border:none;
   color:inherit; background:none; box-shadow:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
 }
@@ -40,15 +40,11 @@
 }
 #driverCashbox #cbCarSpin:active {cursor:grabbing}
 #driverCashbox #cbCruze {display:block; position:absolute; inset:-7% 0 auto; width:100%; height:100%; pointer-events:none}
-#driverCashbox .cb-car-caption {display:flex; align-items:center; gap:8px; color:#e0eeeb; font-size:11px; font-weight:500; letter-spacing:.1px; position:absolute; bottom:5%; white-space:nowrap}
-#driverCashbox .cb-rotate {display:flex; align-items:center; gap:4px; padding-left:8px; border-left:1px solid #c6dcd977}
-#driverCashbox .cb-rotate svg {height:15px; width:15px}
+#driverCashbox .cb-car-caption {
+  position:absolute; inset-inline:0; bottom:5%; text-align:center; white-space:nowrap;
+  color:#e0eeeb; font-size:12px; font-weight:550; letter-spacing:.15px; pointer-events:none;
+}
 #driverCashbox #cbCarSpin.cb-model-unavailable .cb-car-caption {position:static; font-size:16px}
-#driverCashbox #cbCarSpin.cb-model-unavailable .cb-rotate {display:none}
-#driverCashbox #cbCarMotion {width:44px; height:44px; flex:none; margin-left:auto; margin-right:-6px; align-items:center; justify-content:center; color:var(--cb-soft)}
-#driverCashbox #cbCarMotion span {width:29px; height:29px; border-radius:50%; border:1px solid var(--cb-edge); display:grid; place-items:center}
-#driverCashbox #cbCarMotion span::after {content:""; display:block; width:8px; height:10px; background:currentColor; clip-path:polygon(0 0,32% 0,32% 100%,68% 100%,68% 0,100% 0,100% 100%,0 100%)}
-#driverCashbox #cbCarMotion[data-paused] span::after {clip-path:polygon(9% 0,100% 50%,9% 100%)}
 #driverCashbox .cb-showroom button:focus-visible {outline:2px solid white; outline-offset:-4px}
 #driverCashbox .cb-service-status .cb-notice {margin:0 0 var(--cb-gap,12px)}
 #driverCashbox #cbTripDialog {
@@ -104,6 +100,4 @@
 }
 @media (max-width:355px) {
   #driverCashbox #cbOpenService {font-size:20px}
-  #driverCashbox .cb-car-caption {gap:5px;letter-spacing:0}
-  #driverCashbox .cb-rotate {gap:3px;padding-left:5px}
 }

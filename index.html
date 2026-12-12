@@ -25,7 +25,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261212-caja-oscura" />
+  <link rel="modulepreload" href="./app.js?v=20261212-ltz" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -140,10 +140,10 @@
   <link rel="stylesheet" href="./admin-workspace.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-caja-oscura" />
-  <link rel="stylesheet" href="./driver-studio.css?v=20261212-caja-oscura" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261212-caja-oscura" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261212-caja-oscura" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-ltz" />
+  <link rel="stylesheet" href="./driver-studio.css?v=20261212-ltz" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261212-ltz" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261212-ltz" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
 <body>
@@ -243,7 +243,6 @@
       </defs></svg>
       <header class="cb-header">
         <img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
-        <button id="cbCarMotion" type="button" aria-label="Pausar movimiento" hidden><span></span></button>
         <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div><strong data-cb="name"></strong><span>Chofer · <button data-cb="logout" class="cb-text" type="button">Salir</button></span></div></div>
       </header>
       <section class="cb-showroom" aria-labelledby="cbServiceTitle">
@@ -252,7 +251,7 @@
         </button></h1>
         <button type="button" id="cbCarSpin" aria-label="Girar el Chevrolet Cruze AB893QO en 3D">
           <canvas id="cbCruze" aria-hidden="true"></canvas>
-          <span class="cb-car-caption">Cruze AB893QO <span class="cb-rotate"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11c1-5 14-6 17-1s-7 9-14 6l-4-2m1 5-1-5 5-1"/></svg> 360°</span></span>
+          <span class="cb-car-caption">Cruze AB893QO</span>
         </button>
       </section>
       <div class="cb-service-status">
@@ -328,18 +327,15 @@
         </dialog>
         <div data-cb="newExpenseNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </section>
-      <section class="cb-card cb-history" aria-labelledby="cbHistoryTitle">
-        <h2 id="cbHistoryTitle"><button type="button" data-cb="openHistory" aria-haspopup="dialog" aria-controls="cbHistoryDialog" aria-expanded="false">Movimientos<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></h2>
-        <dialog data-cb="historyDialog" id="cbHistoryDialog" class="cb-history-dialog" aria-labelledby="cbHistoryDialogTitle">
-          <header><h3 id="cbHistoryDialogTitle">Movimientos</h3><button type="button" data-cb="closeHistory" class="cb-secondary" autofocus>Volver</button></header>
-          <div class="cb-history-scroll" data-cb="historyScroll">
-            <div class="cb-history-status"><svg data-cb="historySpinner" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5"/></svg><span data-cb="historyStatus" role="status">Buscando movimientos</span></div>
-            <div data-cb="historyList" aria-busy="true"></div>
-            <button type="button" data-cb="retryHistory" class="cb-secondary" hidden>Reintentar</button>
-            <button type="button" data-cb="moreHistory" class="cb-secondary" hidden>Ver anteriores</button>
-          </div>
-          <p data-cb="historyDetail" id="cbHistoryDetail" role="status" hidden></p>
-        </dialog>
+      <section class="cb-card cb-history" data-cb="historyCard" aria-labelledby="cbHistoryTitle">
+        <h2 id="cbHistoryTitle"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>Movimientos</h2>
+        <div class="cb-history-scroll" data-cb="historyScroll">
+          <div class="cb-history-status"><svg data-cb="historySpinner" aria-hidden="true" viewBox="0 0 24 24" hidden><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5"/></svg><span data-cb="historyStatus" role="status"></span></div>
+          <div data-cb="historyList" aria-busy="false"></div>
+          <button type="button" data-cb="retryHistory" class="cb-secondary" hidden>Reintentar</button>
+          <button type="button" data-cb="moreHistory" class="cb-secondary" hidden>Ver anteriores</button>
+        </div>
+        <p data-cb="historyDetail" id="cbHistoryDetail" role="status" hidden></p>
       </section>
     </section>
 
@@ -1005,7 +1001,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-caja-oscura");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-ltz");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1016,7 +1012,7 @@
       document.body.replaceChildren(error, back);
     }
   } else {
-    import("./app.js?v=20261212-caja-oscura");
+    import("./app.js?v=20261212-ltz");
   }
 </script>
 </body>

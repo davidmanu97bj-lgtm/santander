@@ -2,26 +2,26 @@
    landscape/keyboard layout. The existing dialogs own their viewport offsets. */
 /* Match the overscroll area in Safari without changing Login or Admin. */
 :is(html,body):has(#app.driver-view:not(.hidden) #driverCashbox:not([hidden])) {
-  background:#0d171b !important;
+  background:#f5f7f8 !important;
 }
 #app.driver-view:has(#driverCashbox:not([hidden])),
 #driverCashbox {
-  color-scheme:dark;
-  --cb-ink:#f2f6f7;
-  --cb-soft:#b2c4ca;
-  --cb-accent:#83dbc1;
-  --cb-back:#0d171b;
-  --cb-face:#18262b;
-  --cb-well:#101d21;
-  --cb-edge:#304046;
-  --cb-sub:#12392f;
-  --cb-key:#202628;
-  --cb-line:#3a4042;
-  --cb-glint:#ffffff18;
-  --cb-shadow:#0005;
-  --cb-rim:#0b1216;
-  --cb-alert:#ffa89f;
-  --cb-dot:#ec8f82;
+  color-scheme:only light;
+  --cb-ink:#14292e;
+  --cb-soft:#52666d;
+  --cb-accent:#006452;
+  --cb-back:#f5f7f8;
+  --cb-face:#fff;
+  --cb-well:#f1f5f6;
+  --cb-edge:#dce3e6;
+  --cb-sub:#e4f4ee;
+  --cb-key:#f6f8f9;
+  --cb-line:#dce1e3;
+  --cb-glint:#fff;
+  --cb-shadow:#183b411e;
+  --cb-rim:#cfdbdc;
+  --cb-alert:#9b3c31;
+  --cb-dot:#ce655b;
 }
 #app.driver-view:has(#driverCashbox:not([hidden])) {
   background:var(--cb-back);
@@ -37,7 +37,6 @@
   --cb-inset:10px;
   --cb-header:60px;
   --cb-daily:64px;
-  --cb-history-height:50px;
   --cb-share:44px;
   --cb-key-space:8px;
   --cb-key-shadow:inset 0 1px var(--cb-glint),0 2px 0 -1px var(--cb-rim),0 5px 8px -5px var(--cb-shadow);
@@ -50,7 +49,6 @@
   padding:0 3px;
 }
 #driverCashbox .cb-header img {
-  filter:invert(1);
   width:clamp(90px,28vw,116px);
   max-height:var(--cb-header);
   object-fit:contain;
@@ -96,8 +94,8 @@
 #driverCashbox button { -webkit-text-fill-color:currentColor; }
 #driverCashbox :is(button,input,select):focus-visible { outline-color:var(--cb-accent); }
 #driverCashbox .cb-notice { background:var(--cb-well); color:var(--cb-ink); border-color:var(--cb-edge); }
-#driverCashbox .cb-notice[data-kind="success"] { background:var(--cb-sub); color:var(--cb-accent); border-color:#285548; }
-#driverCashbox .cb-notice[data-kind="error"] { background:#391f20; color:var(--cb-alert); border-color:#66423d; }
+#driverCashbox .cb-notice[data-kind="success"] { background:var(--cb-sub); color:var(--cb-accent); border-color:#c9e1d8; }
+#driverCashbox .cb-notice[data-kind="error"] { background:#fff3ef; color:var(--cb-alert); border-color:#e4b8ac; }
 #driverCashbox .cb-notice .cb-text { color:inherit; }
 #driverCashbox .cb-secondary, #driverCashbox .cb-close,
 #driverCashbox .cb-expense-options .cb-secondary {
@@ -255,8 +253,8 @@
 #driverCashbox .cb-expense-options .cb-secondary:disabled:not([data-paid]) { opacity:.65; }
 #driverCashbox .cb-expense-options button:enabled:active { background:var(--cb-well); }
 #driverCashbox .cb-expense-options .cb-secondary[data-paid] {
-  background:linear-gradient(155deg,#18473c,var(--cb-sub)) var(--cb-sub);
-  border-color:#285548;
+  background:linear-gradient(155deg,#edf9f4,var(--cb-sub)) var(--cb-sub);
+  border-color:#c9e1d8;
   color:var(--cb-accent);
 }
 #driverCashbox button[data-unpaid]::before {
@@ -270,18 +268,13 @@
   background:var(--cb-dot);
   box-shadow:0 0 0 3px #ca533615;
 }
-#driverCashbox .cb-expense-check { color:#7ee2ac; margin:0; }
-#driverCashbox .cb-card.cb-history { margin:0; padding:0; }
-#driverCashbox .cb-history h2 button {
-  min-height:var(--cb-history-height);
-  padding:4px var(--cb-pad);
-  justify-content:flex-start;
-  gap:9px;
-}
-#driverCashbox .cb-history h2 svg { color:var(--cb-soft); margin-left:auto; }
+#driverCashbox .cb-expense-check { color:var(--cb-accent); margin:0; }
+#driverCashbox .cb-card.cb-history { margin-bottom:0; }
+#driverCashbox .cb-history-amount[data-sign="positive"] { color:var(--cb-accent); }
+#driverCashbox .cb-history-amount[data-sign="negative"] { color:var(--cb-alert); }
 
 /* Lightweight outline icons, available without a font or a network request. */
-#driverCashbox :where(.cb-close,#cbNewExpenseTitle,[data-cb="openHistory"],[data-cb="dailyExpenseOptions"] button)::before {
+#driverCashbox :where(.cb-close,#cbNewExpenseTitle,[data-cb="dailyExpenseOptions"] button)::before {
   content:"";
   display:block;
   width:19px;
@@ -300,9 +293,6 @@
 #driverCashbox #cbNewExpenseTitle {
   --cb-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 2l2 1.5L9 2l3 1.5L15 2l3 1.5L20 2v20l-2-1.5-3 1.5-3-1.5L9 22l-3-1.5L4 22zM8 8h8M8 12h8M8 16h5'/%3E%3C/svg%3E");
 }
-#driverCashbox [data-cb="openHistory"] {
-  --cb-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v6h6M3 9a9 9 0 111 8M12 7v5l3 2'/%3E%3C/svg%3E");
-}
 #driverCashbox [data-cb="dailyExpenseOptions"] button::before {
   width:24px;
   height:24px;
@@ -319,14 +309,14 @@
 }
 
 /* Preserve the native modal, focus and visualViewport keyboard handling. */
-#driverCashbox :is(.cb-expense-dialog,.cb-history-dialog,.cb-sync-dialog) {
+#driverCashbox :is(.cb-expense-dialog,.cb-sync-dialog) {
   background:var(--cb-face);
   color:var(--cb-ink);
   border:1px solid var(--cb-edge);
   border-radius:18px;
   box-shadow:inset 0 1px var(--cb-glint),0 2px var(--cb-rim),0 15px 42px -2px #001a1852;
 }
-#driverCashbox :is(.cb-expense-dialog,.cb-history-dialog,.cb-sync-dialog)::backdrop {
+#driverCashbox :is(.cb-expense-dialog,.cb-sync-dialog)::backdrop {
   background:rgb(40 40 40 / 48%);
   -webkit-backdrop-filter:blur(4px);
   backdrop-filter:blur(4px);
@@ -343,11 +333,7 @@
   border-radius:8px;
   box-shadow:var(--cb-key-shadow);
 }
-#driverCashbox .cb-expense-entry .cb-field-note,
-#driverCashbox .cb-history-amount[data-sign="negative"] { color:var(--cb-alert); }
-#driverCashbox .cb-history-amount[data-sign="positive"] { color:var(--cb-accent); }
-#driverCashbox .cb-history-dialog :is(header,li,[data-cb="historyDetail"]) { border-color:var(--cb-edge); }
-#driverCashbox .cb-history-dialog :is(.cb-history-status,time) { color:var(--cb-soft); }
+#driverCashbox .cb-expense-entry .cb-field-note { color:var(--cb-alert); }
 #driverCashbox .cb-close-form:not(.cb-expense-entry) { border-color:var(--cb-edge); }
 #driverCashbox .cb-close-form:not(.cb-expense-entry) label { color:var(--cb-soft); }
 #driverCashbox .cb-close-form > input { border-color:var(--cb-edge); background:var(--cb-well); color:var(--cb-ink); }
@@ -420,10 +406,10 @@
 #driverCashbox .cb-sync-dialog .cb-text { font-weight:600; }
 
 @media (prefers-reduced-motion:no-preference) {
-  #driverCashbox :is(.cb-secondary,.cb-primary,.cb-close,.cb-history h2 button) {
+  #driverCashbox :is(.cb-secondary,.cb-primary,.cb-close) {
     transition:transform .17s ease,box-shadow .17s ease;
   }
-  #driverCashbox :is(.cb-secondary,.cb-primary,.cb-close,.cb-history h2 button):enabled:active {
+  #driverCashbox :is(.cb-secondary,.cb-primary,.cb-close):enabled:active {
     transform:translateY(1px) scale(.985);
     box-shadow:inset 0 2px 5px var(--cb-shadow);
   }
@@ -452,7 +438,6 @@
     --cb-inset:8px;
     --cb-header:52px;
     --cb-daily:56px;
-    --cb-history-height:46px;
     --cb-share:40px;
   }
 }
@@ -464,7 +449,6 @@
     --cb-inset:7px;
     --cb-header:48px;
     --cb-daily:52px;
-    --cb-history-height:44px;
     --cb-share:37px;
     --cb-key-space:6px;
   }
