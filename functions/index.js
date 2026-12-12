@@ -26,7 +26,7 @@ const periodPolicy = require("./period-policy");
 const uberWeeklyPolicy = require("./uber-weekly-policy");
 const { adminUberConfirmationTelegramText } = require("./admin-uber-weekly");
 const { deliverTripNotification } = require("./telegram-trip-delivery");
-const {isCashboxService,isCashboxExpense,serviceCaption,expenseCaption} = require("./telegram-cashbox");
+const {isCashboxService,isRentalCashboxService,isCashboxExpense,serviceCaption,expenseCaption} = require("./telegram-cashbox");
 const { invoicePdf } = require("./arca-pdf");
 
 const PROJECT_ID = "explora-control-operativo";
@@ -64,13 +64,38 @@ const PAGE_SIZE = 180;
 
 const DRIVER_CASHBOX_CLOSE_PIN = defineSecret("DRIVER_CASHBOX_CLOSE_PIN");
 const DRIVER_CASHBOX_EXPENSE_PIN = defineSecret("DRIVER_CASHBOX_EXPENSE_PIN");
-exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",
+exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",memory:"512MiB",concurrency:8,
   secrets:[DRIVER_CASHBOX_CLOSE_PIN]}, request =>
   require("./driver-cashbox").driverCashbox({db,request,businessId:PROJECT_ID,
+    getRemittanceProofs:(uid,command)=>require('./driver-remittance-proofs').getRemittanceProofs(bucket,uid,command),
     closePin:request.data?.action === "close" ? DRIVER_CASHBOX_CLOSE_PIN.value() : undefined,
     isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
   })
 );
+
+exports.adminRemittances = onCall({region:"southamerica-east1",invoker:"public",memory:"512MiB",concurrency:4}, request =>
+  require("./driver-remittance-proofs").adminRemittances({request,db,bucket,assertAdmin})
+);
+exports.closureAlerts = onCall({region:"southamerica-east1",invoker:"public"},request =>
+  require("./driver-closure-push").closureAlerts({db,request,assertAdmin,ownerUids:ADMIN_UIDS})
+);
+exports.notifyDriverCashboxClosure = onDocumentCreated({
+  document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:true
+},event=>require("./driver-closure-push").notifyClosure({db,event,ownerUids:ADMIN_UIDS}));
+
+exports.driverBillingMode = onCall({region:"southamerica-east1",invoker:"public"}, request =>
+  require("./driver-billing-mode").driverBillingMode({
+    db,request,assertAdmin,
+    isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
+  })
+);
+
+// Only expired calendar months are eligible. Later runs can safely resume a
+// partial close after an outage without requesting a second invoice.
+exports.closeDriverRentalMonths = onSchedule({
+  region:"southamerica-east1",schedule:"15 0,6,12,18 * * *",
+  timeZone:"America/Argentina/Buenos_Aires",timeoutSeconds:540
+}, () => require("./driver-billing-mode").closeDriverRentalMonths({db,businessId:PROJECT_ID}));
 
 async function cashboxExpenseProof(path) {
   const file = bucket.file(path);
@@ -961,7 +986,9 @@ const PROTECTED_ROOT_COLLECTIONS = new Set([
   "system", "configuracion", "explora_config", "tarifas", "settings",
   "app_reset_audit", "app_operational_state", "app_reset_storage_manifests",
   "app_reset_storage_manifest_items", DELETION_JOBS_COLLECTION, ADMIN_AUDIT_COLLECTION,
-  "administradores", "admins", "arca_invoices", "arca_invoice_drafts", "arca_settings", "arca_series", "arca_tickets"
+  "administradores", "admins", "arca_invoices", "arca_invoice_drafts", "arca_settings", "arca_series", "arca_tickets",
+  "driver_billing_modes", "driver_billing_cuits", "driver_rental_months", "driver_rental_invoices",
+  "driver_remittances", "driver_remittance_proofs", "driver_closure_push_private"
 ]);
 const SPECIAL_ROOT_COLLECTIONS = new Set(["choferes", "login_aliases", "vehiculos"]);
 
@@ -1260,7 +1287,7 @@ async function processCollection(collectionRef, aliases, adminUid, counters) {
         throw new HttpsError("resource-exhausted", "La eliminación superó el límite seguro de documentos. La cuenta quedó deshabilitada para reintentar.");
       }
       const data = docSnap.data() || {};
-      if (collectionRef.id === "billing_records" && data.invoiceRequest?.version === "arca_c_v1") continue;
+      if (collectionRef.id === "billing_records" && (data.invoiceRequest?.version === "arca_c_v1" || data.billingMode === "rental")) continue;
       const classification = classifyDocument(data, aliases);
       if (classification.action === "delete") {
         await deleteStorageForDocument(data, counters);
@@ -1324,7 +1351,7 @@ async function processCollectionForDriverReset(collectionRef, aliases, counters)
         throw new HttpsError("resource-exhausted", "El reseteo superó el límite seguro de documentos. No se modificó la cuenta ni el acceso del chofer.");
       }
       const data = docSnap.data() || {};
-      if (collectionRef.id === "billing_records" && data.invoiceRequest?.version === "arca_c_v1") continue;
+      if (collectionRef.id === "billing_records" && (data.invoiceRequest?.version === "arca_c_v1" || data.billingMode === "rental")) continue;
       if (classifyDriverResetDocument(data, aliases, collectionRef.id) === "delete") {
         await deleteDriverResetStorageForDocument(data, counters);
         await db.recursiveDelete(docSnap.ref);
@@ -2914,6 +2941,14 @@ exports.notifyBillingRecordV2 = onDocumentCreated({
   ...cashboxTelegramOptions,document:"billing_records/{docId}"
 }, async event => {
   const payment = event.data?.data();
+  if (isRentalCashboxService(payment)) {
+    const docId = event.params.docId;
+    return telegramProcessNotification({
+      kind:"billing",docId,notificationKey:telegramOperationNotificationKey(payment,docId),
+      sourceCollection:"billing_records",data:payment,eventId:event.id,requirePhoto:false,
+      caption:serviceCaption(payment)
+    });
+  }
   if (!isCashboxService(payment)) return {skipped:true};
   return telegramDeliverInvoicedTrip(payment,event.params.docId);
 });

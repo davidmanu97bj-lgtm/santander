@@ -2,7 +2,8 @@
 const {randomUUID, createHash, timingSafeEqual} = require('node:crypto');
 const {Filter, Timestamp} = require('firebase-admin/firestore');
 const {HttpsError} = require('firebase-functions/v2/https');
-const {localDate} = require('./arca-invoice');
+const {localDate,validDate} = require('./arca-invoice');
+const {readDriverBillingMode,prepareRentalPayment} = require('./driver-billing-mode');
 const expensePolicy = require('./expense-policy');
 const {withinArea} = require('./google-route-service');
 const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
@@ -83,12 +84,20 @@ function normalize(data) {
   const action = data?.action;
   if (action === 'get' || action === 'expense-status') return {action};
   if (action === 'history') return {action,cursor:decodeHistoryCursor(data.cursor)};
-  if (!['service','expense','expenses','close'].includes(action)) invalid('Operación de caja inválida.');
+  if (!['service','expense','expenses','close','remit'].includes(action)) invalid('Operación de caja inválida.');
   const {cycleId,revision,operationId} = data;
   if (typeof cycleId !== 'string' || !keyPattern.test(cycleId) || typeof operationId !== 'string' ||
       !keyPattern.test(operationId) || !Number.isSafeInteger(revision) || revision < 0) invalid('Falta identificar la operación y la versión de la caja.');
   const command = {action,cycleId,revision,operationId};
   if (action === 'close') return command;
+  if (action === 'remit') {
+    const {depositCents,transferCents}=data;
+    if (![depositCents,transferCents].every(value=>Number.isSafeInteger(value) && value>=0))
+      invalid('Revisá los importes del depósito y la transferencia.');
+    const amountCents=depositCents+transferCents;
+    if (!Number.isSafeInteger(amountCents) || !amountCents) invalid('Ingresá el importe a rendir.');
+    return {...command,depositCents,transferCents,amountCents};
+  }
   if (action === 'expense' && adminMonthlyAmounts.has(data.category) && data.amount == null) {
     invalid('Ingresá el importe del gasto. Si no aparece el campo de importe, recargá la Caja.');
   }
@@ -103,6 +112,17 @@ function normalize(data) {
     }
     return {...command,amountCents,category};
   }
+  // Do not reinterpret a trip drafted before a mode switch. Historical map
+  // commands retain the same fingerprint, including when replayed after a switch.
+  if (data.billingMode === 'rental') {
+    if (['origin','destination','distanceKm','customer','invoiceRequest','remisNumber','viajePrivado']
+        .some(key => data[key] != null)) invalid('El alquiler solo admite el importe del servicio.');
+    if (typeof data.earnedDay !== 'string' || !validDate(data.earnedDay)) invalid('La fecha del servicio no es válida.');
+    const {billingModeVersion,earnedDay} = data;
+    if (!Number.isSafeInteger(billingModeVersion) || billingModeVersion < 1) invalid('Actualizá la modalidad de facturación de la caja.');
+    return {...command,amountCents,billingMode:'rental',billingModeVersion,earnedDay};
+  }
+  if (data.billingMode != null && data.billingMode !== 'service') invalid('La modalidad de facturación no es válida.');
   const origin = servicePlace(data.origin), destination = servicePlace(data.destination);
   if (origin.source === destination.source && origin.id === destination.id) invalid('Elegí dos lugares diferentes.');
   const local = origin.source==='catalog' && destination.source==='catalog' && tourismRoute(origin.id,destination.id);
@@ -152,7 +172,7 @@ function normalizeAdmin(data) {
 
 function newCycle(uid,now) {
   return {driverUid:uid, settlementModel:MODEL, cycleId:randomUUID(), openedAtMs:now,
-    revision:0, revenueCents:0, expensesCents:0, serviceCount:0};
+    revision:0, revenueCents:0, expensesCents:0, serviceCount:0, remittedCents:0};
 }
 
 function davidShareCents(netCents) {
@@ -160,15 +180,26 @@ function davidShareCents(netCents) {
   return Math.sign(netCents) * Math.round(Math.abs(netCents) / 2);
 }
 
-function summary(box) {
+function billingSnapshot(box) {
+  return {billingMode:box.billingMode || 'service',billingModeVersion:box.billingModeVersion ?? 0};
+}
+
+function settlementCents(box) {
   const netCents = box.revenueCents - box.expensesCents;
   const davidShare = davidShareCents(netCents);
   const driverShare = netCents-davidShare;
   const driverMoney = (box.driverRevenueCents ?? box.revenueCents) - (box.driverExpensesCents ?? box.expensesCents);
+  const remitted=box.remittedCents ?? 0;
+  return {netCents,davidShare,driverShare,remitted,toDavid:driverMoney-driverShare-remitted};
+}
+
+function summary(box) {
+  const {netCents,davidShare,driverShare,remitted,toDavid}=settlementCents(box);
   return {cycleId:box.cycleId, revision:box.revision, sequence:box.sequence ?? box.revision, revenue:box.revenueCents / 100,
-    expenses:box.expensesCents / 100, net:netCents / 100, toDavid:(driverMoney-driverShare) / 100,
+    expenses:box.expensesCents / 100, net:netCents / 100, toDavid:toDavid / 100,
+    remitted:remitted / 100,
     driverShare:driverShare / 100, davidShare:davidShare / 100,
-    serviceCount:box.serviceCount,
+    serviceCount:box.serviceCount,...billingSnapshot(box),
     ...monthlySnapshot(box)};
 }
 
@@ -287,19 +318,23 @@ function fiscalScope(origin,destination) {
 function billingRecord({uid,name,command,now,businessId,before,after}) {
   const {origin,destination,distanceKm,customer,operationId} = command;
   const amount = command.amountCents / 100;
-  const serviceDate = localDate(new Date(now));
+  const rental = command.billingMode === 'rental';
+  const serviceDate = rental ? command.earnedDay : localDate(new Date(now));
   const saturday = new Date(serviceDate+'T12:00:00Z');
   saturday.setUTCDate(saturday.getUTCDate() - (saturday.getUTCDay()+1)%7);
-  const service = origin.label+' → '+destination.label;
+  const service = rental ? 'Servicio' : origin.label+' → '+destination.label;
+  const fiscal = rental ? {billingMode:'rental',rentalMonth:serviceDate.slice(0,7)} : {
+    billingMode:'service',origin,destination,distanceKm,
+    distanceSource:command.distanceSource || 'google',
+    ...(Object.hasOwn(command,'remisNumber') ? {remisNumber:command.remisNumber,viajePrivado:command.viajePrivado,isPrivateTrip:command.isPrivateTrip} : {}),
+    invoiceRequest:{version:'arca_c_v1', serviceDate, origin:origin.label, destination:destination.label, distanceKm,
+      scope:fiscalScope(origin,destination), paymentChannel:'driver_collected', customer}
+  };
   return {
     driverUid:uid, choferUid:uid, uid, ownerUid:uid, driverId:uid, operatorUid:uid, driverName:name, operatorName:name,
     type:'billing', method:'driver_collected', paymentMethod:'driver_collected', moneyHolder:'driver',
     amount, monto:amount, valor:amount, finalPrice:amount, grossAmount:amount, currency:'ARS',
-    service, serviceDescription:service, detail:service, origin, destination, distanceKm,
-    distanceSource:command.distanceSource || 'google',
-    ...(Object.hasOwn(command,'remisNumber') ? {remisNumber:command.remisNumber,viajePrivado:command.viajePrivado,isPrivateTrip:command.isPrivateTrip} : {}),
-    invoiceRequest:{version:'arca_c_v1', serviceDate, origin:origin.label, destination:destination.label, distanceKm,
-      scope:fiscalScope(origin,destination), paymentChannel:'driver_collected', customer},
+    service, serviceDescription:service, detail:service, ...fiscal,
     status:'completed', source:'driver_cashbox', settlementModel:MODEL, cashboxCycleId:before.cycleId,
     cashboxToDavidBefore:before.toDavid, cashboxToDavidAfter:after.toDavid,
     idempotencyKey:operationId, clientOperationId:operationId, dayKey:serviceDate, weeklyPeriodId:saturday.toISOString().slice(0,10),
@@ -307,7 +342,7 @@ function billingRecord({uid,name,command,now,businessId,before,after}) {
   };
 }
 
-function adminMovementRecord({uid,profileId,name,actorUid,command,now,businessId,proof}) {
+function adminMovementRecord({uid,profileId,name,actorUid,command,now,businessId,proof,billingMode}) {
   const amount = command.amountCents/100;
   const timestamp = Timestamp.fromMillis(now);
   const base = {
@@ -318,6 +353,7 @@ function adminMovementRecord({uid,profileId,name,actorUid,command,now,businessId
     dayKey:localDate(new Date(now)),createdAtMs:now,createdAt:timestamp,...(businessId ? {businessId} : {})
   };
   if (command.action === 'income') return {
+    billingMode,...(billingMode === 'rental' ? {rentalMonth:base.dayKey.slice(0,7)} : {}),
     ...base,type:'cashbox_income',status:'completed',method:command.method,paymentMethod:command.method,
     moneyHolder:command.holder,excludeFromBillingGross:true,excludeFromCashbox:true,suppressTelegram:true
   };
@@ -375,12 +411,45 @@ async function checkPin(tx,ref,expected,entered,now,operation,details) {
     update:{failures,windowStartedAtMs:sameWindow ? previous.windowStartedAtMs : now,blockedUntilMs}};
 }
 
-async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin}) {
+// Archived files and their server metadata are the only source of evidence.
+// A hash can be claimed just once, across drivers, methods and cashbox cycles.
+async function recordRemittance({db,tx,uid,profileId,name,now,command,operationKey,archived,closed}) {
+  const {depositCents,transferCents,amountCents,cycleId,operationId}=command;
+  const proofs={}, guards=new Map();
+  const duplicate=()=>new HttpsError('already-exists','Ese comprobante ya se usó en una rendición.',{
+    reason:'remittance-proof-used'
+  });
+  for (const method of ['deposit','transfer']) {
+    if (!command[method+'Cents']) continue;
+    const {path,generation,contentType,size,md5Hash}=archived?.[method] || {};
+    const digest=typeof md5Hash==='string' ? Buffer.from(md5Hash,'base64') : null;
+    if (typeof path!=='string' || !path || !/^\d+$/.test(String(generation)) ||
+        typeof contentType!=='string' || !contentType || !Number.isSafeInteger(Number(size)) || Number(size)<=0 ||
+        digest?.length!==16 || digest.toString('base64')!==md5Hash) {
+      throw new HttpsError('failed-precondition','No se pudo verificar el comprobante de '+
+        (method==='deposit'?'depósito.':'transferencia.'),{reason:'remittance-proof-missing',method});
+    }
+    proofs[method]={path,generation:String(generation),contentType,size:Number(size),md5Hash};
+    const key=hash(md5Hash);
+    if (guards.has(key)) throw duplicate();
+    guards.set(key,db.collection('driver_remittance_proofs').doc(key));
+  }
+  const claims=await Promise.all([...guards.values()].map(ref=>tx.get(ref)));
+  if (claims.some(row=>row.exists)) throw duplicate();
+  for (const ref of guards.values()) tx.create(ref,{remittanceId:operationKey,createdAtMs:now});
+  tx.create(db.collection('driver_remittances').doc(operationKey),{
+    driverUid:uid,driverProfileId:profileId,driverName:name,operationId,cycleId,proofs,
+    depositCents,transferCents,amountCents,currency:'ARS',status:'submitted',closed,
+    createdAtMs:now,createdAt:Timestamp.fromMillis(now)
+  });
+}
+
+async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin,getRemittanceProofs}) {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated','Iniciá sesión para abrir la caja.');
   const token = request.auth.token || {};
   if (token.admin === true || token.isAdmin === true || !(await isEligibleDriver(uid,token))) denied();
-  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,closePin});
+  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,closePin,getRemittanceProofs});
 }
 
 async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=Date.now(),businessId,expensePin,getProof}) {
@@ -389,7 +458,7 @@ async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=D
   return recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,expensePin,getProof});
 }
 
-async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,closePin,expensePin,getProof}) {
+async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,closePin,expensePin,getProof,getRemittanceProofs}) {
   const adminAction = Boolean(command.driverProfileId);
   let proofRequest;
   const result = await db.runTransaction(async tx => {
@@ -402,7 +471,7 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     const operationKey = command.operationId && hash([uid,command.operationId]);
     const receiptRef = operationKey && db.collection('driver_cashbox_operations').doc(operationKey);
     const {revision,...effect} = command;
-    const fingerprint = receiptRef && hash(adminAction ? effect : command);
+    const fingerprint = receiptRef && hash(adminAction || command.action==='remit' ? effect : command);
     const [driver, admin, administrador, existing, receipt] = await Promise.all([
       chosen || readDriver(tx,db,uid), tx.get(db.collection('admins').doc(uid)), tx.get(db.collection('administradores').doc(uid)),
       tx.get(boxRef), receiptRef && tx.get(receiptRef)
@@ -413,9 +482,19 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
         profile.isAdmin === true || !(await isEligibleDriver(driver.id,profile))) denied();
     if (command.action === 'history') return driverCashboxHistory(tx,db,uid,existing.data()?.cycleId,command.cursor);
     const name = String(profile.displayName || profile.nombreCompleto || profile.nombre || profile.username || 'Chofer');
-    const box = existing.exists ? existing.data() : newCycle(uid,now);
+    const box = existing.exists ? {...existing.data()} : newCycle(uid,now);
     if (adminAction && box.driverProfileId && box.driverProfileId !== driver.id) denied();
     if (command.action === 'get') {
+      if (!box.billingMode || box.billingModeVersion == null) {
+        const mode=await readDriverBillingMode({db,tx,uid});
+        if (mode.driverProfileId && mode.driverProfileId !== driver.id) denied();
+        box.billingMode=mode.mode;
+        box.billingModeVersion=mode.version;
+        if (existing.exists) {
+          box.sequence=(box.sequence ?? box.revision)+1;
+          tx.update(boxRef,{...billingSnapshot(box),sequence:box.sequence});
+        }
+      }
       if (!existing.exists) tx.create(boxRef,openSnapshot(box,name,now,driver.id));
       return summary(box);
     }
@@ -438,10 +517,12 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
         (command.action === 'close' && command.revision !== box.revision)) {
       throw new HttpsError('aborted','La caja cambió. Actualizá los importes antes de confirmar.');
     }
-    let next = {...box, revision:box.revision+1};
+    // The live sequence also advances across a close, when the cycle revision resets.
+    const sequence=(box.sequence ?? box.revision)+1;
+    let next = {...box, revision:box.revision+1, sequence};
     const receiptData = {driverUid:uid,cycleId:box.cycleId,operationId:command.operationId,action:command.action,
       fingerprint,settlementModel:MODEL,createdAtMs:now,createdAt:Timestamp.fromMillis(now)};
-    let sourceRef, proof;
+    let sourceRef, proof, closingBox;
     if (adminAction) {
       sourceRef = command.action==='income' ? db.collection('billing_records').doc('cashbox_'+operationKey) :
         db.collection('gastos').doc(command.operationId);
@@ -456,6 +537,27 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
       Object.assign(receiptData,{actorUid,actorRole:'admin',holder:command.holder,method:command.method,
         sourceCollection: command.action==='income' ? 'billing_records' : 'gastos',sourceId:sourceRef.id});
     }
+    if (command.action === 'service' || command.action === 'income') {
+      // Read the server-owned setting in the same transaction as the receipt.
+      // Existing operation IDs returned above must not increment a month twice.
+      const mode=await readDriverBillingMode({db,tx,uid});
+      if (mode.driverProfileId && mode.driverProfileId !== driver.id) denied();
+      if (command.action==='service' && ((command.billingMode || 'service')!==mode.mode ||
+          (mode.mode==='rental' && command.billingModeVersion!==mode.version))) {
+        throw new HttpsError('failed-precondition','Cambió la modalidad de facturación. Revisá el servicio y cargalo de nuevo.',{
+          reason:'cashbox-billing-mode-changed',billingMode:mode.mode,billingModeVersion:mode.version
+        });
+      }
+      next.billingMode = mode.mode;
+      next.billingModeVersion = mode.version;
+      Object.assign(receiptData,billingSnapshot(next));
+      if (mode.mode==='rental') {
+        const earnedDay=command.earnedDay || localDate(new Date(now));
+        const apply=await prepareRentalPayment({db,tx,uid,mode,amountCents:command.amountCents,now,earnedDay});
+        receiptData.earnedDay=earnedDay;
+        apply();
+      }
+    }
     if (command.action === 'service') {
       incrementGross(next,'revenueCents','driverRevenueCents',command.amountCents,'driver');
       next.serviceCount++;
@@ -468,25 +570,46 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
       const pinError = await addCategorizedExpense({tx,db,box,next,uid,profileId:driver.id,command,
         receiptRef,receiptData,now,expensePin,enteredPin:request.data.pin});
       if (pinError) return pinError;
+    } else if (command.action === 'remit') {
+      const {toDavid,remitted}=settlementCents(box);
+      if (command.amountCents>toDavid || !Number.isSafeInteger(remitted+command.amountCents)) {
+        throw new HttpsError('failed-precondition','La rendición supera el saldo pendiente. Actualizá la caja.',{
+          reason:'remittance-amount-exceeds-balance'
+        });
+      }
+      if (!getRemittanceProofs) throw new HttpsError('failed-precondition','No se pueden verificar los comprobantes.');
+      // Retry a conflicted transaction with the same immutable file generations.
+      proofRequest ??= getRemittanceProofs(uid,command);
+      const closed=command.amountCents===toDavid;
+      await recordRemittance({db,tx,uid,profileId:driver.id,name,now,command,operationKey,archived:await proofRequest,closed});
+      next.remittedCents=remitted+command.amountCents;
+      receiptData.remittanceId=operationKey;
+      if (closed) closingBox=next;
     } else {
       if (!box.revenueCents && !box.expensesCents) throw new HttpsError('failed-precondition','La caja está vacía.');
+      if (settlementCents(box).toDavid>0) {
+        throw new HttpsError('failed-precondition','Rendí el saldo pendiente con sus comprobantes para cerrar la caja.',{
+          reason:'cashbox-remittance-required'
+        });
+      }
       const attemptsRef = db.collection('driver_cashbox_close_attempts').doc(uid);
       const attempt = await checkPin(tx,attemptsRef,closePin,request.data.pin,now,'el cierre');
       if (attempt.update) tx.set(attemptsRef,attempt.update);
       // Commit the failed-attempt counter before returning an error to the caller.
       if (attempt.error) return attempt.error;
-      const closed = summary(box);
+      closingBox=box;
+    }
+    if (closingBox) {
+      const closed = summary(closingBox);
       const closureRef = db.collection('driver_cashbox_closures').doc(box.cycleId);
       tx.create(closureRef,{...closed,driverUid:uid,driverName:name,
         settlementModel:MODEL,status:'closed',currency:'ARS',openedAtMs:box.openedAtMs,closedAtMs:now,
         closedAt:Timestamp.fromMillis(now),operationId:command.operationId});
       receiptData.closureId = closureRef.id;
-      next = {...newCycle(uid,now),...monthlySnapshot(box)};
+      next = {...newCycle(uid,now),sequence,...billingSnapshot(box),...monthlySnapshot(box)};
     }
     if (command.action !== 'close') receiptData.amountCents = command.amountCents;
-    if (sourceRef) tx.create(sourceRef,adminMovementRecord({uid,profileId:driver.id,name,actorUid,command,now,businessId,proof}));
-    // This sequence also advances across a close, when the per-cycle revision resets.
-    next.sequence = (box.sequence ?? box.revision) + 1;
+    if (sourceRef) tx.create(sourceRef,adminMovementRecord({uid,profileId:driver.id,name,actorUid,command,now,businessId,proof,billingMode:next.billingMode}));
     tx.set(boxRef,openSnapshot(next,name,now,driver.id));
     tx.create(receiptRef,receiptData);
     return summary(next);
