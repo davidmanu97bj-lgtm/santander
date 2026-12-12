@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "853c867af595a24d44b7f9e5df685b967b543a1d0630975fc11673b0d4c478ba",
-      "reason": "Actualiza la caché para las filas de lectura en Movimientos y retira los recursos de pantallas anteriores."
+      "hash": "c5831a15fbcfcf2a04004769a374bc5ec9b3b4a39a263e487abd76ee447759d6",
+      "reason": "Renueva la caché de la app para el cierre sin PIN y las filas de solo lectura en Movimientos."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -254,8 +254,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "8b7ab64eefd33cff5b671bddb694852c731ba33013bd2f4d06ce839b05dcc3e2",
-      "reason": "Agrega el aviso al titular cuando el chofer corrige comprobantes, sin registrar otro pago y sin activar reintentos automáticos del proveedor."
+      "hash": "0a1983dd137bb9f21704b21c3ea9e3328c1ecb9e2cfe1dc7affe7791cfabe60b",
+      "reason": "El cierre de caja del chofer ya no depende del secreto de PIN. Se conserva el PIN de gastos mensuales de Administración."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",

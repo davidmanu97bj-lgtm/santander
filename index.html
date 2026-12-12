@@ -26,7 +26,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261212-liviana" />
+  <link rel="modulepreload" href="./app.js?v=20261212-cierre-libre" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -134,15 +134,15 @@
       .service-option{min-height:80px;padding:13px 11px}.service-option strong{font-size:12px}.service-option span{font-size:16px}
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./movement-colors.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./explora-ui.css?v=20261212-liviana" />
+  <link rel="stylesheet" href="./styles.css?v=20261212-cierre-libre" />
+  <link rel="stylesheet" href="./movement-colors.css?v=20261212-cierre-libre" />
+  <link rel="stylesheet" href="./explora-ui.css?v=20261212-cierre-libre" />
   <link rel="stylesheet" href="./ops-salidas.css?v=20261002-retiro-disponibilidad" />
   <link rel="stylesheet" href="./admin-workspace.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-cierre-libre" />
+  <link rel="stylesheet" href="./driver-studio.css?v=20261212-cierre-libre" />
   <link rel="stylesheet" href="./driver-service.css?v=20261212-ltz" />
   <link rel="stylesheet" href="./driver-remittance.css?v=20261212-integral" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261212-integral" />
@@ -302,8 +302,6 @@
         </button>
         <button data-cb="close" type="button" class="cb-close" aria-controls="cbCloseForm" aria-expanded="false" hidden disabled>Cerrar caja</button>
         <form id="cbCloseForm" data-cb="closeForm" class="cb-close-form" autocomplete="off" hidden>
-          <label for="cbClosePin">PIN de cierre · 4 dígitos</label>
-          <input id="cbClosePin" data-cb="closePin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" enterkeyhint="done" required>
           <div><button type="button" data-cb="cancelClose" class="cb-text">Cancelar</button><button type="submit" data-cb="confirmClose" class="cb-secondary" disabled>Confirmar cierre</button></div>
         </form>
         <div data-cb="cashNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
@@ -997,7 +995,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-liviana");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-cierre-libre");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1011,7 +1009,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261212-integral");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261212-liviana");
+    import("./app.js?v=20261212-cierre-libre");
   }
 </script>
 </body>

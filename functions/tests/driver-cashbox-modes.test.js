@@ -1,7 +1,6 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {randomInt} = require('node:crypto');
 const memoryDb = require('./memory-firestore');
 const {driverCashbox,adminDriverCashbox} = require('../driver-cashbox');
 const {driverBillingMode} = require('../driver-billing-mode');
@@ -19,19 +18,18 @@ const errorCode = code => error => error.code===code;
 
 function account(mode) {
   const db=memoryDb();
-  const closePin=String(randomInt(10000)).padStart(4,'0');
   const setup=(id,setting)=>{
     db.data.set('choferes/'+id,{uid:id,nombre:'Chofer de prueba',active:true});
     if(setting)db.data.set('driver_billing_modes/'+id,setting);
   };
   setup(uid,mode);
   const isEligibleDriver=async (_id,profile)=>profile.active!==false;
-  const call=(data,id=uid,at=now)=>driverCashbox({db,now:at,closePin,isEligibleDriver,request:{data,auth:{uid:id}},
+  const call=(data,id=uid,at=now)=>driverCashbox({db,now:at,isEligibleDriver,request:{data,auth:{uid:id}},
     getRemittanceProofs:async()=>({transfer:{path:'archive/transfer',generation:'2',contentType:'image/png',
       size:100,md5Hash:Buffer.alloc(16).toString('base64')}})});
   const admin=data=>adminDriverCashbox({db,now,isEligibleDriver,request:{data,auth:{uid:'admin'}},assertAdmin:async()=> 'admin'});
   const rows=collection=>[...db.data].filter(([key])=>key.startsWith(collection+'/')).map(([,row])=>row);
-  return {db,setup,call,admin,rows,closePin};
+  return {db,setup,call,admin,rows};
 }
 
 test('la modalidad vigente impide omitir el mapa en un servicio y crear una factura individual en alquiler',async()=>{
@@ -65,7 +63,7 @@ test('la modalidad vigente impide omitir el mapa en un servicio y crear una fact
 });
 
 test('alquiler acumula solo ingresos de chofer y administración, aunque se cierre la caja o se repita un envío',async()=>{
-  const {db,call,admin,rows,closePin}=account(rental);
+  const {db,call,admin,rows}=account(rental);
   const box=await call({action:'get'});
   const charge=next(box,'rental-driver',trip);
   const income=next(box,'rental-admin',{action:'income',driverUid:uid,method:'digital',holder:'explora',amount:12000,detail:'Viaje agencia'});
@@ -85,7 +83,7 @@ test('alquiler acumula solo ingresos de chofer y administración, aunque se cier
     assert.equal(buildInvoice(row,{}),null);
     for (const key of ['invoiceRequest','origin','destination','distanceKm','customer']) assert.equal(key in row,false);
   }
-  await assert.rejects(call(next(paid,'cierre',{action:'close',pin:closePin})),errorCode('failed-precondition'));
+  await assert.rejects(call(next(paid,'cierre',{action:'close'})),errorCode('failed-precondition'));
   const fresh=await call(next(paid,'rendido',{action:'remit',depositCents:0,transferCents:Math.round(paid.toDavid*100)}));
   assert.equal(fresh.billingMode,'rental');
   assert.equal(fresh.billingModeVersion,1);

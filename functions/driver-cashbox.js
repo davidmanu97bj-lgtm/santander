@@ -498,12 +498,12 @@ async function correctProof({db,tx,box,boxRef,profileId,now,command,upload}) {
   return currentSummary({...box,...changes});
 }
 
-async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,closePin,getRemittanceProofs}) {
+async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),businessId,getRemittanceProofs}) {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated','Iniciá sesión para abrir la caja.');
   const token = request.auth.token || {};
   if (token.admin === true || token.isAdmin === true || !(await isEligibleDriver(uid,token))) denied();
-  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,closePin,getRemittanceProofs});
+  return recordCashbox({db,request,command:normalize(request.data),actorUid:uid,isEligibleDriver,now,businessId,getRemittanceProofs});
 }
 
 async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=Date.now(),businessId,expensePin,getProof}) {
@@ -512,7 +512,7 @@ async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=D
   return recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,expensePin,getProof});
 }
 
-async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,closePin,expensePin,getProof,getRemittanceProofs}) {
+async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,expensePin,getProof,getRemittanceProofs}) {
   const adminAction = Boolean(command.driverProfileId);
   let proofRequest;
   const result = await db.runTransaction(async tx => {
@@ -658,11 +658,6 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
           reason:'cashbox-remittance-required'
         });
       }
-      const attemptsRef = db.collection('driver_cashbox_close_attempts').doc(uid);
-      const attempt = await checkPin(tx,attemptsRef,closePin,request.data.pin,now,'el cierre');
-      if (attempt.update) tx.set(attemptsRef,attempt.update);
-      // Commit the failed-attempt counter before returning an error to the caller.
-      if (attempt.error) return attempt.error;
       closingBox=box;
     }
     if (closingBox) {

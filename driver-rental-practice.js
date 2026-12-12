@@ -106,7 +106,6 @@ export function createRentalPractice({storage=globalThis.localStorage,now=()=>Da
     if (action==='close') {
       if (!box.revenue && !box.expenses) reject('La caja está vacía.','failed-precondition');
       if (box.toDavid>0) reject('Rendí el saldo pendiente para cerrar la caja.','failed-precondition');
-      if (op.pin!=='1234') reject('El PIN de cierre para la prueba es 1234.');
       close=true;
     } else if (action==='remit') close=remit(box,op);
     else addMovement(data,op,time);

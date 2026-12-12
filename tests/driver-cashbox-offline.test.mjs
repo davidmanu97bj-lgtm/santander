@@ -134,10 +134,10 @@ test('cola por chofer sobrevive a recarga, muestra el 50% provisional y no permi
   await a.submit('expense',{amount:50,category:'canon',expenseMonth:'2026-12'});
   await a.submit('expense',{amount:500,category:'canon',expenseMonth:'2026-12'});
   assert.equal(a.state.feedback.kind,'error');
-  await a.close('4567');
+  await a.close();
   assert.equal(api.calls.length,0);
   assert.equal(a.state.queued.length,3);
-  assert.doesNotMatch(JSON.stringify([...api.rows]),/4567/);
+  assert.doesNotMatch(JSON.stringify([...api.rows]),/"pin":/);
   a.outbox.dispose();
   const other=api.start({uid:'otro'});
   await other.load();
@@ -149,7 +149,7 @@ test('cola por chofer sobrevive a recarga, muestra el 50% provisional y no permi
   assert.equal(summary.net,39950.01);
   assert.equal(summary.driverShare,19975);
   api.online=true;
-  await b.close('4567');
+  await b.close();
   assert.equal(api.calls.length,0);
   await b.load();
   await b.outbox.flush();
@@ -247,7 +247,7 @@ test('no reenvía otra cuenta ni permite usar la caja tras revocación del permi
   assert.equal(b.state.queued.length,1);
 });
 
-test('la migración conserva el identificador original y el PIN no se guarda en IndexedDB',async t=>{
+test('la migración conserva el identificador y el cierre no pide, envía ni persiste un PIN',async t=>{
   const api=device(t);
   const old={...trip,operationId:'viaje-anterior',cycleId:'original',revision:0,action:'service'};
   api.rows.set(JSON.stringify('chofer'),old);
@@ -257,16 +257,20 @@ test('la migración conserva el identificador original y el PIN no se guarda en 
   assert.deepEqual(api.calls,[old]);
   assert.equal(await cashboxStore('chofer').read(),null);
   assert.equal(a.state.snapshot.revenue,trip.amount);
+  let sent;
   const close=api.start({call:async input=>{
     if(input.action!=='close')return api.server(input);
-    assert.equal(input.pin,'4567');
+    sent=input;
     throw unavailable();
   }});
   await close.load();
-  await close.close('4567');
+  await close.close();
+  assert.ok(!Object.hasOwn(sent,'pin'));
+  assert.equal(sent.cycleId,close.state.snapshot.cycleId);
+  assert.equal(sent.revision,close.state.snapshot.revision);
   assert.equal(close.state.pending.action,'close');
   assert.equal(close.state.pending.pin,undefined);
-  assert.doesNotMatch(JSON.stringify([...api.rows]),/4567/);
+  assert.doesNotMatch(JSON.stringify([...api.rows]),/"pin":/);
 });
 
 test('una migración sin copia de la caja muestra el saldo confirmado sin sumar de nuevo un viaje ya recibido',async t=>{

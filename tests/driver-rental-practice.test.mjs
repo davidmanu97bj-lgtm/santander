@@ -107,16 +107,15 @@ test('movimientos pagina sin repetir filas y descarta el cursor anterior al cier
   assert.equal(stale.reset,true);
 });
 
-test('el cierre manual exige PIN, no deja deuda positiva y preserva los gastos mensuales hasta medianoche argentina',async()=>{
+test('el cierre manual sin PIN, no deja deuda positiva y preserva los gastos mensuales hasta medianoche argentina',async()=>{
   const {practice:{call},saved,setTime}=setup();
   const box=await call(get);
-  const close={action:'close',pin:'1234'};
+  const close={action:'close'};
   await assert.rejects(call(command(box,'prematuro',close)),{code:'failed-precondition'});
   const expense={action:'expense',category:'canon',expenseMonth:'2026-12',amount:430000};
   const debt=await call(command(box,'canon',expense));
   assert.equal(debt.net,-30000);
   assert.equal((await call(history)).items[0].amount,-430000);
-  await assert.rejects(call(command(debt,'pin',{...close,pin:'0000'})),{code:'invalid-argument'});
   const next=await call(command(debt,'cerrar',close));
   assert.equal(next.net,0);
   assert.doesNotMatch([...saved.values()].join(''),/"pin"|"1234"/);

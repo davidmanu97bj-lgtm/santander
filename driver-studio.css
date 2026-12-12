@@ -343,8 +343,6 @@
 }
 #driverCashbox .cb-expense-entry .cb-field-note { color:var(--cb-alert); }
 #driverCashbox .cb-close-form:not(.cb-expense-entry) { border-color:var(--cb-edge); }
-#driverCashbox .cb-close-form:not(.cb-expense-entry) label { color:var(--cb-soft); }
-#driverCashbox .cb-close-form > input { border-color:var(--cb-edge); background:var(--cb-well); color:var(--cb-ink); }
 #driverCashbox .cb-money-field {
   border:1px solid var(--cb-edge);
   border-radius:11px;

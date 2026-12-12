@@ -288,7 +288,7 @@ test('otra pestaña con una operación pendiente impide registrar un cobro compe
   assert.equal(b.state.feedback.kind,'pending');
 });
 
-test('el PIN sólo acompaña el primer envío y una recarga verifica el cierre sin la credencial',async()=>{
+test('cerrar y reintentar tras recargar no requiere ni transmite PIN',async()=>{
   const calls=[], saved=[];
   const h=harness(async input=>{
     if (input.action==='get') return initial;
@@ -299,9 +299,8 @@ test('el PIN sólo acompaña el primer envío y una recarga verifica el cierre s
   const claim=h.store.claim;
   h.store.claim=async(uid,op)=>{saved.push(structuredClone(op));return claim(uid,op);};
   const a=h.create();await a.load();
-  const testPin='8765';
-  await a.close(testPin);
-  assert.equal(calls[0].pin,testPin);
+  await a.close();
+  assert.ok(!Object.hasOwn(calls[0],'pin'));
   assert.equal(saved[0].pin,undefined);
   assert.equal(a.state.pending.pin,undefined);
   const b=h.create();await b.load();await b.retry();
@@ -310,14 +309,14 @@ test('el PIN sólo acompaña el primer envío y una recarga verifica el cierre s
   assert.equal(b.state.feedback.kind,'success');
 });
 
-test('un PIN rechazado o temporalmente bloqueado conserva el saldo y permite guardar gastos',async()=>{
-  for(const [code,details] of [['invalid-argument',{}],['resource-exhausted',{retryAfterMs:30000}]]){
+test('un cierre rechazado conserva el saldo y permite guardar gastos',async()=>{
+  for(const code of ['invalid-argument','failed-precondition']){
     const h=harness(async input=>{
       if(input.action==='get')return initial;
-      if(input.action==='close')throw Object.assign(new Error('Revisá el PIN.'),{code:'functions/'+code,details});
+      if(input.action==='close')throw Object.assign(new Error('Revisá los datos.'),{code:'functions/'+code});
       return {...initial,revision:1,expenses:200,net:-200,toDavid:-100};
     });
-    const s=h.create();await s.load();await s.close('8765');
+    const s=h.create();await s.load();await s.close();
     assert.equal(s.state.feedback.kind,'error');assert.equal(s.state.pending,null);
     assert.equal(s.state.snapshot.cycleId,initial.cycleId);
     await s.submit('expenses',{amount:200});assert.equal(s.state.snapshot.expenses,200);
@@ -390,7 +389,7 @@ test('gastos y cierre conservan la versión que revisó el chofer antes de confi
     }).create();
     await s.load();s.receive(next);
     if(action==='expenses')await s.submit(action,{amount:100},first);
-    else await s.close('0110',first);
+    else await s.close(first);
     assert.equal(sent.revision,0);
     assert.equal(s.state.feedback.kind,'error');
     assert.deepEqual(s.state.snapshot,next);
