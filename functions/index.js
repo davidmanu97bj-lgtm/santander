@@ -80,7 +80,7 @@ exports.closureAlerts = onCall({region:"southamerica-east1",invoker:"public"},re
   require("./driver-closure-push").closureAlerts({db,request,assertAdmin,ownerUids:ADMIN_UIDS})
 );
 exports.notifyDriverCashboxClosure = onDocumentCreated({
-  document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:true
+  document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:false
 },event=>require("./driver-closure-push").notifyClosure({db,event,ownerUids:ADMIN_UIDS}));
 
 exports.driverBillingMode = onCall({region:"southamerica-east1",invoker:"public"}, request =>
