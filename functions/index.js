@@ -62,13 +62,10 @@ const ADMIN_AUDIT_COLLECTION = "admin_audit";
 const TEAM_REALTIME_BALANCES_COLLECTION = "team_realtime_balances";
 const PAGE_SIZE = 180;
 
-const DRIVER_CASHBOX_CLOSE_PIN = defineSecret("DRIVER_CASHBOX_CLOSE_PIN");
 const DRIVER_CASHBOX_EXPENSE_PIN = defineSecret("DRIVER_CASHBOX_EXPENSE_PIN");
-exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",memory:"512MiB",concurrency:8,
-  secrets:[DRIVER_CASHBOX_CLOSE_PIN]}, request =>
+exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",memory:"512MiB",concurrency:8}, request =>
   require("./driver-cashbox").driverCashbox({db,request,businessId:PROJECT_ID,
     getRemittanceProofs:(uid,command)=>require('./driver-remittance-proofs').getRemittanceProofs(bucket,uid,command),
-    closePin:request.data?.action === "close" ? DRIVER_CASHBOX_CLOSE_PIN.value() : undefined,
     isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
   })
 );

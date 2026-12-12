@@ -177,7 +177,7 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
       outbox?.flush();
     }
   }
-  async function run(action, fields, retrying, pin, expected) {
+  async function run(action, fields, retrying, expected) {
     if (!isCurrent() || state.busy || (!retrying && (!state.snapshot || state.pending))) return;
     if (outbox && (state.authError || (action==='close' && (!online() || state.queued.length || (!retrying && !state.connected))))) return;
     state.busy = true;
@@ -204,9 +204,7 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
         state.pending = op;
         paint();
       }
-      // The PIN authorizes this request only. The durable command contains no credential.
-      const request = pin ? {...op,pin} : op;
-      const updated = verifiedSnapshot(await call(request));
+      const updated = verifiedSnapshot(await call(op));
       if (outbox) await outbox.accept(updated);
       await store.release(uid, op.operationId);
       if (!isCurrent()) return;
@@ -220,8 +218,7 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
       let detail = state.pending
         ? 'Se conservaron los datos. Reintentá la misma operación.'
         : 'No se pudo guardar la operación en este dispositivo.';
-      const pinRateLimited = action === 'close' && code === 'resource-exhausted' && error.details?.retryAfterMs > 0;
-      if (op && (pinRateLimited || ['aborted','invalid-argument','failed-precondition','already-exists'].includes(code))) {
+      if (op && ['aborted','invalid-argument','failed-precondition','already-exists'].includes(code)) {
         // A rejected write has no effect. Fetch the current cycle before
         // accepting a fresh operation, especially an expense replacement/close.
         try {
@@ -242,8 +239,8 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
   }
   return {
     state, load, receive, outbox, correctProof,
-    submit:(action,fields={},expected) => run(action,fields,false,undefined,expected),
-    close:(pin,expected) => /^\d{4}$/.test(pin) ? run('close',{},false,pin,expected) : Promise.resolve(),
+    submit:(action,fields={},expected) => run(action,fields,false,expected),
+    close:expected => run('close',{},false,expected),
     retry:() => state.pending ? run(state.pending.action,{},true) : load()
   };
 }
@@ -285,7 +282,7 @@ export function driverServiceFields(snapshot, amount, selected, distanceKm, rece
 // The card can enter the viewport before the box loads, or after several
 // changes. Read only the latest confirmed cycle and keep the list across scrolls.
 export function createHistoryCard({refs,call,active,online,description,
-  loadModule=retry=>import('./driver-cashbox-history.js?v=20261212-liviana'+retry)}) {
+  loadModule=retry=>import('./driver-cashbox-history.js?v=20261212-cierre-libre'+retry)}) {
   let snapshot,view,modulePromise,offlineQueue,visible=false,phase='idle',epoch=0,failures=0;
   function status(message='',busy=false,failed=false) {
     refs.historyStatus.textContent=message;
@@ -383,10 +380,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let previousMode;
   const pickers = {};
   let distance = null, routeVersion = 0, statedRouteError = false;
-  let enteringPin = false;
   let lastFeedback, stopWatching;
   let historyObserver,historyVisible=false;
-  let closeBase, expenseSelection = null;
+  let closeBase = null, expenseSelection = null;
   const online = () => navigator.onLine!==false;
   let channel;
   try { channel = new BroadcastChannel(sampleProof ? 'explora-driver-practice' : 'explora-driver-cashbox'); } catch { /* Resume also checks IndexedDB. */ }
@@ -667,7 +663,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   function committed(action) {
     if (action === 'expense' || action === 'close') clearExpenseEntry();
     if (action === 'service' || action === 'close') resetService();
-    if (action === 'close') { enteringPin=false; refs.closeForm.reset(); }
+    if (action === 'close') closeBase=null;
     if (action==='service' && root.dispatchEvent && typeof CustomEvent!=='undefined') root.dispatchEvent(new CustomEvent('cb-service-saved'));
   }
   function customer() {
@@ -725,10 +721,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const snapshot=projectedCashbox(state.snapshot,state.queued);
     const canClose=Boolean(snapshot && snapshot.revenue>0 && snapshot.revenue>=snapshot.expenses);
     const due=canClose && snapshot.toDavid>0;
-    if (enteringPin && (!canClose || due || closeBase?.cycleId!==snapshot.cycleId)) {
-      enteringPin=false;
-      refs.closeForm.reset();
+    if (closeBase && (!canClose || due || closeBase.cycleId!==snapshot.cycleId || closeBase.revision!==snapshot.revision)) {
+      closeBase=null;
     }
+    const confirmingClose=Boolean(closeBase);
     const rental = snapshot?.billingMode === 'rental';
     const modeKey = rental ? 'rental-'+snapshot.billingModeVersion : 'service';
     if (snapshot && previousMode!==modeKey) {
@@ -740,7 +736,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
         root.dispatchEvent(new CustomEvent('cb-mode-changed'));
       }
     }
-    serviceButton.disabled = !snapshot || !state.draftReady || Boolean(pending) || enteringPin || state.authError;
+    serviceButton.disabled = !snapshot || !state.draftReady || Boolean(pending) || confirmingClose || state.authError;
     way.hidden = kmBox.hidden = invoiceLabel.hidden = rental;
     refs.serviceForm.dataset.billing = rental ? 'rental' : 'service';
     syncStatus(state);
@@ -783,23 +779,23 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.destination.disabled = rental || locked || !selected.origin;
     refs.serviceDetails.hidden = !rental && !(selected.origin && selected.destination);
     const routePending=!rental && statedRouteError && selected.origin && selected.destination;
-    refs.charge.disabled = locked || !snapshot || (!rental && !distance && !routePending) || !validServiceAmount || expenseSelection !== null || enteringPin || (!rental && !validCustomer(customer()));
+    refs.charge.disabled = locked || !snapshot || (!rental && !distance && !routePending) || !validServiceAmount || expenseSelection !== null || confirmingClose || (!rental && !validCustomer(customer()));
     setText(refs.charge, !online() || routePending ? 'Guardar cobro pendiente' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
     refs.balance.hidden = !due;
-    refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || enteringPin;
+    refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || confirmingClose;
     setText(refs.driverShare, due ? '$'+pesos.format(snapshot.toDavid) : '');
     refs.close.disabled = !canClose || due || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'Cerrar caja');
-    refs.close.setAttribute('aria-expanded',String(enteringPin));
-    refs.close.hidden = !canClose || enteringPin || due;
-    refs.closeForm.hidden = !enteringPin;
-    refs.closePin.disabled = refs.cancelClose.disabled = locked;
-    refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
-    const expenseLocked = locked || enteringPin;
+    refs.close.setAttribute('aria-expanded',String(confirmingClose));
+    refs.close.hidden = !canClose || confirmingClose || due;
+    refs.closeForm.hidden = !confirmingClose;
+    refs.cancelClose.disabled = locked;
+    refs.confirmClose.disabled = !confirmingClose || refs.close.disabled;
+    const expenseLocked = locked || confirmingClose;
     for (const {category,label,button,check} of categoryControls) {
       const sharedWithAdmin = category === 'canon' || category === 'patente';
       const paidAmount = paid[category];
@@ -949,20 +945,22 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.close,'click',()=>{
     if (refs.close.disabled) return;
     closeBase=session.state.snapshot;
-    enteringPin=true; refs.closePin.value=''; paint(session.state); refs.closePin.focus();
+    paint(session.state);
+    if (closeBase) refs.cancelClose.focus({preventScroll:true});
   });
-  bind(refs.closePin,'input',()=>paint(session.state));
-  function dismissPin() {
-    enteringPin=false; refs.closePin.value=''; paint(session.state); refs.close.focus();
+  function dismissClose() {
+    closeBase=null;
+    paint(session.state);
+    refs.close.focus();
   }
-  bind(refs.cancelClose,'click',dismissPin);
-  bind(refs.closePin,'keydown',e=>{ if(e.key==='Escape') { e.preventDefault(); dismissPin(); } });
+  bind(refs.cancelClose,'click',dismissClose);
+  bind(refs.closeForm,'keydown',e=>{ if(e.key==='Escape') { e.preventDefault(); dismissClose(); } });
   bind(refs.closeForm,'submit',e=>{
     e.preventDefault();
-    if (refs.confirmClose.disabled) return;
-    const pin=refs.closePin.value;
-    enteringPin=false; refs.closePin.value='';
-    session.close(pin,closeBase);
+    if (refs.confirmClose.disabled || !closeBase) return;
+    const expected=closeBase;
+    closeBase=null;
+    session.close(expected);
   });
   refs.name.textContent = name;
   resetService();
@@ -1021,7 +1019,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     historyCard.dispose();
     root.hidden = true;
     if (theme) theme.content = previousColor;
-    refs.serviceForm.reset(); refs.closeForm.reset(); clearExpenseEntry();
+    refs.serviceForm.reset(); closeBase=null; clearExpenseEntry();
     refs.name.textContent = '';
     refs.cashNotice.hidden = refs.serviceNotice.hidden = refs.newExpenseNotice.hidden = true;
   }};

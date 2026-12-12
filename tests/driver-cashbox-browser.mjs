@@ -4,7 +4,6 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {chromium,devices,webkit} from 'playwright';
-import {randomInt} from 'node:crypto';
 import {mock} from 'node:test';
 
 // Uses a private, empty local account and deterministic routes. Never contacts Firebase or Google.
@@ -13,8 +12,6 @@ process.env.PREVIEW_STATE_PATH = path.join(temp,'data.json');
 process.env.PREVIEW_ROUTE_FIXTURES = '1';
 process.env.PREVIEW_ROLE = 'driver';
 process.env.PREVIEW_REQUIRE_LOGIN = '1';
-const testPin=String(randomInt(1000,10000));
-process.env.DRIVER_CASHBOX_CLOSE_PIN=testPin;
 const {server} = await import('../tools/preview.mjs');
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 let browser;
@@ -179,10 +176,10 @@ try {
   }
   async function expectNegativeCashbox() {
     await expectShareHidden();
-    for (const key of ['close','closeForm','closePin','confirmClose']) {
+    for (const key of ['close','closeForm','confirmClose']) {
       assert.equal(await cb(key).isVisible(),false,'Con pérdidas no se muestra '+key);
     }
-    assert.equal(await cb('close').isDisabled(),true,'El cierre con PIN queda bloqueado con saldo negativo');
+    assert.equal(await cb('close').isDisabled(),true,'El cierre manual queda bloqueado con saldo negativo');
     assert.equal(await cb('balance').isDisabled(),true,'El cierre por rendición queda bloqueado con saldo negativo');
   }
   await expectText('net','$0');
@@ -375,20 +372,15 @@ try {
   await service(40000);
   await expectText('net','$0');
   await expectShareHidden();
-  assert.equal(await cb('close').isVisible(),true,'Al cubrir el déficit debe volver el cierre con PIN');
+  assert.equal(await cb('close').isVisible(),true,'Al cubrir el déficit debe volver el cierre sin PIN');
   await cb('close').click();
-  if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'pin-de-cierre.png'),fullPage:true});
+  assert.equal(await cb('closeForm').locator('input').count(),0);
+  assert.equal(await cb('confirmClose').isEnabled(),true);
+  if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'confirmar-cierre.png'),fullPage:true});
   await cb('cancelClose').click();
   await expectShareHidden();
   await cb('close').click();
-  await cb('closePin').fill('0000');
-  await cb('confirmClose').click();
-  await page.getByText(/PIN incorrecto/i).first().waitFor();
-  await page.waitForTimeout(3200);
-  assert.equal(await page.getByText(/PIN incorrecto/i).first().isVisible(),true);
-  await expectShareHidden();
-  if(!(await cb('closePin').isVisible()))await cb('close').click();
-  await cb('closePin').fill(testPin);
+  assert.equal(await cb('closeForm').getByText(/PIN/i).count(),0);
   await cb('confirmClose').click();
   await expectText('revenue','$0');
   await expectText('net','$0');
@@ -487,7 +479,6 @@ try {
   await service(53275);
   await expectText('net','$0');
   await cb('close').tap();
-  await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();
   await expectText('expenses','$0');
   await expectText('net','$0');
@@ -552,7 +543,6 @@ try {
   await expenses(10000);
   await expectShareHidden();
   await cb('close').tap();
-  await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();
   await expectText('net','$0');
   await otherShows('net','$0');

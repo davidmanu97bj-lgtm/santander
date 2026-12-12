@@ -92,7 +92,7 @@ async function api(body,request) {
     if(body.name==='driverCashbox') {
       const {driverCashbox}=require('../functions/driver-cashbox.js');
       return driverCashbox({db,request:{auth:{uid,token:{}},data:body.input},
-        closePin:process.env.DRIVER_CASHBOX_CLOSE_PIN,isEligibleDriver:()=>!previewAdmin});
+        isEligibleDriver:()=>!previewAdmin});
     }
     if(body.name==='driverConfirmAdminUberWeeklyClosure') {
       if(previewAdmin)throw Object.assign(new Error('El chofer debe aceptar desde su cuenta de prueba.'),{code:'permission-denied'});

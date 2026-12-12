@@ -1,7 +1,6 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {randomInt}=require('node:crypto');
 const memoryDb=require('./memory-firestore');
 const {driverCashbox,adminDriverCashbox}=require('../driver-cashbox');
 
@@ -17,7 +16,6 @@ const reason=expected=>e=>e.details?.reason===expected;
 
 async function setup() {
   const db=memoryDb();
-  const closePin=String(randomInt(10000)).padStart(4,'0');
   db.data.set('choferes/profile',{authUid:uid,active:true,nombre:'Chofer'});
   db.data.set('choferes/second',{uid:'second',active:true,nombre:'Otro'});
   const checks=[];
@@ -29,12 +27,12 @@ async function setup() {
       ...(transferCents ? {transfer:proof(operationId,'transfer',2)} : {})
     };
   };
-  const call=(data,options={},id=uid)=>driverCashbox({db,now,closePin,getRemittanceProofs,...options,
+  const call=(data,options={},id=uid)=>driverCashbox({db,now,getRemittanceProofs,...options,
     isEligibleDriver:async (_,profile)=>profile.active!==false,request:{data,auth:{uid:id}}});
   const rows=name=>[...db.data].filter(([key])=>key.startsWith(name+'/')).map(([,row])=>row);
   const fund=async id=>call(next(await call({action:'get'},{},id),'charge',trip),{},id);
   const box=await fund(uid);
-  const close=box=>call(next(box,'pin-close',{action:'close',pin:closePin}));
+  const close=box=>call(next(box,'manual-close',{action:'close'}));
   return {db,checks,call,rows,box,fund,close};
 }
 
@@ -43,7 +41,7 @@ test('un medio solo cierra por el saldo exacto, una sola vez y sin PIN',async()=
   assert.equal(box.toDavid,50.01);
   await assert.rejects(close(box),reason('cashbox-remittance-required'));
   const payment=remit(box,'deposit',5001,0);
-  const [fresh,replay]=await Promise.all([call(payment,{closePin:undefined}),call(payment)]);
+  const [fresh,replay]=await Promise.all([call(payment),call(payment)]);
   assert.deepEqual(replay,fresh);
   await assert.rejects(call({...payment,depositCents:4999}),code('already-exists'));
   assert.notEqual(fresh.cycleId,box.cycleId);

@@ -1,5 +1,5 @@
-import {createRentalPractice} from './driver-rental-practice.js?v=20261212-liviana';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261212-liviana';
+import {createRentalPractice} from './driver-rental-practice.js?v=20261212-cierre-libre';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261212-cierre-libre';
 import {mountDriverService} from './driver-service.js?v=20261212-ltz';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261212-cruze';
 
@@ -26,7 +26,6 @@ export function openRentalPractice() {
   restart.textContent='Reiniciar prueba';
   note.append('Solo en este dispositivo. Sin facturas ni avisos.',restart);
   root.querySelector('.cb-history').before(note);
-  root.querySelector('label[for="cbClosePin"]').textContent='PIN de prueba · 1234';
   let active=true;
   const box=mountDriverCashbox({
     root,uid,name,call,isCurrent:()=>active,
