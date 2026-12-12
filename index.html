@@ -17,13 +17,18 @@
   <link rel="modulepreload" href="./firebase-config.js?v=20260824-15" />
   <link rel="modulepreload" href="./auth-session.js?v=20260914-web-only-1" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
-  <script>import("./login-entry.js?v=20261206-ingreso");</script>
+  <script>
+    const isRentalPractice = new URLSearchParams(location.search).get('prueba') === 'alquiler';
+    if (!isRentalPractice) {
+      import("./auth-session.js?v=20260914-web-only-1");
+      import("./login-entry.js?v=20261206-ingreso");
+    }
+  </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-<link rel="modulepreload" href="./app.js?v=20261212-cruze-offline" />
+  <link rel="modulepreload" href="./app.js?v=20261212-caja-oscura" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
-  <script type="module" src="./auth-session.js?v=20260914-web-only-1"></script>
   <style>
     :root{
       --bg:#f3f5f7;--panel:#ffffff;--ink:#0e1116;--muted:#737a85;--line:#e7eaee;
@@ -135,10 +140,10 @@
   <link rel="stylesheet" href="./admin-workspace.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261211-gastos-neutros" />
-  <link rel="stylesheet" href="./driver-studio.css?v=20261212-blanco" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261212-cruze-offline" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261212-blanco" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-caja-oscura" />
+  <link rel="stylesheet" href="./driver-studio.css?v=20261212-caja-oscura" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261212-caja-oscura" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261212-caja-oscura" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
 <body>
@@ -635,6 +640,7 @@
       <div id="driverManagerStatus" class="status"></div>
       <div class="modal-actions"><button type="button" class="secondary" data-close="driverManagerModal">Cancelar</button><button id="saveDriverManagerBtn" type="submit" class="save">Crear chofer</button></div>
     </form>
+    <a class="rental-practice-link" href="?prueba=alquiler" target="_blank" rel="noopener">Probar como chofer en modo alquiler</a>
   </div>
 </div>
 
@@ -996,6 +1002,22 @@
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
-<script type="module" src="./app.js?v=20261212-cruze-offline"></script>
+<script type="module">
+  if (isRentalPractice) {
+    try {
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-caja-oscura");
+      openRentalPractice();
+    } catch {
+      const error = document.createElement('p');
+      error.textContent = 'No se pudo abrir el chofer de prueba. Revisá la conexión y el almacenamiento de Safari.';
+      const back = document.createElement('a');
+      back.href = './';
+      back.textContent = 'Volver a EXPLORA';
+      document.body.replaceChildren(error, back);
+    }
+  } else {
+    import("./app.js?v=20261212-caja-oscura");
+  }
+</script>
 </body>
 </html>

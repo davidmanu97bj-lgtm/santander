@@ -235,7 +235,7 @@ export function driverServiceFields(snapshot, amount, selected, distanceKm, rece
   return {...selected,distanceKm,amount,...(receiver ? {customer:receiver} : {})};
 }
 
-export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,tourismRoute,logout,isCurrent,newId}) {
+export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,tourismRoute,logout,isCurrent,newId,sampleProof}) {
   const refs = Object.fromEntries([...root.querySelectorAll('[data-cb]')].map(el => [el.dataset.cb,el]));
   const listeners = new AbortController();
   const active = () => !listeners.signal.aborted && isCurrent();
@@ -255,7 +255,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let closeBase, expenseSelection = null;
   const online = () => navigator.onLine!==false;
   let channel;
-  try { channel = new BroadcastChannel('explora-driver-cashbox'); } catch { /* Resume also checks IndexedDB. */ }
+  try { channel = new BroadcastChannel(sampleProof ? 'explora-driver-practice' : 'explora-driver-cashbox'); } catch { /* Resume also checks IndexedDB. */ }
   const syncBar=document.createElement('div');
   syncBar.className='cb-sync';
   syncBar.hidden=true;
@@ -824,9 +824,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const snapshot=session.state.snapshot;
     openingRemittance=true;
     try {
-      const {openRemittance}=await import('./driver-remittance.js?v=20261212-rendiciones');
+      const {openRemittance}=await import('./driver-remittance.js?v=20261212-caja-oscura');
       if (!active() || refs.balance.disabled || snapshot!==session.state.snapshot) return;
-      remittance=openRemittance({root,name,snapshot,onClose:()=>{
+      remittance=openRemittance({root,name,snapshot,sampleProof,onClose:()=>{
         remittance=null;
         if(active())refs.balance.focus({preventScroll:true});
       },submit:async fields=>{
@@ -872,6 +872,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   resetService();
   clearExpenseEntry();
   root.hidden = false;
+  const theme = document.querySelector('meta[name="theme-color"]');
+  const previousColor = theme?.content;
+  if (theme) theme.content = getComputedStyle(root).getPropertyValue('--cb-back').trim() || previousColor;
   refreshExpenseDay();
   if ('IntersectionObserver' in window) {
     expenseObserver = new IntersectionObserver(entries => {
@@ -912,6 +915,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     listeners.abort();
     closeHistory();
     root.hidden = true;
+    if (theme) theme.content = previousColor;
     refs.serviceForm.reset(); refs.closeForm.reset(); clearExpenseEntry();
     refs.name.textContent = '';
     refs.cashNotice.hidden = refs.serviceNotice.hidden = refs.newExpenseNotice.hidden = true;
