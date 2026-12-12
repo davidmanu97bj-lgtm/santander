@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261212-ltz';
+const CACHE = PREFIX + '20261212-integral';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -101,38 +101,57 @@ self.addEventListener('fetch', event => {
   }
 });
 
-// Only the short name and the settled total belong in the owner notification.
+const closureId = id => typeof id==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ? id : '';
+const pesos = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
+function closureBody({depositCents,transferCents,remitted,corrected}) {
+  if (remitted===0) return 'Sin saldo para rendir. Tocá para ver el cierre.';
+  const amounts=[];
+  if (corrected===true) amounts.push('Total $'+pesos.format(remitted));
+  if ([depositCents,transferCents].every(c=>Number.isSafeInteger(c) && c>=0) &&
+      Number.isSafeInteger(depositCents+transferCents) && (depositCents+transferCents)/100===remitted) {
+    if (depositCents) amounts.push('Depósito Santander $'+pesos.format(depositCents/100));
+    if (transferCents) amounts.push('Alias $'+pesos.format(transferCents/100));
+  }
+  return amounts.length ? amounts.join(' · ')+'\nTocá para revisar los comprobantes.' :
+    'Tocá para revisar el cierre y los comprobantes.';
+}
+
 // Older deliveries have just a cycle id and must still open that closure.
 self.addEventListener('push', event => {
   let payload;
   try { payload=event.data.json(); } catch { /* Always display a visible alert. */ }
   const {cycleId,driverName,remitted}=payload || {};
-  const id=typeof cycleId==='string' && /^[a-f0-9-]{36}$/i.test(cycleId)?cycleId:'';
+  const id=closureId(cycleId);
   const name=typeof driverName==='string'?driverName.trim().split(/\s+/)[0].slice(0,32):'';
   const detailed=id && name && Number.isFinite(remitted) && remitted>=0;
-  const amount=detailed ? new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(remitted) : '';
-  const title=detailed ? name+' cerró su caja '+(remitted>0?'+':'')+amount : 'EXPLORA · Caja cerrada';
+  const amount=detailed ? pesos.format(remitted) : '';
+  const corrected=detailed && payload.corrected===true && remitted>0;
+  const title=corrected ? name+' corrigió sus comprobantes' :
+    detailed ? name+' cerró su caja '+(remitted>0?'+':'')+amount : 'EXPLORA · Caja cerrada';
   event.waitUntil(self.registration.showNotification(title,{
-    body:detailed && remitted===0?'Sin saldo para rendir. Abrí Administración para ver el cierre.':'Abrí Administración para ver el cierre y los comprobantes.',
+    body:closureBody(detailed ? payload : {}),
     icon:new URL('icon-192.png',SCOPE).href,tag:id?'cierre-'+id:undefined,data:{id}
   }));
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
-  const id=event.notification.data?.id || '';
+  const id=closureId(event.notification.data?.id);
   event.waitUntil((async()=>{
-    const clients=await self.clients.matchAll({type:'window'});
+    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true}).catch(()=>[]);
     // A practice tab uses the same URL path, but has no admin listener.
     // Never forward a real closure ID to it or interrupt its test session.
-    const app=clients.find(c=>{
+    const apps=clients.filter(c=>{
+      if (c.frameType==='nested' || !c.url?.startsWith(SCOPE)) return false;
       const url=new URL(c.url);
-      return [HOME,SCOPE].includes(url.origin+url.pathname) && url.searchParams.get('prueba')!=='alquiler';
+      return [HOME,SCOPE].includes(url.origin+url.pathname) && !url.searchParams.has('prueba');
     });
-    if(app) {
-      await app.focus();
-      app.postMessage({type:'open-closure',id});
-      return;
+    for (const app of apps) {
+      try {
+        await app.focus();
+        if (id) app.postMessage({type:'open-closure',id});
+        return;
+      } catch { /* iOS may have discarded the suspended window. */ }
     }
-    return self.clients.openWindow(HOME+'#cierre='+encodeURIComponent(id));
+    return self.clients.openWindow(id ? HOME+'#cierre='+id : HOME);
   })());
 });

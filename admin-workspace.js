@@ -1,4 +1,5 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
+import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261212-integral';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
@@ -92,10 +93,11 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     if(button)button.disabled=true;
     try{
       const open=isHistory
-        ? (await import('./driver-remittance-admin.js?v=20261212-rendiciones')).openDriverRemittances
+        ? (await import('./driver-remittance-admin.js?v=20261212-integral')).openDriverRemittances
         : (await import('./driver-billing-admin.js?v=20261212-facturacion')).openDriverBilling;
       if(!current())return false;
-      driverDialog=open({driver,call:isHistory?remittances:driverBillingMode,current,mount:$('adminDashboard')});
+      driverDialog=open({driver,call:isHistory?remittances:driverBillingMode,current,mount:$('adminDashboard'),
+        review:cycleId=>openReview(driver.uid,cycleId)});
       return true;
     }catch{
       if(current())$('adminQuickStatus').textContent='No se pudo abrir '+(isHistory?'Rendiciones':'Facturación')+'. Comprobá la conexión y volvé a intentarlo.';
@@ -110,6 +112,25 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     const driver=state.accounts.find(d=>d.uid===driverUid);
     if(!driver || (view!=='overview' && !setView('overview')))return false;
     return openDriverDialog(driver,true);
+  }
+  function openReview(driverUid,cycleId,decision=''){
+    const state=getState();
+    if(!driverUid||!cycleId||!state.authorized||!state.ready)return false;
+    const select=s=>s.cashboxClosures?.find(r=>r.driverUid===driverUid&&(r.cycleId||r.id)===cycleId);
+    const driver=state.accounts.find(d=>d.uid===driverUid),closure=select(state);
+    if(!driver||!closure||closure.status!=='closed')return false;
+    if(view!=='overview'&&!setView('overview'))return false;
+    dismissDialog();
+    const ticket=dialogSequence;
+    const current=()=>{
+      const latest=getState(),row=select(latest);
+      return ticket===dialogSequence && view==='overview' && latest.authorized && latest.ready &&
+        latest.accounts.some(d=>d.uid===driverUid) && row?.status==='closed' &&
+        (row.reviewVersion||0)===(closure.reviewVersion||0) &&
+        (row.reviewStatus||'pending')===(closure.reviewStatus||'pending');
+    };
+    driverDialog=openClosureReview({driver,closure,decision,call:remittances,current,mount:$('adminDashboard')});
+    return Boolean(driverDialog);
   }
   const documentKey=()=>`${$('adminDocumentsMonth').value}|${selectedDriverUid||''}`;
   function setView(next,uid=null){
@@ -130,8 +151,14 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
   document.querySelectorAll('[data-admin-view]').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.adminView)));
   $('adminBackToDrivers').onclick=()=>setView('overview');
   $('adminDriverList').addEventListener('click',event=>{
-    const button=event.target.closest('[data-admin-driver-action],[data-admin-billing],[data-admin-remittances]');
+    const button=event.target.closest('[data-admin-driver-action],[data-admin-billing],[data-admin-remittances],[data-review-cycle]');
     const state=getState();if(!button||!state.authorized||!state.ready)return;
+    if(button.dataset.reviewCycle){
+      const cycleId=button.dataset.reviewCycle;
+      const row=state.cashboxClosures?.find(r=>(r.cycleId||r.id)===cycleId);
+      if(row)openReview(row.driverUid,cycleId,button.dataset.decision);
+      return;
+    }
     const profileId=button.dataset.adminRemittances||button.dataset.adminBilling;
     if(profileId){
       const driver=state.accounts.find(d=>d.uid===profileId);
@@ -191,7 +218,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     $('adminReceiptsTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td>${esc(r.detail)}<small>${esc(r.label)}</small></td><td class="number">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>${moreRecords(rows,'comprobantes')}`:empty(history?'Este chofer no tiene comprobantes para este mes.':'Este chofer no tiene comprobantes del período actual para este mes. Los anteriores están en Historial completo.');
   }
   function renderCards(state){
-    const host=$('adminDriverList'),markup=renderDriverCards(state.accounts,{ready:state.ready});
+    const host=$('adminDriverList'),markup=state.compact?renderMobileDrivers(state):renderDriverCards(state.accounts,{ready:state.ready});
     if(renderedDriverMarkup===markup&&host.innerHTML===renderedDriverDOM)return;
     const active=document.activeElement,focused=host.contains(active)?{uid:active.dataset.driverUid,action:active.dataset.adminDriverAction}:null;
     host.innerHTML=markup;renderedDriverMarkup=markup;renderedDriverDOM=host.innerHTML;
@@ -201,6 +228,13 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     const state=getState();
     if(driverDialog && !driverDialog.current())dismissDialog();
     if(!state.authorized)return;
+    $('adminDashboard').classList.toggle('compact-cashboxes',Boolean(state.compact));
+    if(state.compact){
+      $('adminWorkspaceTitle').textContent='Caja por chofer';
+      $('adminQuickStatus').textContent=state.error?'No pudimos actualizar las cajas. Revisá la conexión y volvé a abrir la app.':'';
+      renderCards(state);
+      return;
+    }
     for(const id of ['adminDigitalExpenseBtn','adminAddDebtBtn','adminGroupDebtBtn'])$(id).disabled=!state.ready;
     $('adminQuickStatus').textContent=state.ready?'':state.error?'No pudimos sincronizar el equipo. Recargá para volver a intentar.':'Sincronizando el equipo…';
     const driver=selectedDriver(state);
@@ -240,7 +274,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     }catch(error){if(sequence===documentSequence)$('adminDocumentsStatus').textContent=error.message;}
     finally{button.disabled=false;}
   });
-  return {refresh,openDriverView:setView,openRemittances,getSelectedDriverUid:()=>selectedDriverUid,
+  return {refresh,openDriverView:setView,openRemittances,openReview,getSelectedDriverUid:()=>selectedDriverUid,
     invalidateDocuments(){loadedDocumentKey='';clearTimeout(refreshTimer);if(view==='accountant'&&getState().authorized)refreshTimer=setTimeout(refreshDocuments,700);},
     reset(){dismissDialog();clearTimeout(refreshTimer);documentSequence++;documents=null;loadedDocumentKey='';renderedDriverMarkup='';renderedDriverDOM='';view='overview';selectedDriverUid=null;document.querySelectorAll('[data-admin-panel]').forEach(p=>p.hidden=p.dataset.adminPanel!=='overview');document.querySelectorAll('[data-admin-view]').forEach(b=>b.removeAttribute('aria-current'));$('adminBackToDrivers').hidden=true;for(const id of ['adminDocumentsTable','adminDocumentsStatus','adminActivityTable','adminClosuresTable','adminReceiptsTable','adminOverviewMetrics','adminDriverList'])$(id).innerHTML='';$('adminRefreshDocuments').disabled=false;}
   };

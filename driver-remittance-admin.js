@@ -13,7 +13,7 @@ const validRow = row => row?.status==='submitted' && typeof row.id==='string' &&
   Number.isSafeInteger(row.depositCents+row.transferCents) && row.depositCents+row.transferCents>0 &&
   Number.isFinite(row.createdAtMs) && Number.isFinite(new Date(row.createdAtMs).getTime());
 
-function rowMarkup(row,index){
+function rowMarkup(row,index,canReview){
   const when=date.format(row.createdAtMs);
   const buttons=[...methods].map(([kind,label])=>{
     const amount=row[kind+'Cents'];
@@ -28,10 +28,11 @@ function rowMarkup(row,index){
         '<span class="is-closed">Caja cerrada</span>':'<span>Rendición parcial</span>'}</div>
       <strong>${pesos(row.depositCents+row.transferCents)}</strong>
       ${buttons}
+      ${canReview && row.closed && row.cycleId?'<button type="button" data-kind="review" data-row="'+index+'">Revisar cierre</button>':''}
     </article>`;
 }
 
-export function openDriverRemittances({driver,call,current,mount}){
+export function openDriverRemittances({driver,call,current,mount,review}){
   const dialog=document.createElement('dialog');
   dialog.className='admin-billing-editor admin-remittances';
   dialog.setAttribute('aria-labelledby','remittanceHistoryTitle');
@@ -94,7 +95,7 @@ export function openDriverRemittances({driver,call,current,mount}){
       if(!selected){
         if(!Array.isArray(result?.items) || !result.items.every(validRow))throw Error();
         rows=result.items.slice().sort((a,b)=>b.createdAtMs-a.createdAtMs);
-        list.innerHTML=rows.map(rowMarkup).join('');
+        list.innerHTML=rows.map((row,index)=>rowMarkup(row,index,Boolean(review))).join('');
         report(rows.length?'':'Este chofer todavía no envió rendiciones.');
         return;
       }
@@ -128,6 +129,10 @@ export function openDriverRemittances({driver,call,current,mount}){
     const button=event.target.closest('[data-kind]');
     if(!button)return;
     const {kind,row:index}=button.dataset,row=rows[index];
+    if(kind==='review' && row?.closed && row.cycleId && review){
+      if(!review(row.cycleId))report('Todavía no se pudo ubicar este cierre. Actualizá la lista.',true);
+      return;
+    }
     if(!row || !methods.has(kind) || !row[kind+'Cents'])return;
     selected={row,kind,button};
     scroll=dialog.scrollTop;

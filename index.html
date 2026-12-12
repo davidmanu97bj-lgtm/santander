@@ -19,13 +19,14 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js" crossorigin />
   <script>
     const isRentalPractice = new URLSearchParams(location.search).get('prueba') === 'alquiler';
-    if (!isRentalPractice) {
+    const isAdminPractice = new URLSearchParams(location.search).get('prueba') === 'administracion';
+    if (!isRentalPractice && !isAdminPractice) {
       import("./auth-session.js?v=20260914-web-only-1");
       import("./login-entry.js?v=20261206-ingreso");
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261212-ltz" />
+  <link rel="modulepreload" href="./app.js?v=20261212-integral" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -143,7 +144,8 @@
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-ltz" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-ltz" />
   <link rel="stylesheet" href="./driver-service.css?v=20261212-ltz" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261212-ltz" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261212-integral" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261212-integral" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
 <body>
@@ -295,10 +297,10 @@
         <div class="cb-row"><span>Gastos totales</span><strong data-cb="expenses">—</strong></div>
         <div class="cb-row cb-subtotal"><span>Total</span><strong data-cb="net">—</strong></div>
         <button data-cb="balance" class="cb-balance" type="button" aria-haspopup="dialog" hidden>
-          <span><svg aria-hidden="true"><use href="#cb-pay"/></svg><span data-cb="direction">Rendir:</span></span>
+          <span><svg aria-hidden="true"><use href="#cb-pay"/></svg><span data-cb="direction">Cerrar caja</span></span>
           <strong data-cb="driverShare"></strong>
         </button>
-        <button data-cb="close" type="button" class="cb-close" aria-controls="cbCloseForm" aria-expanded="false" disabled>Cerrar caja</button>
+        <button data-cb="close" type="button" class="cb-close" aria-controls="cbCloseForm" aria-expanded="false" hidden disabled>Cerrar caja</button>
         <form id="cbCloseForm" data-cb="closeForm" class="cb-close-form" autocomplete="off" hidden>
           <label for="cbClosePin">PIN de cierre · 4 dígitos</label>
           <input id="cbClosePin" data-cb="closePin" type="password" inputmode="numeric" maxlength="4" minlength="4" pattern="[0-9]{4}" autocomplete="off" enterkeyhint="done" required>
@@ -1001,7 +1003,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-ltz");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-integral");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1011,8 +1013,11 @@
       back.textContent = 'Volver a EXPLORA';
       document.body.replaceChildren(error, back);
     }
+  } else if (isAdminPractice) {
+    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261212-integral");
+    openAdminPractice();
   } else {
-    import("./app.js?v=20261212-ltz");
+    import("./app.js?v=20261212-integral");
   }
 </script>
 </body>

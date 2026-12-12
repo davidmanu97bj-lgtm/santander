@@ -40,13 +40,57 @@ const successMessage = {
 const regularExpenseLabels = {lavadero:'Lavadero', combustible:'Nafta', otro:'Otro'};
 const monthlyItems = new Map(cashboxMonthlyExpenses.map(item => [item.category,item]));
 
+const sameCorrection=(a,b)=>a.cycleId===b.cycleId && a.remittanceId===b.remittanceId &&
+  a.reviewVersion===b.reviewVersion && a.depositCents===b.depositCents && a.transferCents===b.transferCents;
+
 export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), newId=()=>crypto.randomUUID(),
   online=()=>globalThis.navigator?.onLine!==false, notify,
   isCurrent=()=>true, onChange=()=>{}, onRestore=()=>{}, onCommit=()=>{}}) {
   const state = {snapshot:null, pending:null, busy:false, draftReady:false, feedback:null,
-    queued:[], connected:false, syncing:false, storageError:false, authError:false};
-  let firstLiveSnapshot = null, loading=false;
+    queued:[], proofCorrections:[], connected:false, syncing:false, storageError:false, authError:false};
+  let firstLiveSnapshot = null, loading=false, proofSequence=-1;
   const paint = () => { if (isCurrent()) onChange(state); };
+  // A review can change without a financial revision. Keep it out of the
+  // offline balance and never save a corrected file in the payment queue.
+  function syncCorrections(data) {
+    const sequence=data.sequence??0;
+    if (!Number.isSafeInteger(sequence) || sequence<proofSequence || sequence<(state.snapshot?.sequence??0)) return;
+    proofSequence=sequence;
+    const next=Array.isArray(data.proofCorrections)?data.proofCorrections.filter(row=>
+      row?.cycleId && row.remittanceId && Number.isSafeInteger(row.reviewVersion) &&
+      Number.isFinite(new Date(row.closedAtMs).getTime()) &&
+      [row.depositCents,row.transferCents].every(value=>Number.isSafeInteger(value) && value>=0) &&
+      row.depositCents+row.transferCents>0):[];
+    if (next.length!==state.proofCorrections.length || next.some((row,i)=>!sameCorrection(row,state.proofCorrections[i])))
+      state.proofCorrections=next;
+  }
+  async function correctProof(target,fields) {
+    if (!isCurrent() || state.authError || !state.snapshot) throw Error('Volvé a iniciar sesión.');
+    if (!online()) throw Error('Conectate a internet para reenviar los comprobantes.');
+    if (!state.proofCorrections.some(row=>sameCorrection(row,target)))
+      throw Error('La revisión de este cierre cambió. Volvé a Mi caja.');
+    const {cycleId,remittanceId,reviewVersion,depositCents,transferCents}=target;
+    const input={action:'correctProof',cycleId,remittanceId,reviewVersion,depositCents,transferCents,operationId:fields.operationId};
+    for (const kind of ['deposit','transfer']) {
+      if (!input[kind+'Cents']) continue;
+      const file=fields[kind+'File'];
+      if (!file?.size) throw Error('Adjuntá el comprobante de cada medio usado.');
+      input[kind+'File']=file;
+    }
+    let updated;
+    try { updated=await call(input); }
+    catch(error) {
+      if(error?.details?.reason==='remittance-proof-unchanged')
+        throw Error('Adjuntá al menos un comprobante distinto al rechazado.');
+      if(['unavailable','deadline-exceeded','retry-limit-exceeded'].includes(error?.code?.split('/').pop()))
+        throw Error('No se pudo confirmar el reenvío. Revisá la conexión y volvé a intentar.');
+      throw error;
+    }
+    if (!isCurrent() || state.authError) return;
+    syncCorrections(verifiedSnapshot(updated));
+    state.feedback={kind:'success',action:'correctProof',detail:'Comprobantes reenviados. El saldo sigue igual.'};
+    paint();
+  }
   function applySnapshot(data) {
     const next = verifiedSnapshot(data);
     if (state.snapshot && Number.isSafeInteger(state.snapshot.sequence) &&
@@ -72,8 +116,9 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
     if (!isCurrent() || state.authError) return;
     // The stream can arrive before the callable has verified this driver's eligibility.
     if (!state.snapshot) { firstLiveSnapshot = data; return; }
+    syncCorrections(data);
     if (outbox) outbox.accept(data).catch(storageError);
-    else if (applySnapshot(data)) paint();
+    else { applySnapshot(data); paint(); }
   }
   function restore(operation) {
     state.pending = operation;
@@ -108,9 +153,11 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
         return;
       }
       state.authError=false;
+      syncCorrections(verifiedSnapshot(current.value));
       if (outbox) await outbox.accept(current.value);
       else applySnapshot(current.value);
       if (Number.isSafeInteger(state.snapshot?.sequence) && Number.isSafeInteger(firstLiveSnapshot?.sequence)) {
+        syncCorrections(firstLiveSnapshot);
         if (outbox) await outbox.accept(firstLiveSnapshot);
         else applySnapshot(firstLiveSnapshot);
       }
@@ -194,7 +241,7 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
     }
   }
   return {
-    state, load, receive, outbox,
+    state, load, receive, outbox, correctProof,
     submit:(action,fields={},expected) => run(action,fields,false,undefined,expected),
     close:(pin,expected) => /^\d{4}$/.test(pin) ? run('close',{},false,pin,expected) : Promise.resolve(),
     retry:() => state.pending ? run(state.pending.action,{},true) : load()
@@ -363,6 +410,27 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   const reviewSync=makeButton('Ver','cb-text cb-sync-review');
   syncBar.append(syncMessage,retrySync,reviewSync);
   root.querySelector('.cb-wallet').before(syncBar);
+  const corrections=document.createElement('div');
+  corrections.setAttribute('aria-live','polite');
+  root.querySelector('.cb-wallet').append(corrections);
+  const closedAt=new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',
+    timeZone:'America/Argentina/Buenos_Aires'});
+  let shownCorrections;
+  function showCorrections(state) {
+    const items=state.snapshot && !state.authError ? state.proofCorrections : null;
+    if (shownCorrections===items) return;
+    shownCorrections=items;
+    corrections.hidden=!items?.length;
+    corrections.replaceChildren(...(items??[]).map(item=>{
+      const button=makeButton('Corregir comprobantes','cb-correct-proof');
+      button.setAttribute('aria-haspopup','dialog');
+      const detail=document.createElement('small');
+      detail.textContent='Cierre rechazado · '+closedAt.format(item.closedAtMs)+' · '+formatAmount((item.depositCents+item.transferCents)/100);
+      button.append(detail);
+      button.onclick=()=>openPayment(item,button);
+      return button;
+    }));
+  }
   const review=document.createElement('dialog');
   review.className='cb-sync-dialog';
   review.setAttribute('aria-label','Movimientos pendientes');
@@ -659,6 +727,12 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   function paint(state) {
     const {pending,busy} = state;
     const snapshot=projectedCashbox(state.snapshot,state.queued);
+    const empty=!snapshot || (snapshot.revenue===0 && snapshot.expenses===0);
+    const due=!empty && snapshot.toDavid>0;
+    if (enteringPin && (empty || due || closeBase?.cycleId!==snapshot.cycleId)) {
+      enteringPin=false;
+      refs.closeForm.reset();
+    }
     const rental = snapshot?.billingMode === 'rental';
     const modeKey = rental ? 'rental-'+snapshot.billingModeVersion : 'service';
     if (snapshot && previousMode!==modeKey) {
@@ -674,6 +748,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     way.hidden = kmBox.hidden = invoiceLabel.hidden = rental;
     refs.serviceForm.dataset.billing = rental ? 'rental' : 'service';
     syncStatus(state);
+    showCorrections(state);
     renderHistory();
     const month = expenseDay.slice(0,7);
     const external = snapshot && (monthlyStatus?.expenseMonth===month ? monthlyStatus.monthlyExpenses :
@@ -718,15 +793,13 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
-    const due=snapshot?.toDavid>0;
     refs.balance.hidden = !due;
     refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || enteringPin;
     setText(refs.driverShare, due ? '$'+pesos.format(snapshot.toDavid) : '');
-    refs.close.disabled = locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null || !snapshot || (snapshot.revenue === 0 && snapshot.expenses === 0);
+    refs.close.disabled = empty || due || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'Cerrar caja');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
-    refs.close.hidden = enteringPin || due;
-    if (due) refs.close.disabled=true;
+    refs.close.hidden = empty || enteringPin || due;
     refs.closeForm.hidden = !enteringPin;
     refs.closePin.disabled = refs.cancelClose.disabled = locked;
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
@@ -844,18 +917,21 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.retryHistory,'click',()=>historyCard.retry());
   bind(refs.historyList,'click',event=>historyCard.showDetail(event.target));
   let remittance,openingRemittance=false;
-  bind(refs.balance,'click',async()=>{
-    if (refs.balance.disabled || remittance || openingRemittance) return;
+  bind(refs.balance,'click',()=>openPayment(null,refs.balance));
+  async function openPayment(correction,opener) {
+    if (opener.disabled || remittance || openingRemittance) return;
     const snapshot=session.state.snapshot;
     openingRemittance=true;
     try {
-      const {openRemittance}=await import('./driver-remittance.js?v=20261212-caja-oscura');
-      if (!active() || refs.balance.disabled || snapshot!==session.state.snapshot) return;
-      remittance=openRemittance({root,name,snapshot,sampleProof,onClose:()=>{
+      const {openRemittance}=await import('./driver-remittance.js?v=20261212-integral');
+      if (!active() || session.state.authError || opener.disabled || !opener.isConnected) return;
+      if (!correction && snapshot!==session.state.snapshot) return;
+      remittance=openRemittance({root,name,snapshot,sampleProof,correction,onClose:()=>{
         remittance=null;
-        if(active())refs.balance.focus({preventScroll:true});
+        if(active() && opener.isConnected)opener.focus({preventScroll:true});
       },submit:async fields=>{
         if (!active() || session.state.authError) throw Error('Volvé a iniciar sesión.');
+        if (correction) return session.correctProof(correction,fields);
         const {cycleId,revision}=snapshot;
         const command={action:'remit',cycleId,revision,...fields};
         if (!command.depositCents) delete command.depositFile;
@@ -874,7 +950,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
         paint(session.state);
       }
     } finally {openingRemittance=false;}
-  });
+  }
   bind(refs.close,'click',()=>{
     if (refs.close.disabled) return;
     closeBase=session.state.snapshot;
@@ -941,6 +1017,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (review.open) review.close();
     review.remove();
     syncBar.remove();
+    corrections.remove();
     clearTimeout(noticeTimer);
     clearTimeout(dayTimer);
     expenseObserver?.disconnect();
