@@ -67,14 +67,16 @@ export async function remittanceProof(file) {
   return file.type===type?file:new File([file],file.name,{type,lastModified:file.lastModified});
 }
 
-function section([key,label]) {
+function section([key,label],correction) {
+  const title=correction?label:key==='deposit'?'Primero depositá en Santander':'Después transferí el resto por alias';
+  const fixed=correction || key==='transfer';
   return `<section class="remit-method" data-method="${key}">
-    <label for="remit-${key}">${label}</label>
+    <label for="remit-${key}">${title}</label>
     <div class="remit-entry">
       <span class="cb-money-field money-entry"><span aria-hidden="true">$</span>
-        <input id="remit-${key}" class="money-input" type="text" placeholder="0" maxlength="20" inputmode="decimal" enterkeyhint="done">
+        <input id="remit-${key}" class="money-input" type="text" placeholder="0" maxlength="20" inputmode="decimal" enterkeyhint="done" ${fixed?'readonly':''}>
       </span>
-      <button class="cb-secondary" type="button" data-fill aria-label="Completar saldo en ${label}">Saldo</button>
+      ${fixed?'':`<button class="cb-secondary" type="button" data-fill aria-label="Completar saldo en ${label}">Saldo</button>`}
     </div>
     <div class="remit-proof">
       <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" aria-label="Comprobante de ${label}" hidden>
@@ -88,92 +90,104 @@ function section([key,label]) {
   </section>`;
 }
 
-export function openRemittance({root,name,snapshot,submit,onClose,sampleProof}) {
-  const available=Math.max(0,Math.round(snapshot.toDavid*100));
+export function openRemittance({root,name,snapshot,submit,onClose,sampleProof,correction}) {
+  const available=correction ? correction.depositCents+correction.transferCents : Math.max(0,Math.round(snapshot.toDavid*100));
+  const split=correction?.depositCents>0 && correction.transferCents>0;
   const dialog=document.createElement('dialog');
-  dialog.className='cb-remittance';
+  dialog.className=correction?'cb-remittance remit-correction':'cb-remittance';
   dialog.setAttribute('aria-labelledby','cbRemittanceTitle');
   dialog.innerHTML=`<header>
-      <h3 id="cbRemittanceTitle">Rendir a EXPLORA</h3>
+      <h3 id="cbRemittanceTitle">${correction?'Corregir comprobantes':'Rendir a EXPLORA'}</h3>
       <button type="button" data-dismiss aria-label="Cerrar rendición" autofocus>×</button>
     </header>
     <form autocomplete="off" novalidate>
       <div class="remit-balance">
-        <div><span>Por rendir</span><strong data-balance></strong></div>
+        <div><span>${correction?'Ya rendido':'Por rendir'}</span><strong data-balance></strong></div>
         <p data-caption></p>
       </div>
-      ${methods.map(section).join('')}
-      <div class="remit-summary" aria-live="polite">
-        <strong>Aplicación del pago</strong>
-        <div><span>Caja actual</span><b data-total></b></div>
-        <div><span>Queda por rendir</span><b data-left></b></div>
-      </div>
+      <p class="remit-explain">${correction?`<strong>No vuelvas a pagar.</strong> ${split
+        ?'Adjuntá los dos comprobantes. Podés repetir el que estaba bien.'
+        :'Adjuntá el comprobante correcto del mismo pago.'}`:'Si transferís todo por alias, dejá el depósito en cero.'}</p>
+      ${methods.map(method=>section(method,correction)).join('')}
       <p data-status role="status" hidden></p>
-      <button class="cb-primary" type="submit">Enviar rendición</button>
+      <button class="cb-primary" type="submit" disabled>Enviar y cerrar caja</button>
     </form>`;
   const find=selector=>dialog.querySelector(selector);
   const send=find('button[type="submit"]'),dismiss=find('[data-dismiss]'),status=find('[data-status]');
-  const date=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'medium'});
+  const date=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'medium',timeStyle:correction?'short':undefined,hourCycle:'h23'});
   find('[data-balance]').textContent=pesos(available);
   if (sampleProof) find('#cbRemittanceTitle').textContent='Rendición de prueba';
-  find('[data-caption]').textContent=[name,date.format(new Date())].filter(Boolean).join(' · ');
+  find('[data-caption]').textContent=correction?'Cierre del '+date.format(correction.closedAtMs):
+    [name,date.format(new Date())].filter(Boolean).join(' · ');
   let disposed=false,busy=false,operationId,error='';
   const rows=methods.map(([key,label])=>{
     const row=find(`[data-method="${key}"]`),get=s=>row.querySelector(s);
-    return {label,amount:get('.money-input'),fill:get('[data-fill]'),picker:get('[type="file"]'),
+    const amount=get('.money-input'),fill=get('[data-fill]'),cents=correction?.[key+'Cents']??0;
+    if(correction)row.hidden=!cents;
+    amount.readOnly=Boolean(correction) || key==='transfer';
+    return {label,amount,fill,picker:get('[type="file"]'),
       attach:get('[data-attach]'),caption:get('[data-attach] span'),remove:get('[data-remove]'),
-      note:get('.remit-error'),file:null,loading:false,cents:0};
+      note:get('.remit-error'),file:null,loading:false,cents};
   });
   const [deposit,transfer]=rows;
   function update(edited=false) {
+    // Only the deposit is editable. Recompute the remainder on submit too.
+    if(!correction){
+      const cents=remittanceCents(deposit.amount.value);
+      if(cents!==deposit.cents)edited=true;
+      deposit.cents=cents;
+      transfer.cents=cents===null?0:Math.max(0,available-cents);
+    }
     if(edited){operationId=undefined;error='';}
     const invalid=rows.some(r=>r.cents===null);
     const sum=deposit.cents+transfer.cents;
     const over=!invalid && sum>available;
-    let ready=!invalid && !over && sum>0;
+    const full=available>0 && !invalid && sum===available;
+    let ready=full,missing;
     for(const r of rows){
+      if(r.amount.readOnly)r.amount.value=number.format(r.cents/100);
+      if(r.cents===0)r.error='';
       const bad=r.cents===null;
       const orphan=r.file && !r.cents;
       const issue=bad?'Revisá el importe. Usá hasta dos decimales.':
-        orphan?'Ingresá el importe o quitá el comprobante.':r.error;
+        orphan?'Quitá el comprobante de este medio o revisá el depósito.':r.error;
+      const needsProof=r.cents>0 && !r.file && !r.loading;
+      if(needsProof && !issue)missing??=r;
       r.note.hidden=!issue;
       r.note.textContent=issue||'';
-      r.amount.setAttribute('aria-invalid',String(bad || over));
+      r.amount.setAttribute('aria-invalid',String(bad || (over && r===deposit)));
       r.amount.disabled=r.remove.disabled=busy;
-      r.fill.disabled=busy || !available;
-      r.attach.disabled=busy || r.loading;
+      if(r.fill)r.fill.disabled=busy || !available;
+      r.attach.disabled=busy || r.loading || !r.cents;
+      r.attach.setAttribute('aria-invalid',String(needsProof));
       r.remove.hidden=!r.file;
       r.caption.textContent=r.loading?'Preparando foto…':r.file?.name||(sampleProof?'Usar comprobante de prueba':'Adjuntar foto o PDF');
       r.attach.setAttribute('aria-label',(sampleProof?'Usar comprobante de prueba de ':r.file?'Cambiar comprobante de ':'Adjuntar comprobante de ')+r.label);
-      if(r.loading || issue || (r.cents>0 && !r.file))ready=false;
+      if(r.loading || issue || needsProof)ready=false;
     }
-    find('[data-total]').textContent=invalid?'—':pesos(sum);
-    find('[data-left]').textContent=invalid || over?'—':pesos(available-sum);
-    const missing=rows.find(r=>r.cents>0 && !r.file && !r.loading && !r.error);
-    status.textContent=error || (over?'El pago supera el saldo por rendir.':
+    status.textContent=error || (over?'El depósito supera el saldo por rendir.':
       missing?'Adjuntá el comprobante de '+missing.label+'.':'');
     status.hidden=!status.textContent;
     status.classList.toggle('remit-error',Boolean(over||error));
-    const full=available>0 && !invalid && sum===available;
-    send.textContent=busy?'Enviando rendición…':
-      (full?'Enviar y cerrar caja':'Enviar rendición')+(!invalid && sum>0?' · '+pesos(sum):'');
+    send.textContent=correction ? (busy?'Reenviando…':split?'Reenviar comprobantes':'Reenviar comprobante') :
+      busy?'Enviando rendición…':'Enviar y cerrar caja'+(full?' · '+pesos(available):'');
     send.disabled=busy || !ready;
     dismiss.disabled=busy;
+    return ready;
+  }
+  if(!correction){
+    deposit.amount.oninput=event=>{
+      if(event.isComposing)return;
+      formatInput(deposit.amount,event);
+      update(true);
+    };
+    deposit.fill.onclick=()=>{
+      deposit.amount.value=number.format(available/100);
+      update(true);
+    };
   }
   for(const r of rows){
-    r.amount.oninput=event=>{
-      if(event.isComposing)return;
-      formatInput(r.amount,event);
-      r.cents=remittanceCents(r.amount.value);
-      update(true);
-    };
-    r.fill.onclick=()=>{
-      const other=r===deposit?transfer:deposit;
-      if(other.cents===null){other.amount.focus();return;}
-      r.cents=Math.max(0,available-other.cents);
-      r.amount.value=r.cents?number.format(r.cents/100):'';
-      update(true);
-    };
+    if(correction && !r.cents)continue;
     r.attach.onclick=()=>{
       if (!sampleProof) return r.picker.click();
       r.file=sampleProof(r.label);
@@ -216,7 +230,7 @@ export function openRemittance({root,name,snapshot,submit,onClose,sampleProof}) 
   dialog.onclose=close;
   find('form').onsubmit=async event=>{
     event.preventDefault();
-    if(disposed || send.disabled || busy)return;
+    if(disposed || busy || !update())return;
     busy=true;
     error='';
     update();

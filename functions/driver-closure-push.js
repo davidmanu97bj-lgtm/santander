@@ -134,15 +134,24 @@ async function sendPush({url,ua,auth},header,payload,topic,ttl) {
 
 // Retry only unfinished devices. A provider may accept a request just before
 // a timeout, so keep the same Topic and client notification tag on every retry.
-async function deliver({db,sub,payload,closedAtMs,ownerUids,vapid}) {
-  const id = hash(payload.cycleId + ':' + sub.id);
+async function deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,vapid}) {
+  // Keep the original closure's receipt key unchanged across deployments.
+  const key = correctionVersion ? payload.cycleId + ':correction:' + correctionVersion : payload.cycleId;
+  const id = hash(key + ':' + sub.id);
   const receipt = root(db).collection('deliveries').doc(id);
   const token = randomUUID();
   const claim = await db.runTransaction(async tx => {
     const [device,delivery] = await Promise.all([tx.get(sub),tx.get(receipt)]);
     const data = device.data(), prior = delivery.data();
-    if (!device.exists || !ownerUids.has(data.uid) || data.sinceMs > closedAtMs) return;
+    if (!device.exists || !ownerUids.has(data.uid) || data.sinceMs > occurredAtMs) return;
     if (prior && !['sending','retry'].includes(prior.status)) return;
+    if (correctionVersion) {
+      // An out-of-order update or retry may arrive after another decision.
+      const ref = db.collection('driver_cashbox_closures').doc(payload.cycleId);
+      const current = (await tx.get(ref)).data();
+      if (current?.reviewStatus !== 'pending' || current.reviewVersion !== correctionVersion ||
+          current.correctedAtMs !== occurredAtMs) return;
+    }
     if (prior?.leaseUntil > Date.now()) return {busy:true};
     const target = subscription(data);
     if (hash(target.url.href) !== sub.id) return;
@@ -152,7 +161,7 @@ async function deliver({db,sub,payload,closedAtMs,ownerUids,vapid}) {
   });
   if (!claim) return false;
   if (claim.busy) return true;
-  const ttl = Math.max(1,Math.min(86400,Math.ceil((closedAtMs+DAY-Date.now())/1000)));
+  const ttl = Math.max(1,Math.min(86400,Math.ceil((occurredAtMs+DAY-Date.now())/1000)));
   let code;
   try { code = await sendPush(claim.target,claim.header,payload,id.slice(0,32),ttl); }
   catch { code = 0; } // Never propagate provider URLs, headers or response bodies.
@@ -167,28 +176,70 @@ async function deliver({db,sub,payload,closedAtMs,ownerUids,vapid}) {
   return retry;
 }
 
+const validCents = value => Number.isSafeInteger(value) && value >= 0;
+async function paymentBreakdown(db,data,remitted) {
+  if (!(remitted > 0)) return;
+  let {depositCents,transferCents} = data;
+  // Cycles with earlier partial payments predate the new closure fields.
+  // Only project the owner and amounts, never the attached files.
+  if (depositCents == null && transferCents == null && data.driverUid) {
+    const rows = await db.collection('driver_remittances').where('cycleId','==',data.cycleId)
+      .select('driverUid','depositCents','transferCents').get();
+    depositCents = transferCents = 0;
+    for (const doc of rows.docs) {
+      const row = doc.data();
+      if (row.driverUid !== data.driverUid) continue;
+      if (!validCents(row.depositCents) || !validCents(row.transferCents)) return;
+      depositCents += row.depositCents;
+      transferCents += row.transferCents;
+    }
+  }
+  if (!validCents(depositCents) || !validCents(transferCents)) return;
+  const total = depositCents + transferCents;
+  if (validCents(total) && total / 100 === remitted) return {depositCents,transferCents};
+}
+
 async function notifyClosure({db,event,ownerUids}) {
-  const cycleId = event.params?.cycleId;
-  const data = event.data?.data();
+  return notify({db,cycleId:event.params?.cycleId,data:event.data?.data(),ownerUids});
+}
+
+async function notifyProofCorrection({db,event,ownerUids}) {
+  const before = event.data?.before?.data(), data = event.data?.after?.data();
+  const previousVersion = before?.reviewVersion ?? 0;
+  if (before?.reviewStatus !== 'rejected' || data?.reviewStatus !== 'pending' ||
+      before.status !== 'closed' || before.cycleId !== data.cycleId || before.driverUid !== data.driverUid ||
+      before.remitted !== data.remitted || !(data.remitted > 0) || isSimulatedFiscalSource(before) ||
+      !Number.isSafeInteger(previousVersion) || previousVersion < 0 ||
+      !Number.isSafeInteger(data.reviewVersion) || data.reviewVersion !== previousVersion + 1 ||
+      !Number.isSafeInteger(data.correctedAtMs) || data.correctedAtMs <= (before.correctedAtMs ?? 0)) return;
+  return notify({db,cycleId:event.params?.cycleId,data,ownerUids,correctionVersion:data.reviewVersion});
+}
+
+async function notify({db,cycleId,data,ownerUids,correctionVersion}) {
+  const occurredAtMs = correctionVersion ? data.correctedAtMs : data?.closedAtMs;
   if (!data || data.status !== 'closed' || isSimulatedFiscalSource(data) ||
       typeof cycleId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cycleId) ||
-      data.cycleId !== cycleId || !Number.isSafeInteger(data.closedAtMs) || Date.now()-data.closedAtMs >= DAY) return;
+      data.cycleId !== cycleId || !Number.isSafeInteger(data.closedAtMs) ||
+      occurredAtMs < data.closedAtMs || Date.now()-occurredAtMs >= DAY) return;
   try {
     const ref = root(db);
     const vapid = (await ref.get()).data();
     if (!vapid) return;
-    // Limit lock-screen details to a short name and the actual total remitted
-    // in this closed cycle. Neither field belongs in headers or delivery logs.
+    // Include the short name and amounts only in the encrypted payload.
     const first = typeof data.driverName === 'string' ? data.driverName.trim().split(/\s+/,1)[0] : '';
     const driverName = /^\p{L}[\p{L}\p{M}'’-]{0,27}$/u.test(first) ? first : 'Chofer';
     const remitted = Number.isFinite(data.remitted) && data.remitted >= 0 ? data.remitted : null;
-    const payload = {cycleId,driverName,remitted};
     const devices = await ref.collection('subscriptions').get();
+    if (!devices.docs.length) return;
+    // A missing legacy breakdown should not suppress the closure alert.
+    const methods = await paymentBreakdown(db,data,remitted).catch(()=>undefined);
+    const payload = {cycleId,driverName,remitted,...methods};
+    if (correctionVersion) payload.corrected = true;
     const results = await Promise.allSettled(devices.docs.map(({ref:sub}) =>
-      deliver({db,sub,payload,closedAtMs:data.closedAtMs,ownerUids,vapid})));
+      deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,vapid})));
     if (results.every(r=>r.status === 'fulfilled' && !r.value)) return;
   } catch {} // Cloud Functions logs uncaught errors. Only expose a generic retry signal.
   throw new Error('CLOSURE_PUSH_RETRY');
 }
 
-module.exports = {closureAlerts,notifyClosure};
+module.exports = {closureAlerts,notifyClosure,notifyProofCorrection};

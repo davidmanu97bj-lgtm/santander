@@ -59,13 +59,14 @@ test('la caja de prueba usa el formulario de alquiler real y aísla sus cambios 
 test('un comprobante por medio, cierre al completar el saldo y reintento sin duplicar ni guardar archivos',async()=>{
   const {practice:{call},saved}=setup();
   const initial=await call(get);
-  const split=command(initial,'pago',{action:'remit',depositCents:13000000,transferCents:7000000,depositFile:file});
+  const split=command(initial,'pago',{action:'remit',depositCents:5000000,transferCents:15000000,transferFile:file});
   await assert.rejects(call(split),{code:'invalid-argument'});
-  await assert.rejects(call({...split,transferCents:7000001,transferFile:file}),{code:'failed-precondition'});
-  const partial=await call({...split,transferCents:0});
-  assert.deepEqual([partial.toDavid,partial.remitted],[70000,130000]);
-  assert.equal(partial.cycleId,initial.cycleId);
-  const last=command(partial,'saldo',{action:'remit',depositCents:0,transferCents:7000000,transferFile:file});
+  await assert.rejects(call({...split,depositCents:0}),{code:'failed-precondition'});
+  const last={...split,depositFile:{size:400}};
+  await assert.rejects(call({...last,depositCents:4999999}),{code:'failed-precondition'});
+  await assert.rejects(call({...last,depositCents:5000001}),{code:'failed-precondition'});
+  await assert.rejects(call({...last,depositCents:0,transferCents:20000000}),{code:'invalid-argument'});
+  assert.deepEqual(await call(get),initial);
   const next=await call(last);
   assert.notEqual(next.cycleId,initial.cycleId);
   assert.deepEqual([next.revision,next.revenue,next.expenses,next.remitted,next.serviceCount],[0,0,0,0,0]);
@@ -73,7 +74,7 @@ test('un comprobante por medio, cierre al completar el saldo y reintento sin dup
   assert.deepEqual((await call(history)).items,[]);
   assert.deepEqual(await call(last),next);
   assert.doesNotMatch([...saved.values()].join(''),/private|[a-z]File/);
-  assert.ok(next.sequence>partial.sequence);
+  assert.ok(next.sequence>initial.sequence);
 });
 
 test('el saldo completo cierra la caja en un envío por depósito, transferencia o ambos',async()=>{

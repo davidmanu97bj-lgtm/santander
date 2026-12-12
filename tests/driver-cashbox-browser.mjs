@@ -179,6 +179,7 @@ try {
   }
   await expectText('net','$0');
   await expectShareHidden();
+  assert.equal(await cb('close').isVisible(),false,'Una caja sin movimientos no ofrece cerrar caja');
   // A short viewport keeps the list off screen. Load it on first exposure, never by opening a dialog.
   await page.evaluate(()=>window.scrollTo(0,0));
   assert.ok(await historyCard.evaluate(el=>el.getBoundingClientRect().top>visualViewport.height));
@@ -335,7 +336,7 @@ try {
       amount.right<=innerWidth && row.scrollWidth<=row.clientWidth+1;
   })),true,'Hora, descripción e importe deben leerse en una sola fila');
   assert.equal(historyImports,1);
-  await expectText('direction','Rendir:');
+  await expectText('direction','Cerrar caja');
   await expectText('driverShare','$20.000');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-positiva.png'),fullPage:true});
@@ -363,6 +364,7 @@ try {
   await expectShareHidden();
   await otherShows('net','$0');
   assert.equal(await cb('close').isDisabled(),true);
+  assert.equal(await cb('close').isVisible(),false);
   await page.reload();
   await expectText('revenue','$0');
   const result = await page.request.post(base+'/__preview__/api',{data:{action:'inspect'}});
@@ -491,10 +493,11 @@ try {
   await service(currentExpenses);
   await expectText('net','$0');
   await expectShareHidden();
+  assert.equal(await cb('close').isVisible(),true,'Una caja con movimientos y saldo cero sí se puede cerrar');
   await service(10000);
   await expectText('net','+$10.000');
   await cb('balance').waitFor({state:'visible'});
-  await expectText('direction','Rendir:');
+  await expectText('direction','Cerrar caja');
   await expectText('driverShare','$5.000');
   assert.equal(await cb('balance').locator('svg').isVisible(),true);
 

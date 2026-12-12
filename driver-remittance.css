@@ -86,14 +86,14 @@
   transform:perspective(265px) rotateX(14deg) rotateZ(-23deg);
   box-shadow:-8px -8px 0 -3px #bfdcd514,-16px -16px 0 -6px #bfdcd511;
 }
-#driverCashbox :is(.remit-balance,.remit-summary) > div {
+#driverCashbox .remit-balance > div {
   display:flex;
   align-items:center;
   justify-content:space-between;
   gap:8px;
   line-height:1.2;
 }
-#driverCashbox :is(.remit-balance,.remit-summary) > div span { flex:none; font-weight:520; }
+#driverCashbox .remit-balance > div span { flex:none; font-weight:520; }
 #driverCashbox .remit-balance strong {
   font-size:clamp(20px,6.4vw,26px);
   font-weight:670;
@@ -126,6 +126,13 @@
   color:var(--cb-accent);
 }
 #driverCashbox .remit-proof [data-attach] { display:flex; gap:7px; align-items:center; min-width:0; }
+#driverCashbox .remit-proof [data-attach][aria-invalid="true"] {
+  padding:0 10px;
+  color:#b42318;
+  font-weight:650;
+  background:linear-gradient(#fff5f4,#ffece9) center / 100% calc(100% - 8px) no-repeat;
+  border-radius:14px;
+}
 #driverCashbox .remit-proof [data-attach] span {
   max-width:100%;
   overflow:hidden;
@@ -133,26 +140,35 @@
   white-space:nowrap;
 }
 #driverCashbox .remit-proof [data-remove] { margin-left:auto; color:var(--cb-alert); }
-#driverCashbox .remit-summary {
-  padding:12px 13px;
-  border-radius:13px;
-  border:1px solid var(--cb-edge);
-  background:linear-gradient(162deg,var(--cb-face),var(--cb-key));
-  box-shadow:var(--cb-key-shadow);
+#driverCashbox .remit-proof [data-attach]:disabled { color:var(--cb-soft); }
+#driverCashbox .cb-remittance .remit-explain { margin-bottom:13px; line-height:1.35; }
+#driverCashbox .remit-correction .remit-entry,
+#driverCashbox [data-method="transfer"] .remit-entry { grid-template-columns:minmax(0,1fr); }
+#driverCashbox .cb-correct-proof {
+  display:grid;
+  gap:4px;
+  width:100%;
+  min-height:48px;
+  padding:10px 30px 10px 12px;
+  margin-top:var(--cb-inset);
+  position:relative;
+  text-align:left;
+  color:var(--cb-alert);
+  background:linear-gradient(166deg,#fff9f6,#ffefed);
   font-size:14px;
+  font-weight:650;
+  border:1px solid #e9b4ab;
+  border-radius:11px;
+  box-shadow:var(--cb-key-shadow);
 }
-#driverCashbox .remit-summary strong { font-weight:650; }
-#driverCashbox .remit-summary > div { margin-top:7px; color:var(--cb-soft); }
-#driverCashbox .remit-summary > div + div { padding-top:9px; border-top:1px solid var(--cb-edge); }
-#driverCashbox .remit-summary b { text-align:right; color:var(--cb-ink); font-weight:600; }
-#driverCashbox .remit-summary [data-left] { color:var(--cb-accent); }
+#driverCashbox .cb-correct-proof::after { content:"›"; position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:21px; }
+#driverCashbox .cb-correct-proof small { font-size:12px; font-weight:500; }
 #driverCashbox .cb-remittance [data-status] { margin-top:11px; color:var(--cb-soft); }
 #driverCashbox .cb-remittance p.remit-error { color:var(--cb-alert); }
 #driverCashbox .cb-remittance .cb-primary { padding:9px; margin-top:12px; min-height:48px; }
 @media (max-height:700px) {
   #driverCashbox .remit-balance { padding:9px 12px; margin-bottom:12px; }
   #driverCashbox .remit-method { margin-bottom:2px; }
-  #driverCashbox .remit-summary { padding:9px 12px; }
 }
 @media (prefers-reduced-motion:no-preference) {
   #driverCashbox .cb-remittance[open] { animation:cb-remit-in .22s ease-out; }

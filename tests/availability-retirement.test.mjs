@@ -14,7 +14,7 @@ function retiredHandlers(){
   class HttpsError extends Error {constructor(code,message){super(message);this.code=code;}}
   const dependencies={
     'firebase-functions/v2/https':{onCall:wrap,HttpsError},
-    'firebase-functions/v2/firestore':{onDocumentWritten:wrap,onDocumentCreated:wrap},
+    'firebase-functions/v2/firestore':{onDocumentWritten:wrap,onDocumentCreated:wrap,onDocumentUpdated:wrap},
     'firebase-functions/v2/scheduler':{onSchedule:wrap}
   };
   const module={exports:{}};

@@ -179,6 +179,58 @@ test('descarta el saldo adelantado si el servidor rechaza la apertura',async()=>
   assert.equal(session.state.feedback.kind,'error');
 });
 
+test('reenvía solo la evidencia del cierre elegido y nunca la guarda como un nuevo pago',async()=>{
+  const box={...initial,sequence:9,net:1200,revenue:1200,toDavid:600};
+  const row={cycleId:'closed',remittanceId:'r1',depositCents:0,transferCents:5000000,reviewVersion:1,closedAtMs:Date.now()};
+  const other={...row,cycleId:'another',remittanceId:'r2'};
+  const calls=[];
+  const h=harness(async input=>{
+    if(input.action==='get')return box;
+    calls.push(input);
+    return {...box,sequence:10,proofCorrections:[other]};
+  });
+  const session=h.create();
+  await session.load();
+  session.receive({...box,proofCorrections:[row,other]});
+  assert.deepEqual(session.state.proofCorrections,[row,other]);
+  const fields={operationId:'new-id',transferFile:new File(['imagen'],'alias.jpg'),transferCents:1};
+  await session.correctProof(row,fields);
+  assert.deepEqual(calls,[{action:'correctProof',cycleId:'closed',remittanceId:'r1',reviewVersion:1,
+    depositCents:0,transferCents:5000000,operationId:'new-id',transferFile:fields.transferFile}]);
+  assert.deepEqual(session.state.snapshot,box);
+  assert.deepEqual(session.state.proofCorrections,[other]);
+  assert.equal(session.state.feedback.kind,'success');
+  assert.equal(await h.store.read(),null);
+  assert.deepEqual(session.state.queued,[]);
+  session.receive({...box,proofCorrections:[row]});
+  assert.deepEqual(session.state.proofCorrections,[other]);
+  await assert.rejects(session.correctProof(row,fields),/revisión/);
+  session.receive({...box,sequence:11,proofCorrections:[{...other,reviewVersion:2}]});
+  await assert.rejects(session.correctProof(other,fields),/revisión/);
+  assert.equal(calls.length,1);
+});
+
+test('las correcciones necesitan conexión y conservan el rechazo cuando el servidor rechaza el archivo repetido',async()=>{
+  let online=true;
+  const row={cycleId:'closed',remittanceId:'r1',depositCents:500,transferCents:100,reviewVersion:0,closedAtMs:Date.now()};
+  const fields={operationId:'retry',depositFile:new File(['foto'],'deposito.jpg')};
+  let attempts=0;
+  const session=harness(async input=>{
+    if(input.action==='get')return {...initial,sequence:1,proofCorrections:[row]};
+    attempts++;
+    throw Object.assign(Error('Repetido'),{details:{reason:'remittance-proof-unchanged'}});
+  }).create({online:()=>online});
+  await session.load();
+  await assert.rejects(session.correctProof(row,fields),/cada medio/);
+  fields.transferFile=new File(['transferencia'],'alias.png');
+  online=false;
+  await assert.rejects(session.correctProof(row,fields),/internet/);
+  online=true;
+  await assert.rejects(session.correctProof(row,fields),/distinto/);
+  assert.equal(attempts,1);
+  assert.deepEqual(session.state.proofCorrections,[row]);
+});
+
 test('importes en pesos, miles y centavos sin interpretar texto inválido como cero', () => {
   for (const [text,expected] of [['20.000',20000],['50000',50000],['20.000,25',20000.25],['4,5',4.5],['4.25',4.25],['0',0]]) assert.equal(readPesos(text),expected);
   for (const invalid of ['','-2','12a','1.2.3','2,001']) assert.equal(readPesos(invalid),null);

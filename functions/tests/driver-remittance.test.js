@@ -38,33 +38,25 @@ async function setup() {
   return {db,checks,call,rows,box,fund,close};
 }
 
-test('el depósito parcial reduce el saldo y la transferencia final cierra una sola vez sin PIN',async()=>{
-  const {db,checks,call,rows,box,close}=await setup();
+test('un medio solo cierra por el saldo exacto, una sola vez y sin PIN',async()=>{
+  const {checks,call,rows,box,close}=await setup();
   assert.equal(box.toDavid,50.01);
   await assert.rejects(close(box),reason('cashbox-remittance-required'));
-  const first=remit(box,'deposit',2500,0);
-  const [partial,replay]=await Promise.all([call(first),call(first)]);
-  assert.deepEqual(replay,partial);
-  assert.deepEqual(partial,{...box,toDavid:25.01,remitted:25,revision:box.revision+1,sequence:box.sequence+1});
-  assert.equal(db.data.get('driver_cashboxes/'+uid).remittedCents,2500);
-  await assert.rejects(close(partial),reason('cashbox-remittance-required'));
-  await assert.rejects(call({...first,depositCents:2499}),code('already-exists'));
-  await assert.rejects(call(remit(box,'excess',0,2502)),reason('remittance-amount-exceeds-balance'));
-  assert.equal(rows('driver_cashbox_closures').length,0);
-  const last=remit(partial,'transfer',0,2501);
-  const fresh=await call(last,{closePin:undefined});
+  const payment=remit(box,'deposit',5001,0);
+  const [fresh,replay]=await Promise.all([call(payment,{closePin:undefined}),call(payment)]);
+  assert.deepEqual(replay,fresh);
+  await assert.rejects(call({...payment,depositCents:4999}),code('already-exists'));
   assert.notEqual(fresh.cycleId,box.cycleId);
-  assert.equal(fresh.sequence,partial.sequence+1);
+  assert.equal(fresh.sequence,box.sequence+1);
   for (const key of ['serviceCount','revision','remitted','revenue','expenses','net','toDavid','driverShare','davidShare']) {
     assert.equal(fresh[key],0,key);
   }
-  assert.deepEqual(await call(first),fresh);
-  assert.deepEqual(await call(last,{getRemittanceProofs:undefined}),fresh);
-  assert.equal(checks.length,2);
+  assert.deepEqual(await call(payment,{getRemittanceProofs:undefined}),fresh);
+  assert.equal(checks.length,1);
   assert.equal(checks[0].driverUid,uid);
   const payments=rows('driver_remittances');
   assert.deepEqual(payments.map(row=>[row.depositCents,row.transferCents,row.amountCents,row.closed]),
-    [[2500,0,2500,false],[0,2501,2501,true]]);
+    [[5001,0,5001,true]]);
   for (const row of payments) {
     assert.equal(row.status,'submitted');
     assert.equal(row.driverUid,uid);
@@ -74,21 +66,69 @@ test('el depósito parcial reduce el saldo y la transferencia final cierra una s
     assert.equal(row.cycleId,box.cycleId);
   }
   assert.deepEqual(payments[0].proofs,{deposit:proof('deposit','deposit',1)});
-  assert.deepEqual(payments[1].proofs,{transfer:proof('transfer','transfer',2)});
   assert.equal(rows('driver_cashbox_closures').length,1);
   const [closed]=rows('driver_cashbox_closures');
   assert.equal(closed.cycleId,box.cycleId);
   assert.equal(closed.toDavid,0);
   assert.equal(closed.remitted,50.01);
+  assert.equal(closed.driverProfileId,'profile');
+  assert.equal(closed.depositCents,5001);
+  assert.equal(closed.transferCents,0);
   assert.equal(closed.driverShare,box.driverShare);
   assert.equal(closed.revenue,box.revenue);
   assert.equal(rows('billing_records').length,1);
   assert.equal(rows('gastos').length,0);
   assert.equal(rows('driver_rental_months').length,0);
-  assert.equal(rows('driver_cashbox_operations').filter(r=>r.action==='remit').length,2);
+  assert.equal(rows('driver_cashbox_operations').filter(r=>r.action==='remit').length,1);
   for(const collection of ['driver_cashboxes','driver_cashbox_operations','driver_cashbox_closures']) {
     assert.doesNotMatch(JSON.stringify(rows(collection)),/archive\/|md5Hash|proofs/);
   }
+});
+
+test('para $200.000 exige la suma exacta antes de archivar y acepta $50.000 de depósito más $150.000 por alias',async()=>{
+  const {call,checks,rows,box}=await setup();
+  const due=await call(next(box,'top-up',{...trip,amount:399899.99}));
+  assert.equal(due.toDavid,200000);
+  for (const [deposit,transfer,expected] of [
+    [0,15000000,'below'],[5000000,0,'below'],[4999999,15000000,'below'],
+    [0,20000001,'exceeds'],[5000001,15000000,'exceeds']
+  ]) {
+    await assert.rejects(call({...remit(due,'payment',deposit,transfer),amountCents:20000000,closed:true}),
+      reason('remittance-amount-'+expected+'-balance'));
+  }
+  assert.deepEqual(await call({action:'get'}),due);
+  assert.equal(checks.length,0);
+  for (const name of ['driver_cashbox_closures','driver_remittances','driver_remittance_proofs'])
+    assert.equal(rows(name).length,0);
+  const result=await call(remit(due,'payment',5000000,15000000));
+  assert.notEqual(result.cycleId,due.cycleId);
+  const [closed]=rows('driver_cashbox_closures');
+  assert.equal(closed.toDavid,0);
+  assert.equal(closed.remitted,200000);
+  assert.equal(closed.depositCents,5000000);
+  assert.equal(closed.transferCents,15000000);
+  assert.equal(rows('driver_remittance_proofs').length,2);
+});
+
+test('una caja con pagos históricos solo admite el saldo restante y conserva los comprobantes anteriores',async()=>{
+  const {call,db,rows,box}=await setup();
+  const saved=db.data.get('driver_cashboxes/'+uid);
+  db.data.set('driver_cashboxes/'+uid,{...saved,remittedCents:2500,revision:saved.revision+1,sequence:saved.sequence+1});
+  const legacy={driverUid:uid,driverProfileId:'profile',cycleId:box.cycleId,closed:false,
+    depositCents:2500,transferCents:0,amountCents:2500,status:'submitted',proofs:{deposit:proof('old','deposit',1)}};
+  db.data.set('driver_remittances/old',legacy);
+  const current=await call({action:'get'});
+  assert.equal(current.toDavid,25.01);
+  await assert.rejects(call(remit(current,'partial',0,2500)),reason('remittance-amount-below-balance'));
+  await assert.rejects(call(remit(current,'excess',0,5001)),reason('remittance-amount-exceeds-balance'));
+  await call(remit(current,'balance',0,2501));
+  const [closed]=rows('driver_cashbox_closures');
+  assert.equal(closed.remitted,50.01);
+  assert.equal(closed.toDavid,0);
+  assert.equal(closed.depositCents,undefined);
+  assert.equal(closed.transferCents,undefined);
+  assert.deepEqual(db.data.get('driver_remittances/old'),legacy);
+  assert.equal(rows('driver_remittances').length,2);
 });
 
 test('ambos comprobantes se archivan en la misma rendición y el cierre conserva los pagos mensuales',async()=>{
@@ -112,13 +152,13 @@ test('no se permite repetir el mismo comprobante en otro medio, ciclo o chofer',
   const same={getRemittanceProofs:async()=>({deposit:proof('d','deposit',1),transfer:proof('t','transfer',1)})};
   await assert.rejects(call(remit(box,'same',2000,3001),same),duplicate);
   assert.equal(rows('driver_remittance_proofs').length,0);
-  const partial=await call(remit(box,'partial',1000,0));
-  await assert.rejects(call(remit(partial,'across',0,2000),same),duplicate);
+  await call(remit(box,'initial',5001,0));
   const second=await fund('second');
-  await assert.rejects(call(remit(second,'reused',2000,0),{},'second'),duplicate);
-  await call(remit(partial,'final',0,4001));
+  await assert.rejects(call(remit(second,'reused',5001,0),{},'second'),duplicate);
   const fresh=await call(next(await call({action:'get'}),'again',trip));
-  await assert.rejects(call(remit(fresh,'reuse',1000,0)),duplicate);
+  await assert.rejects(call(remit(fresh,'reuse',5001,0)),duplicate);
+  await assert.rejects(call(remit(fresh,'across',0,5001),same),duplicate);
+  await call(remit(fresh,'final',0,5001));
   assert.equal(rows('driver_remittance_proofs').length,2);
   assert.equal(rows('driver_remittances').length,2);
   assert.equal((await call({action:'get'})).remitted,0);
@@ -161,10 +201,12 @@ test('un servicio simultáneo queda en el ciclo correcto y el saldo se vuelve a 
       assert.equal(current.toDavid,0);
       assert.equal(rows('driver_cashbox_closures').length,1);
     } else {
-      assert.equal(results[1].status,'fulfilled');
+      assert.equal(results[1].status,'rejected');
+      assert.equal(results[1].reason.details.reason,'remittance-amount-below-balance');
       assert.equal(current.cycleId,box.cycleId);
-      assert.equal(current.toDavid,50);
-      assert.equal(current.remitted,50.01);
+      assert.equal(current.toDavid,100.01);
+      assert.equal(current.remitted,0);
+      assert.equal(rows('driver_remittances').length,0);
       assert.equal(rows('driver_cashbox_closures').length,0);
     }
   }

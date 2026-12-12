@@ -3,6 +3,7 @@ const {createHash}=require('node:crypto');
 const {HttpsError}=require('firebase-functions/v2/https');
 
 const METHODS=['deposit','transfer'];
+const proofKinds=row=>METHODS.filter(kind=>row[kind+'Cents']>0);
 const MAX_BYTES=10*1024*1024;
 const validId=id=>typeof id==='string' && id.length>0 && id.length<=128 && id===id.trim() &&
   !/[\u0000-\u001f/\\]/.test(id) && !['.','..'].includes(id);
@@ -89,25 +90,99 @@ async function archive(bucket,uid,command,kind) {
 async function getRemittanceProofs(bucket,uid,command) {
   if (!validId(uid) || !validCommand(command || {})) throw new HttpsError('invalid-argument','Revisá la rendición.');
   const proofs={};
-  for (const kind of METHODS) {
-    if (command[kind+'Cents']>0) proofs[kind]=await withStorageErrors(kind,()=>archive(bucket,uid,command,kind));
+  for (const kind of proofKinds(command)) {
+    proofs[kind]=await withStorageErrors(kind,()=>archive(bucket,uid,command,kind));
   }
   return proofs;
 }
 
+// Older closures have no profile ID or payment split. Check the owners
+// and the entire set of submitted remittances, including legacy partials.
+async function checkedClosure(db,tx,profileId,cycleId) {
+  const ref=db.collection('driver_cashbox_closures').doc(cycleId);
+  const closed=(await tx.get(ref)).data();
+  if (closed?.status!=='closed' || closed.cycleId!==cycleId || !validId(closed.driverUid) ||
+      (closed.driverProfileId!=null && closed.driverProfileId!==profileId))
+    throw new HttpsError('not-found','No encontramos ese cierre del chofer.');
+  const invalid=()=>new HttpsError('failed-precondition','Los comprobantes no coinciden con el cierre.',
+    {reason:'remittance-review-mismatch'});
+  const total=Math.round(closed.remitted*100);
+  if (!Number.isSafeInteger(total) || total<=0 || total/100!==closed.remitted) throw invalid();
+  const {docs}=await tx.get(db.collection('driver_remittances').where('cycleId','==',cycleId));
+  let deposit=0,transfer=0;
+  for (const doc of docs) {
+    const row=doc.data();
+    const upload=row.proofOperationId ?? row.operationId;
+    if (row.driverProfileId!==profileId || row.driverUid!==closed.driverUid || !validKey(upload) ||
+        row.status!=='submitted' || !validCommand(row) || row.amountCents!==row.depositCents+row.transferCents ||
+        sha256(JSON.stringify([row.driverUid,row.operationId]))!==doc.id) throw invalid();
+    for (const method of proofKinds(row)) {
+      const proof=row.proofs?.[method];
+      if (proof?.path!==archivePath(row.driverUid,upload,method) || !validGeneration(proof.generation)) throw invalid();
+    }
+    deposit+=row.depositCents;
+    transfer+=row.transferCents;
+  }
+  if (deposit+transfer!==total || (closed.depositCents!=null && deposit!==closed.depositCents) ||
+      (closed.transferCents!=null && transfer!==closed.transferCents)) throw invalid();
+  return {ref,closed,docs};
+}
+
+// Neither an acceptance nor a rejection can reopen a closed cycle, mutate
+// the payments or debit the current cashbox.
+async function reviewClosure({db,profileId,cycleId,decision,reviewVersion=0,adminUid}) {
+  if (!validKey(cycleId) || !['accepted','rejected'].includes(decision) ||
+      !Number.isSafeInteger(reviewVersion) || reviewVersion<0)
+    throw new HttpsError('invalid-argument','Elegí el cierre y una decisión válida.');
+  return db.runTransaction(async tx=>{
+    const {ref,closed,docs}=await checkedClosure(db,tx,profileId,cycleId);
+    if ((closed.reviewVersion??0)!==reviewVersion)
+      throw new HttpsError('aborted','Cambiaron los comprobantes. Volvé a revisar el cierre.',
+        {reason:'remittance-review-stale'});
+    const result={cycleId,reviewStatus:decision};
+    if (closed.reviewStatus===decision) return result;
+    if (closed.reviewStatus && closed.reviewStatus!=='pending')
+      throw new HttpsError('failed-precondition','Ese cierre ya se resolvió con otra decisión.',
+        {reason:'remittance-already-reviewed',reviewStatus:closed.reviewStatus});
+    const now=Date.now();
+    if (decision==='rejected') {
+      const boxRef=db.collection('driver_cashboxes').doc(closed.driverUid);
+      const box=(await tx.get(boxRef)).data();
+      if (box?.driverUid!==closed.driverUid || (box.driverProfileId && box.driverProfileId!==profileId))
+        throw new HttpsError('failed-precondition','No encontramos la caja actual del chofer.');
+      const corrections=docs.map(doc=>{
+        const {depositCents,transferCents}=doc.data();
+        return {cycleId,remittanceId:doc.id,depositCents,transferCents,closedAtMs:closed.closedAtMs,reviewVersion};
+      });
+      tx.update(boxRef,{proofCorrections:[...(box.proofCorrections||[]),...corrections],
+        sequence:(box.sequence??box.revision)+1,updatedAtMs:now});
+    }
+    tx.update(ref,{reviewStatus:decision,reviewVersion,reviewedByUid:adminUid,reviewedAtMs:now});
+    return result;
+  });
+}
+
 async function adminRemittances({db,bucket,request,assertAdmin}) {
-  await assertAdmin(request);
-  const {action,driverUid:profileId,remittanceId,kind}=request.data || {};
-  if (!validId(profileId) || !['list','proof'].includes(action))
+  const adminUid=await assertAdmin(request);
+  const {action,driverUid:profileId,remittanceId,kind,cycleId,decision,reviewVersion}=request.data || {};
+  if (!validId(profileId) || !['list','proof','review'].includes(action) ||
+      (cycleId!==undefined && !validKey(cycleId)))
     throw new HttpsError('invalid-argument','Elegí un chofer y una acción.');
   const records=db.collection('driver_remittances');
+  if (action==='review') return reviewClosure({db,profileId,cycleId,decision,reviewVersion,adminUid});
   if (action==='list') {
-    const result=await records.where('driverProfileId','==',profileId).get();
+    // Read the revision alongside the exact remittances being displayed.
+    const [result,closure]=cycleId ? await db.runTransaction(tx=>Promise.all([
+      tx.get(records.where('cycleId','==',cycleId)),tx.get(db.collection('driver_cashbox_closures').doc(cycleId))
+    ])) : [await records.where('driverProfileId','==',profileId).get()];
+    const review=closure?.data();
     const items=[];
     for (const doc of result.docs) {
-      const {driverProfileId,status,cycleId,closed,depositCents,transferCents,createdAtMs,driverName}=doc.data();
-      if (driverProfileId!==profileId || status!=='submitted') continue;
-      items.push({id:doc.id,cycleId,status,closed,depositCents,transferCents,createdAtMs,driverName});
+      const {driverProfileId,driverUid,status,cycleId,closed,depositCents,transferCents,createdAtMs,driverName}=doc.data();
+      if (driverProfileId!==profileId || status!=='submitted' ||
+          (review && (review.driverUid!==driverUid || (review.driverProfileId && review.driverProfileId!==profileId)))) continue;
+      items.push({id:doc.id,cycleId,status,closed,depositCents,transferCents,createdAtMs,driverName,
+        ...(review?{reviewVersion:review.reviewVersion??0,reviewStatus:review.reviewStatus||'pending'}:{})});
     }
     items.sort((a,b)=>b.createdAtMs-a.createdAtMs || a.id.localeCompare(b.id));
     return {items};
@@ -117,16 +192,18 @@ async function adminRemittances({db,bucket,request,assertAdmin}) {
   const doc=await records.doc(remittanceId).get();
   const row=doc.data();
   const proof=row?.proofs?.[kind];
-  if (!doc.exists || row.driverProfileId!==profileId || row.status!=='submitted' || !validId(row.driverUid) ||
-      !validCommand(row) || !row[kind+'Cents'] || !proof ||
+  if (!doc.exists || row.driverProfileId!==profileId || (cycleId && row.cycleId!==cycleId) ||
+      row.status!=='submitted' || !validId(row.driverUid) ||
+      !validCommand(row) || !proofKinds(row).includes(kind) || !proof ||
       sha256(JSON.stringify([row.driverUid,row.operationId]))!==remittanceId)
     throw new HttpsError('not-found','No encontramos el comprobante de esa rendición.');
-  const path=archivePath(row.driverUid,row.operationId,kind);
-  if (proof.path!==path || !validGeneration(proof.generation)) invalidProof(kind);
+  const operationId=row.proofOperationId ?? row.operationId;
+  const path=archivePath(row.driverUid,operationId,kind);
+  if (!validKey(operationId) || proof.path!==path || !validGeneration(proof.generation)) invalidProof(kind);
   return withStorageErrors(kind,async()=>{
     const {proof:stored,custom}=await inspect(bucket.file(path,{generation:proof.generation}),path,kind);
     if (Object.keys(stored).some(field=>stored[field]!==proof[field]) ||
-        Object.hasOwn(custom,'firebaseStorageDownloadTokens') || custom.binding!==binding(row.driverUid,row,kind))
+        Object.hasOwn(custom,'firebaseStorageDownloadTokens') || custom.binding!==binding(row.driverUid,{...row,operationId},kind))
       invalidProof(kind);
     const bytes=await readBytes(bucket,stored,kind);
     if (sha256(bytes)!==custom.sha256) invalidProof(kind);
@@ -134,4 +211,4 @@ async function adminRemittances({db,bucket,request,assertAdmin}) {
   });
 }
 
-module.exports={getRemittanceProofs,adminRemittances};
+module.exports={getRemittanceProofs,adminRemittances,checkedClosure,proofKinds};

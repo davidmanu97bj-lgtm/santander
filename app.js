@@ -8,9 +8,10 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261212-rendiciones";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261212-integral";
+import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261212-integral";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-ltz";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-integral";
 import { mountDriverService } from "./driver-service.js?v=20261212-ltz";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -111,13 +112,13 @@ function showAdminClosures(){
   if(!alertsView){
     if(!alertsRequest) {
       const current=()=>user===auth.currentUser && isAdminProfile();
-      const request=import('./closure-alerts.js?v=20261212-rendiciones');
+      const request=import('./closure-alerts.js?v=20261212-integral');
       alertsRequest=request;
       request.then(({createClosureAlerts})=>{
         if(alertsRequest!==request || !current())return;
         alertsView=createClosureAlerts({root:$('closureAlerts'),active:current,
           call:async input=>(await httpsCallable(functions,'closureAlerts')(input)).data,
-          open:uid=>adminWorkspace?.openRemittances(uid)});
+          open:(uid,cycleId)=>adminWorkspace?.openReview(uid,cycleId)});
         showAdminClosures();
       }).catch(()=>{if(alertsRequest===request)alertsRequest=null;});
     }
@@ -127,6 +128,10 @@ function showAdminClosures(){
   if(closureTarget && location.hash==='#cierre='+closureTarget)history.replaceState(null,'',location.pathname+location.search);
   closureTarget=null;
 }
+window.addEventListener('hashchange',()=>{
+  const id=location.hash.match(/^#cierre=([\da-f-]{36})$/i)?.[1];
+  if(id){closureTarget=id;showAdminClosures();}
+});
 navigator.serviceWorker?.addEventListener('message',event=>{
   if(event.data?.type==='open-closure' && /^[a-f0-9-]{36}$/i.test(event.data.id)){
     closureTarget=event.data.id;
@@ -142,7 +147,7 @@ function openDriverCashbox(user, isCurrent) {
       if (!isCurrent() || auth.currentUser?.uid !== user.uid) {
         throw Object.assign(new Error("La sesión cambió."), {code:"functions/unauthenticated"});
       }
-      if (input.action==='remit') {
+      if (input.action==='remit' || input.action==='correctProof') {
         const {depositFile,transferFile,...command}=input;
         for (const [kind,file] of [['deposit',depositFile],['transfer',transferFile]]) {
           if (!command[kind+'Cents']) continue;
@@ -331,6 +336,9 @@ let adminUberClosures = [];
 let adminAllClosures = [];
 let adminDriverCashboxes = [];
 let adminDriverCashboxClosures = [];
+let adminAssignedVehicles = [];
+const phoneDashboard=window.matchMedia('(max-width: 740px), (pointer: coarse) and (max-height: 540px) and (max-width: 980px)');
+const phoneSources=['choferes','driver_cashboxes','driver_cashbox_closures'];
 let adminDebts = [];
 let adminDebtPayments = [];
 let adminAdvances = [];
@@ -3446,11 +3454,17 @@ function unsubscribeAdminDashboard() {
   adminUnsubscribers = [];
   adminDriverCashboxes = [];
   adminDriverCashboxClosures = [];
+  adminAssignedVehicles = [];
   adminSnapshotReady.clear();
 }
 
 function renderAdminDashboardUpdates() {
   if (!auth.currentUser || !isAdminProfile()) return;
+  if(dashboardLoad?.compact){
+    adminWorkspace?.refresh();
+    showAdminClosures();
+    return;
+  }
   const uberEntry = $("adminUberLiquidationBtn");
   if (uberEntry) {
     uberEntry.disabled = !adminDashboardFinancialReady();
@@ -3513,6 +3527,7 @@ function subscribeAdminDashboard() {
     }, err => {
       if (generation !== authGeneration || load !== dashboardLoad) return;
       load.update(collectionName, false, true);
+      if(load.compact)scheduleDashboardRender(renderAdminDashboardUpdates);
       console.error(`Admin snapshot ${collectionName}:`, err);
       const box = $("adminDriverList");
       if (box) box.innerHTML = `<div class="admin-driver-empty error">No se pudieron cargar los datos del administrador.</div>`;
@@ -3523,6 +3538,15 @@ function subscribeAdminDashboard() {
   listen("choferes", null, rows => { adminDrivers = rows; });
   listen("driver_cashboxes", null, rows => { adminDriverCashboxes = rows; });
   listen("driver_cashbox_closures", null, rows => { adminDriverCashboxClosures = rows; });
+  if(load.compact){
+    // The review screen can be used immediately even if the fleet is unavailable.
+    adminUnsubscribers.push(onSnapshot(collection(db,'vehiculos'),snap=>{
+      if(generation!==authGeneration||load!==dashboardLoad)return;
+      adminAssignedVehicles=snap.docs.map(d=>({...d.data(),id:d.id}));
+      scheduleDashboardRender(renderAdminDashboardUpdates);
+    },()=>{}));
+    return;
+  }
   listen(ROOT_COLLECTIONS.payments, normalizePaymentRecord, rows => { adminPayments = rows; });
   listen(ROOT_COLLECTIONS.expenses, normalizeExpenseRecord, rows => { adminExpenses = rows; });
   listen(ROOT_COLLECTIONS.uber, normalizeUberRecord, rows => { adminUberClosures = rows; });
@@ -3977,6 +4001,7 @@ function renderAdminPendingAction(candidate) {
 
 function maybeShowAdminPendingAction() {
   if (!isAdminProfile() || !adminDashboardFinancialReady()) return;
+  if (dashboardLoad?.compact) return;
   const modal = $("adminPendingActionModal");
   if (!modal || !modal.classList.contains("hidden")) return;
   const anotherModalOpen = Array.from(document.querySelectorAll(".modal:not(.hidden)")).some(node => node.id !== "adminPendingActionModal");
@@ -4581,7 +4606,9 @@ onAuthStateChanged(auth, async user => {
   const initialAdmin = isAdminProfile();
   const profileTask = startDriverSession(user, initialAdmin, () => loadProfile(user), () => isCurrent() && signOut(auth));
   const startAdminDashboard = () => {
-    dashboardLoad = createDashboardLoad([...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
+    const compact=typeof phoneDashboard!=='undefined' && phoneDashboard.matches;
+    dashboardLoad = createDashboardLoad(compact?phoneSources:[...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
+    dashboardLoad.compact=compact;
     subscribeAdminDashboard();
   };
   $("operatorName").textContent = `Hola ${currentProfile.displayName || currentProfile.username || user.email?.split("@")[0] || "Chofer"}`;
@@ -4617,11 +4644,28 @@ onAuthStateChanged(auth, async user => {
   if (isAdminProfile()) renderAdminDashboardUpdates();
   else driverCashboxView = openDriverCashbox(user, isCurrent);
   await finishSplash("app");
-  if (isCurrent() && isAdminProfile()) {
+  if (isCurrent() && isAdminProfile() && !dashboardLoad?.compact) {
     if ($("teamRealtimeList")) subscribeTeamRealtimeDashboard();
     if (typeof ensureOpsSalidasBoard === "function") ensureOpsSalidasBoard()?.start();
     refreshArcaBillingStatus();
   }
+});
+
+if(typeof phoneDashboard!=='undefined')phoneDashboard.addEventListener('change',()=>{
+  if(!auth.currentUser || !isAdminProfile() || !dashboardLoad || dashboardLoad.compact===phoneDashboard.matches)return;
+  const compact=phoneDashboard.matches;
+  dashboardLoad=createDashboardLoad(compact?phoneSources:[...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
+  dashboardLoad.compact=compact;
+  subscribeAdminDashboard();
+  if(compact){
+    unsubscribeTeamRealtimeDashboard();
+    dismissAdminPendingAction();
+  }else{
+    if($("teamRealtimeList"))subscribeTeamRealtimeDashboard();
+    if(typeof ensureOpsSalidasBoard==='function')ensureOpsSalidasBoard()?.start();
+    refreshArcaBillingStatus();
+  }
+  renderAdminDashboardUpdates();
 });
 
 document.querySelectorAll("[data-mode]").forEach(btn => {
@@ -7321,17 +7365,27 @@ $("invoicesModal").addEventListener("keydown",event=>{
 
 function adminWorkspaceState() {
   const authorized=Boolean(auth.currentUser&&isAdminProfile()),ready=authorized&&Boolean(dashboardLoad?.complete());
-  if(!authorized||!ready){adminWorkspaceState.cached=null;return {authorized,ready,error:Boolean(dashboardLoad?.errors.size),accounts:[],movements:[],closures:[]};}
+  const compact=Boolean(dashboardLoad?.compact);
+  if(!authorized||!ready){adminWorkspaceState.cached=null;return {authorized,ready,compact,error:Boolean(dashboardLoad?.errors.size),accounts:[],movements:[],closures:[]};}
   // Snapshot arrays are replaced when Firestore changes. Reuse the derived view
   // between clicks; never keep it across a new snapshot, session, or month.
   const month=monthlyChargeMonth();
-  const sources=[auth.currentUser,dashboardLoad,typeof currentProfile==='undefined'?null:currentProfile,month,
+  const sources=[auth.currentUser,dashboardLoad,typeof currentProfile==='undefined'?null:currentProfile,month,compact?adminAssignedVehicles:null,
     adminDrivers,adminPayments,adminExpenses,adminDebts,adminDebtPayments,adminUberClosures,adminAllClosures,adminDriverCashboxes,adminDriverCashboxClosures];
   const cached=adminWorkspaceState.cached;
   if(cached&&sources.every((value,index)=>value===cached.sources[index]))return cached.value;
   const drivers=adminDrivers.filter(d=>!adminDriverIsAdministrator(d));
   const owners=new Map();
   const owner=r=>{if(!owners.has(r))owners.set(r,adminScopedRecordOwner(r,drivers));return owners.get(r);};
+  if(compact){
+    const boxes=new Map(adminDriverCashboxes.map(r=>[owner(r)?.id,r]));
+    const accounts=drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,name:adminDriverLabel(d),
+      vehicle:assignedVehicle(d,adminAssignedVehicles),cashbox:boxes.get(d.id)}));
+    const cashboxClosures=adminDriverCashboxClosures.map(r=>({...r,driverUid:owner(r)?.id||''}));
+    const value={authorized,ready,compact,accounts,cashboxClosures};
+    adminWorkspaceState.cached={sources,value};
+    return value;
+  }
   const name=r=>{const d=owner(r);return d?adminDriverLabel(d):r.driverName||r.operatorName||'Chofer sin identificar';};
   const row=(r,kind,label,method,amount=r.amount)=>({id:r.id,driverUid:owner(r)?.id||'',receiptCycleRecord:r,receiptStatus:r.receiptStatus||'',receiptWaivedByUid:r.receiptWaivedByUid||'',receiptWaivedAtMs:r.receiptWaivedAtMs||0,kind,label,method,amount:Number(amount)||0,time:recordTimestampMs(r),driver:name(r),detail:r.invoiceRequest?.origin&&r.invoiceRequest?.destination?r.invoiceRequest.origin+' → '+r.invoiceRequest.destination:r.detail||r.notes||r.reason||r.expenseLabel||label,proof:recordProofUrl(r)});
   // Keep this view's snapshot when its history is first opened.

@@ -21,15 +21,16 @@ test('el chofer de alquiler entra por la app sin ejecutar el login ni la sesión
   const scripts=[...html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)]
     .map(match=>match[1]).filter(code=>code.includes('isRentalPractice'));
   assert.equal(scripts.length,2);
-  for(const trial of [true,false]){
+  for(const trial of ['alquiler','administracion','']){
     const modules=[];
     const run=new Function('location','URLSearchParams','load',
       'return (async()=>{'+scripts.join('\n').replaceAll('import(','load(')+'})();');
-    await run({search:trial?'?prueba=alquiler':''},URLSearchParams,url=>{
+    await run({search:trial?'?prueba='+trial:''},URLSearchParams,url=>{
       modules.push(url.split('?')[0]);
-      return {openRentalPractice(){modules.push('prueba');}};
+      return {openRentalPractice(){modules.push('prueba');},openAdminPractice(){modules.push('admin');}};
     });
-    assert.deepEqual(modules,trial?['./driver-rental-entry.js','prueba']:['./auth-session.js','./login-entry.js','./app.js']);
+    assert.deepEqual(modules,trial==='administracion'?['./admin-cashbox-practice.js','admin']:
+      trial?['./driver-rental-entry.js','prueba']:['./auth-session.js','./login-entry.js','./app.js']);
   }
 });
 
@@ -205,6 +206,30 @@ test('el aviso indica el chofer y el total rendido sin incluir datos de los comp
   }
 });
 
+test('el cierre y sus correcciones indican los medios usados sin exponer los comprobantes',async()=>{
+  const sw=shell(),cycleId='d1b67e5f-3914-4095-a4f5-76d012156789';
+  let notice,wait;
+  sw.self.registration.showNotification=async(title,options)=>{notice={title,options};};
+  for (const [depositCents,transferCents,corrected,detail] of [
+    [5000000,15000000,false,'Depósito Santander $50.000 · Alias $150.000'],
+    [5000000,15000000,true,'Total $200.000 · Depósito Santander $50.000 · Alias $150.000'],
+    [0,20000000,false,'Alias $200.000'],
+    [20000000,0,false,'Depósito Santander $200.000'],
+    [5000001,14999999,false,'Depósito Santander $50.000,01 · Alias $149.999,99'],
+    [undefined,undefined,true,'Total $200.000'],
+    [0,15000000,false,''],[-1,20000001,false,''],['privado',0,false,'']
+  ]) {
+    const payload={cycleId,driverName:'Gisella',remitted:200000,depositCents,transferCents,corrected,proof:'privado.pdf'};
+    sw.listeners.push({data:{json:()=>payload},waitUntil:p=>{wait=p;}});
+    await wait;
+    assert.equal(notice.title,corrected?'Gisella corrigió sus comprobantes':'Gisella cerró su caja +200.000');
+    assert.equal(notice.options.body,detail ? detail+'\nTocá para revisar los comprobantes.' :
+      'Tocá para revisar el cierre y los comprobantes.');
+    assert.deepEqual(structuredClone(notice.options.data),{id:cycleId});
+    assert.doesNotMatch(JSON.stringify(notice),/privado/);
+  }
+});
+
 test('el aviso real ignora la prueba de alquiler y abre la administración',async()=>{
   const sw=shell();
   const id='5b54431b-c616-455d-a290-e2a081a85d67';
@@ -220,5 +245,13 @@ test('el aviso real ignora la prueba de alquiler y abre la administración',asyn
   assert.deepEqual(events,['real',{type:'open-closure',id}]);
   events.length=0;
   await click([trial]);
+  assert.deepEqual(events,[sw.scope+'index.html#cierre='+id]);
+  events.length=0;
+  const suspended={...live,focus:async()=>{throw new Error('Ventana descartada');}};
+  const other={...live,url:sw.scope+'otro.html'};
+  await click([{...live,url:''},other,{...live,frameType:'nested'},suspended,live]);
+  assert.deepEqual(events,['real',{type:'open-closure',id}]);
+  events.length=0;
+  await click([suspended,trial]);
   assert.deepEqual(events,[sw.scope+'index.html#cierre='+id]);
 });

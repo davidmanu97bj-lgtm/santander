@@ -66,16 +66,23 @@ export function createClosureAlerts({root,call,open,active}) {
   function render() {
     if(!current())return;
     const picked=rows.find(row=>row.id===target||row.cycleId===target);
-    const row=picked||rows[0];
+    // A push can arrive before Firestore. Never fall back to another driver.
+    const row=target?picked:rows[0];
+    if(target&&!row){
+      note.textContent='Buscando el cierre…';
+      note.classList.add('ca-error');
+    }
     last.hidden=!row;
     if(!row)return;
     last.textContent=[row.driverName||'Chofer',dates.format(row.closedAtMs),row.remitted>0?'Ver rendición':'Caja cerrada'].join(' · ');
     last.onclick=async()=>{
       if(!current())return;
-      if(!row.remitted) {
-        note.textContent='Cierre sin rendición de dinero. Podés consultarlo en el historial de caja.';
-      } else if(!row.driverUid || !await open(row.driverUid)) {
+      if(!row.driverUid || !await open(row.driverUid,row.cycleId||row.id)) {
+        note.classList.add('ca-error');
         note.textContent='No se pudo abrir la rendición. Buscá el chofer en Administración.';
+      }else if(note.classList.contains('ca-error')){
+        note.classList.remove('ca-error');
+        note.textContent='';
       }
     };
     if(picked && target) {target='';last.click();}

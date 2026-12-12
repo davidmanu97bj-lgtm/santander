@@ -53,13 +53,13 @@ function remit(box,op) {
   const amount=depositCents+transferCents;
   if (![depositCents,transferCents,amount].every(value=>Number.isSafeInteger(value) && value>=0) || !amount)
     reject('Revisá los importes de la rendición.');
-  if ((depositCents && !op.depositFile?.size) || (transferCents && !op.transferFile?.size))
+  if ((depositCents ? !op.depositFile?.size : op.depositFile) ||
+      (transferCents ? !op.transferFile?.size : op.transferFile))
     reject('Adjuntá un comprobante de prueba por cada medio utilizado.');
   const due=Math.round(box.toDavid*100);
   if (amount>due) reject('La rendición supera el saldo pendiente.','failed-precondition');
-  box.toDavid=(due-amount)/100;
-  box.remitted=(Math.round(box.remitted*100)+amount)/100;
-  return amount===due;
+  if (amount<due) reject('Tenés que rendir el saldo completo. Actualizá la caja.','failed-precondition');
+  return true;
 }
 
 export function createRentalPractice({storage=globalThis.localStorage,now=()=>Date.now()}={}) {
