@@ -48,90 +48,7 @@ textarea { font: inherit; }
 
 button { touch-action: manipulation; }
 
-.splash-screen {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  padding:
-    max(24px, env(safe-area-inset-top))
-    24px
-    max(24px, env(safe-area-inset-bottom));
-  background: #fff;
-  opacity: 1;
-}
-
-.splash-content {
-  width: min(88vw, 650px);
-  display: grid;
-  justify-items: center;
-  gap: 0;
-  text-align: center;
-}
-
-.splash-logo {
-  display: block;
-  width: 100%;
-  max-width: 620px;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 24px rgba(214, 173, 55, .08));
-}
-
-.splash-progress {
-  width: 92px;
-  height: 92px;
-  margin-top: 34px;
-  filter: drop-shadow(0 0 13px rgba(52, 222, 123, .16));
-}
-
-.splash-progress svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  animation: splashSpin .85s linear infinite;
-}
-
 @keyframes splashSpin { to { transform: rotate(360deg); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .splash-progress svg { animation: none; }
-}
-
-.splash-progress-track,
-.splash-progress-arc {
-  fill: none;
-  stroke-width: 8;
-}
-
-.splash-progress-track { stroke: #edf0f3; }
-
-.splash-progress-arc {
-  stroke: #303a49;
-  stroke-linecap: round;
-  stroke-dasharray: 26 74;
-  stroke-dashoffset: 0;
-  transform: rotate(-90deg);
-  transform-origin: 60px 60px;
-}
-
-.splash-content p {
-  margin: 22px 0 0;
-  color: #fff;
-  font-size: clamp(17px, 4.5vw, 22px);
-  font-weight: 850;
-  letter-spacing: .13em;
-}
-
-@media (max-width: 520px) {
-  .splash-content { width: min(86vw, 520px); }
-  .splash-progress { width: 82px; height: 82px; margin-top: 29px; }
-  .splash-content p { margin-top: 19px; }
-}
 
 .login-screen {
   min-height: 100dvh;
@@ -1346,16 +1263,6 @@ a.proof:hover { background: #e3e7f0; }
   color: var(--ink);
   font-size: 13px;
   font-weight: 900;
-}
-
-#closeSettlement {
-  margin: 8px 0;
-  padding: 12px !important;
-  border: 1px solid #f0d37e !important;
-  border-radius: 15px;
-  background: var(--amber-soft);
-  color: #5d4813;
-  font-weight: 850;
 }
 
 .receipt-adjustment {
@@ -4115,282 +4022,6 @@ body {
   font-weight: 950;
 }
 
-#driverDashboard .summary {
-  border-color: #c9d1de;
-}
-
-#driverDashboard .summary .summary-metric {
-  padding: 26px;
-}
-
-#driverDashboard .summary .summary-metric > small,
-#driverDashboard .summary-refund-heading {
-  min-height: 60px;
-}
-
-#driverDashboard .summary small,
-#driverDashboard .summary-refund-heading > small {
-  color: #4c576b;
-  font-size: 12px;
-  font-weight: 950;
-  line-height: 1.28;
-}
-
-#driverDashboard .summary-refund-heading > span {
-  color: #745300;
-  font-size: 10px;
-  font-weight: 950;
-  line-height: 1.2;
-}
-
-#driverDashboard .summary .value,
-#driverDashboard .panel-total,
-#driverDashboard .adjustment strong {
-  font-variant-numeric: tabular-nums;
-}
-
-#driverDashboard .summary .value {
-  margin-top: 7px;
-  font-size: clamp(38px, 5.2vw, 50px);
-  line-height: 1;
-  letter-spacing: -1.5px;
-}
-
-#driverDashboard .summary .summary-when {
-  margin-top: 9px;
-  color: #505b6e;
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1.35;
-}
-
-#driverDashboard .summary-compensate {
-  min-height: 58px;
-  padding: 12px 15px;
-  border-width: 2px;
-  font-size: 13px;
-  line-height: 1.3;
-}
-
-#driverDashboard .money-panel {
-  border-color: #c7cfdd;
-}
-
-#driverDashboard .money-panel .panel-head {
-  padding: 22px;
-}
-
-#driverDashboard .panel-tag {
-  gap: 10px;
-  color: #374154;
-  font-size: 14px;
-  font-weight: 950;
-  letter-spacing: .09em;
-}
-
-#driverDashboard .panel-tag-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-}
-
-#driverDashboard .panel-tag-icon svg {
-  width: 22px;
-  height: 22px;
-  stroke-width: 2.35;
-}
-
-#driverDashboard .workspace > .money-panel .panel-direction,
-#driverDashboard .workspace > .money-panel .panel-direction.is-paying,
-#driverDashboard .workspace > .money-panel .panel-direction.is-hidden-direction {
-  min-height: 44px;
-  height: 44px;
-  margin-top: 9px;
-  font-size: 11px;
-  font-weight: 950;
-  line-height: 1.22;
-}
-
-#driverDashboard .workspace > .money-panel .panel-direction.is-paying {
-  width: 100%;
-  justify-content: center;
-  padding: 9px 12px;
-  border-width: 2px;
-  border-color: #e0b641;
-  background: #fff3c8;
-  color: #694700;
-  text-align: center;
-}
-
-#driverDashboard .panel-direction.is-balanced {
-  color: #465064;
-}
-
-#driverDashboard .workspace > .money-panel .panel-total {
-  min-height: 62px;
-  height: 62px;
-  margin-bottom: 10px;
-  color: #101827;
-  font-size: clamp(36px, 4.2vw, 44px);
-  font-weight: 950;
-  letter-spacing: -1.25px;
-}
-
-#driverDashboard .workspace > .money-panel .adjustment {
-  min-height: 60px;
-  height: 60px;
-  border-top: 1.5px solid #cbd3df;
-  color: #3f495b;
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1.28;
-}
-
-#driverDashboard .workspace > .money-panel .adjustment > span:first-child {
-  font-weight: 800;
-}
-
-#driverDashboard .workspace > .money-panel .adjustment strong {
-  color: #202a3b;
-  font-size: 14px;
-  font-weight: 950;
-}
-
-#driverDashboard .debt-adjustment > span:first-child,
-#driverDashboard .debt-adjustment strong {
-  color: #b4232d;
-}
-
-#driverDashboard .debt-compensation-adjustment > span:first-child,
-#driverDashboard .debt-compensation-adjustment strong,
-#driverDashboard .advance-debt-adjustment,
-#driverDashboard .advance-debt-adjustment strong,
-#driverDashboard .advance-repayment-adjustment,
-#driverDashboard .advance-repayment-adjustment strong {
-  color: #765500;
-}
-
-#driverDashboard .panel-action-stack {
-  grid-template-rows: repeat(2, 62px);
-  gap: 11px;
-  padding-top: 15px;
-}
-
-#driverDashboard .panel-action-stack .collect,
-#driverDashboard .panel-action-stack .panel-action,
-#driverDashboard .panel-action-stack .panel-secondary-action {
-  grid-template-columns: 38px minmax(0, 1fr) 38px;
-  height: 62px;
-  min-height: 62px;
-  max-height: 62px;
-  padding: 0 15px !important;
-  border-width: 2px;
-  border-radius: 17px;
-  font-size: 14px;
-  font-weight: 950;
-}
-
-#driverDashboard .panel-action-stack .collect .collect-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  font-size: 23px;
-  font-weight: 950;
-}
-
-#driverDashboard .collect.tone-cash {
-  border-color: #83c9a5;
-  background: #e8f6ee;
-  color: #096637;
-}
-
-#driverDashboard .collect.tone-digital {
-  border-color: #aaa8ff;
-  background: #efefff;
-  color: #3834c8;
-}
-
-#driverDashboard .collect.tone-uber {
-  border-color: #dfc568;
-  background: #fff6d9;
-  color: #674b00;
-}
-
-#driverDashboard .collect.tone-expense {
-  border-color: #e9a2a7;
-  background: #fff0f1;
-  color: #a9212b;
-}
-
-#driverDashboard .panel-body {
-  padding: 15px;
-}
-
-#driverDashboard .records-heading {
-  color: #434d60;
-  font-size: 12px;
-  font-weight: 950;
-}
-
-#driverDashboard .records-heading b {
-  min-width: 30px;
-  height: 30px;
-  color: #293448;
-  font-size: 12px;
-}
-
-#driverDashboard .empty {
-  color: #5b6576;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-#driverDashboard .receipt-copy strong,
-#driverDashboard .expense-main strong {
-  color: #202a3b;
-  font-size: 13px;
-}
-
-#driverDashboard .receipt-copy small,
-#driverDashboard .expense-main small,
-#driverDashboard .receipt-footer {
-  color: #505b6d;
-  font-size: 11px;
-}
-
-#driverDashboard .receipt .amount,
-#driverDashboard .expense-amount {
-  color: #202a3b;
-  font-size: 14px;
-}
-
-#driverDashboard .proof {
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid #c7cfda;
-  color: #263247;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-#driverDashboard .action-request-box h3 {
-  font-size: 18px;
-}
-
-#driverDashboard .action-request-box p {
-  color: #505b6d;
-  font-size: 13px;
-  font-weight: 650;
-}
-
-#driverDashboard .close-btn,
-#driverDashboard .advance-btn {
-  min-height: 54px;
-  padding: 13px 22px;
-  font-size: 14px;
-  font-weight: 950;
-}
-
 @media (max-width: 760px) {
   .operator-greeting {
     max-width: 126px;
@@ -4405,223 +4036,12 @@ body {
     min-height: 48px;
     font-size: 13px;
   }
-
-  #driverDashboard .summary .summary-metric {
-    padding: 18px 13px;
-  }
-
-  #driverDashboard .summary .summary-metric > small,
-  #driverDashboard .summary-refund-heading {
-    min-height: 66px;
-  }
-
-  #driverDashboard .summary small,
-  #driverDashboard .summary-refund-heading > small {
-    font-size: 10.5px;
-    letter-spacing: .055em;
-  }
-
-  #driverDashboard .summary-refund-heading > span {
-    font-size: 8.5px;
-    letter-spacing: .075em;
-  }
-
-  #driverDashboard .summary .value {
-    margin-top: 6px;
-    font-size: 31px;
-    letter-spacing: -1px;
-  }
-
-  #driverDashboard .summary .summary-when {
-    margin-top: 8px;
-    font-size: 11px;
-    line-height: 1.35;
-  }
-
-  #driverDashboard .summary-compensate {
-    min-height: 64px;
-    margin-top: 12px;
-    padding: 10px;
-    font-size: 11px;
-  }
-
-  #driverDashboard .money-panel .panel-head {
-    padding: 15px 11px;
-  }
-
-  #driverDashboard .panel-tag {
-    gap: 7px;
-    font-size: 12px;
-    letter-spacing: .055em;
-  }
-
-  #driverDashboard .panel-tag-icon {
-    width: 34px;
-    height: 34px;
-  }
-
-  #driverDashboard .panel-tag-icon svg {
-    width: 20px;
-    height: 20px;
-  }
-
-  #driverDashboard .workspace > .money-panel .panel-direction,
-  #driverDashboard .workspace > .money-panel .panel-direction.is-paying,
-  #driverDashboard .workspace > .money-panel .panel-direction.is-hidden-direction {
-    min-height: 50px;
-    height: 50px;
-    margin-top: 8px;
-    font-size: 9.5px;
-    line-height: 1.25;
-  }
-
-  #driverDashboard .workspace > .money-panel .panel-direction.is-paying {
-    padding: 7px 8px;
-  }
-
-  #driverDashboard .workspace > .money-panel .panel-total {
-    min-height: 58px;
-    height: 58px;
-    margin-bottom: 9px;
-    font-size: 28px;
-    letter-spacing: -.9px;
-  }
-
-  #driverDashboard .workspace > .money-panel .adjustment {
-    min-height: 56px;
-    height: 56px;
-    font-size: 11px;
-    line-height: 1.22;
-  }
-
-  #driverDashboard .workspace > .money-panel .adjustment strong {
-    font-size: 12.5px;
-  }
-
-  #driverDashboard .panel-action-stack {
-    grid-template-rows: repeat(2, 60px);
-    gap: 9px;
-    padding-top: 13px;
-  }
-
-  #driverDashboard .panel-action-stack .collect,
-  #driverDashboard .panel-action-stack .panel-action,
-  #driverDashboard .panel-action-stack .panel-secondary-action {
-    grid-template-columns: 32px minmax(0, 1fr) 32px;
-    height: 60px;
-    min-height: 60px;
-    max-height: 60px;
-    gap: 6px;
-    padding: 0 9px !important;
-    border-radius: 15px;
-    font-size: 12px;
-    line-height: 1.15;
-  }
-
-  #driverDashboard .panel-action-stack .collect .collect-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    font-size: 21px;
-  }
-
-  #driverDashboard .panel-action-stack .collect > span:not(.collect-icon) {
-    white-space: normal;
-  }
-
-  #driverDashboard .panel-body {
-    padding: 10px;
-  }
-
-  #driverDashboard .records-heading {
-    font-size: 10px;
-  }
-
-  #driverDashboard .records-heading b {
-    min-width: 25px;
-    height: 25px;
-    font-size: 10px;
-  }
-
-  #driverDashboard .empty {
-    font-size: 11px;
-  }
-
-  #driverDashboard .proof-list {
-    grid-auto-rows: 166px;
-  }
-
-  #driverDashboard .proof-list .receipt,
-  #driverDashboard .proof-list .uber-receipt,
-  #driverDashboard .proof-list .expense-item {
-    height: 166px !important;
-    min-height: 166px !important;
-    max-height: 166px !important;
-  }
-
-  #driverDashboard .receipt-copy strong,
-  #driverDashboard .expense-main strong {
-    font-size: 11.5px;
-  }
-
-  #driverDashboard .receipt-copy small,
-  #driverDashboard .expense-main small,
-  #driverDashboard .receipt-footer {
-    font-size: 9.5px;
-  }
-
-  #driverDashboard .receipt .amount,
-  #driverDashboard .expense-amount {
-    font-size: 12px;
-  }
-
-  #driverDashboard .proof {
-    min-height: 38px;
-    font-size: 10px;
-  }
-
-  #driverDashboard .action-request-box h3 {
-    font-size: 17px;
-  }
-
-  #driverDashboard .action-request-box p {
-    font-size: 12px;
-  }
-
-  #driverDashboard .close-btn,
-  #driverDashboard .advance-btn {
-    min-height: 56px;
-    width: 100%;
-    font-size: 13px;
-  }
 }
 
 @media (max-width: 380px) {
   .operator-greeting {
     max-width: 96px;
     font-size: 12px;
-  }
-
-  #driverDashboard .summary .value {
-    font-size: 28px;
-  }
-
-  #driverDashboard .workspace > .money-panel .panel-total {
-    font-size: 25px;
-  }
-
-  #driverDashboard .workspace > .money-panel .adjustment {
-    font-size: 10.5px;
-  }
-
-  #driverDashboard .workspace > .money-panel .adjustment strong {
-    font-size: 11.5px;
-  }
-
-  #driverDashboard .panel-action-stack .collect,
-  #driverDashboard .panel-action-stack .panel-action,
-  #driverDashboard .panel-action-stack .panel-secondary-action {
-    font-size: 11px;
   }
 }
 
@@ -4630,43 +4050,9 @@ body {
     --muted: #343d4e;
     --line: #aeb8c7;
   }
-
-  #driverDashboard .money-panel,
-  #driverDashboard .summary-compensate,
-  #driverDashboard .panel-action-stack .collect {
-    border-width: 2px;
-  }
 }
 
 /* === EXPLORA v68 · gasto 50% automático + confirmación visual === */
-#driverDashboard .summary-expense-total {
-  display: flex;
-  width: 100%;
-  min-height: 58px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 13px;
-  padding: 12px 15px;
-  border: 2px solid #e5cfd1;
-  border-radius: 14px;
-  background: #fff7f7;
-  color: #8f2028;
-  font-variant-numeric: tabular-nums;
-}
-
-#driverDashboard .summary-expense-total span {
-  font-size: 13px;
-  font-weight: 950;
-  line-height: 1.2;
-}
-
-#driverDashboard .summary-expense-total strong {
-  flex: 0 0 auto;
-  font-size: 16px;
-  font-weight: 950;
-  letter-spacing: -.3px;
-}
 
 .expense-success-modal {
   z-index: 80;
@@ -4904,14 +4290,6 @@ body {
 .expense-success-done:focus-visible { outline: 4px solid rgba(11, 94, 183, .22); outline-offset: 3px; }
 
 @media (max-width: 620px) {
-  #driverDashboard .summary-expense-total {
-    min-height: 64px;
-    margin-top: 12px;
-    padding: 10px;
-  }
-
-  #driverDashboard .summary-expense-total span { font-size: 11px; }
-  #driverDashboard .summary-expense-total strong { font-size: 13px; }
 
   .expense-success-modal {
     place-items: center;
@@ -4956,7 +4334,6 @@ body {
 }
 
 @media (prefers-contrast: more) {
-  #driverDashboard .summary-expense-total,
   .expense-success-breakdown,
   .expense-success-balance,
   .expense-success-impact,
@@ -4968,189 +4345,8 @@ body {
 /* === EXPLORA v69 · resumen superior compacto ===
    Las dos tarjetas superiores muestran únicamente título + total y tienen
    la misma altura visual, con menos espacio vertical. */
-#driverDashboard .summary .summary-metric {
-  justify-content: center;
-  padding: 18px 24px;
-}
-
-#driverDashboard .summary .summary-metric > small {
-  min-height: 24px;
-  align-items: flex-end;
-}
-
-#driverDashboard .summary .value {
-  margin-top: 5px;
-}
-
-@media (max-width: 620px) {
-  #driverDashboard .summary .summary-metric {
-    padding: 14px 13px;
-  }
-
-  #driverDashboard .summary .summary-metric > small {
-    min-height: 22px;
-  }
-
-  #driverDashboard .summary .value {
-    margin-top: 4px;
-  }
-}
 
 /* === EXPLORA v71 · Main unificado + confirmación previa === */
-#driverDashboard .unified-workspace {
-  display: block;
-}
-
-#driverDashboard .unified-finance-card {
-  width: 100%;
-  height: auto;
-  border-radius: 28px;
-}
-
-#driverDashboard .unified-finance-card .unified-finance-head {
-  display: block;
-  min-height: 0;
-  padding: 24px 26px 26px;
-  text-align: left;
-}
-
-#driverDashboard .unified-finance-card .panel-tag {
-  display: inline-flex;
-  font-size: 15px;
-}
-
-#driverDashboard .unified-finance-card .panel-tag-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-}
-
-#driverDashboard .unified-finance-card .panel-tag-icon svg {
-  width: 25px;
-  height: 25px;
-}
-
-#driverDashboard .unified-finance-card #settlementDirection,
-#driverDashboard .unified-finance-card #settlementDirection.is-paying,
-#driverDashboard .unified-finance-card #settlementDirection.is-balanced {
-  display: flex;
-  visibility: visible;
-  width: min(100%, 640px);
-  min-height: 48px;
-  height: auto;
-  align-items: center;
-  justify-content: center;
-  margin: 12px auto 0;
-  padding: 10px 18px;
-  border: 2px solid #e0b641;
-  border-radius: 999px;
-  background: #fff6d9;
-  color: #694700;
-  font-size: 13px;
-  font-weight: 950;
-  letter-spacing: .055em;
-  line-height: 1.2;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-#driverDashboard .unified-finance-card #settlementDirection.is-balanced {
-  border-color: #cbd3df;
-  background: #f5f7fa;
-  color: #465064;
-}
-
-#driverDashboard .unified-finance-card #settlementTotal {
-  display: flex;
-  min-height: 84px;
-  height: auto;
-  align-items: center;
-  justify-content: center;
-  margin: 4px 0 10px;
-  font-size: clamp(48px, 7vw, 72px);
-  letter-spacing: -2.4px;
-  text-align: center;
-}
-
-#driverDashboard .unified-action-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, 70px);
-  gap: 12px;
-  margin: 0;
-  padding: 10px 0 0;
-}
-
-#driverDashboard .unified-action-grid .collect,
-#driverDashboard .unified-action-grid .panel-action,
-#driverDashboard .unified-action-grid .panel-secondary-action {
-  display: grid;
-  width: 100%;
-  height: 70px;
-  min-height: 70px;
-  max-height: 70px;
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  margin: 0;
-  padding: 0 18px !important;
-  text-align: left;
-}
-
-#driverDashboard .unified-action-grid .collect::after {
-  display: none !important;
-}
-
-#driverDashboard .unified-action-grid .collect > span:not(.collect-icon) {
-  overflow: visible;
-  white-space: normal;
-}
-
-#driverDashboard .unified-receipts-body {
-  display: block;
-  min-height: 0;
-  padding: 18px;
-}
-
-#driverDashboard .unified-proof-list {
-  display: grid;
-  min-height: 0;
-  grid-template-columns: 1fr;
-  grid-auto-rows: auto;
-  gap: 10px;
-}
-
-#driverDashboard .unified-proof-list .receipt,
-#driverDashboard .unified-proof-list .uber-receipt,
-#driverDashboard .unified-proof-list .expense-item {
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  margin: 0;
-  padding: 15px;
-}
-
-#driverDashboard .unified-proof-list .receipt-main {
-  min-height: 54px;
-}
-
-#driverDashboard .unified-proof-list .receipt-copy strong {
-  white-space: normal;
-}
-
-#driverDashboard .receipt-cashbox {
-  border-color: #d8c57e;
-  background: #fffdf5;
-}
-
-#driverDashboard .receipt-cashbox .receipt-icon {
-  background: #fff1bd;
-  color: #765500;
-}
-
-#driverDashboard .receipt-cashbox .amount {
-  color: #765500;
-}
 
 .receipts-toggle {
   display: flex;
@@ -5225,108 +4421,6 @@ body {
 }
 
 @media (max-width: 620px) {
-  #driverDashboard .unified-finance-card {
-    border-radius: 22px;
-  }
-
-  #driverDashboard .unified-finance-card .unified-finance-head {
-    min-height: 0;
-    padding: 16px 14px 18px;
-  }
-
-  #driverDashboard .unified-finance-card .panel-tag {
-    font-size: 13px;
-  }
-
-  #driverDashboard .unified-finance-card .panel-tag-icon {
-    width: 38px;
-    height: 38px;
-  }
-
-  #driverDashboard .unified-finance-card #settlementDirection,
-  #driverDashboard .unified-finance-card #settlementDirection.is-paying,
-  #driverDashboard .unified-finance-card #settlementDirection.is-balanced {
-    min-height: 45px;
-    height: auto;
-    margin-top: 11px;
-    padding: 9px 12px;
-    font-size: 11px;
-  }
-
-  #driverDashboard .unified-finance-card #settlementTotal {
-    min-height: 74px;
-    height: auto;
-    margin: 3px 0 7px;
-    font-size: clamp(42px, 12vw, 58px);
-    letter-spacing: -2px;
-  }
-
-  #driverDashboard .unified-action-grid {
-    grid-template-rows: repeat(2, 64px);
-    gap: 9px;
-    padding-top: 6px;
-  }
-
-  #driverDashboard .unified-action-grid .collect,
-  #driverDashboard .unified-action-grid .panel-action,
-  #driverDashboard .unified-action-grid .panel-secondary-action {
-    height: 64px;
-    min-height: 64px;
-    max-height: 64px;
-    grid-template-columns: 34px minmax(0, 1fr);
-    gap: 8px;
-    padding: 0 10px !important;
-    border-radius: 15px;
-    font-size: 12px;
-    line-height: 1.12;
-  }
-
-  #driverDashboard .unified-action-grid .collect .collect-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    font-size: 22px;
-  }
-
-  #driverDashboard .unified-receipts-body {
-    padding: 12px;
-  }
-
-  #driverDashboard .unified-proof-list {
-    grid-auto-rows: auto;
-  }
-
-  #driverDashboard .unified-proof-list .receipt,
-  #driverDashboard .unified-proof-list .uber-receipt,
-  #driverDashboard .unified-proof-list .expense-item {
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    padding: 12px;
-  }
-
-  #driverDashboard .unified-proof-list .receipt-main {
-    grid-template-columns: 38px minmax(0, 1fr) auto;
-    gap: 9px;
-  }
-
-  #driverDashboard .unified-proof-list .receipt-icon {
-    width: 38px;
-    height: 38px;
-  }
-
-  #driverDashboard .unified-proof-list .receipt-copy strong {
-    font-size: 12px;
-  }
-
-  #driverDashboard .unified-proof-list .receipt-copy small,
-  #driverDashboard .unified-proof-list .receipt-footer {
-    font-size: 10px;
-  }
-
-  #driverDashboard .unified-proof-list .receipt .amount {
-    font-size: 12px;
-  }
 
   .operation-preview-modal .operation-preview-actions {
     grid-template-columns: 1fr;
@@ -5490,119 +4584,9 @@ body {
 
 
 /* v71.6 — Comprobantes con el mismo tono transparente de la operación. */
-#driverDashboard .unified-proof-list .receipt.receipt-tone-cash {
-  border-color: rgba(22, 137, 75, .24) !important;
-  background: rgba(22, 137, 75, .09) !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-cash .receipt-icon,
-#driverDashboard .unified-proof-list .receipt.receipt-tone-cash .proof {
-  background: rgba(22, 137, 75, .12) !important;
-  color: #117743 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-cash .amount {
-  color: #117743 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-cash .receipt-footer {
-  border-top-color: rgba(22, 137, 75, .16);
-}
-
-#driverDashboard .unified-proof-list .receipt.receipt-tone-digital {
-  border-color: rgba(79, 76, 245, .23) !important;
-  background: rgba(79, 76, 245, .08) !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-digital .receipt-icon,
-#driverDashboard .unified-proof-list .receipt.receipt-tone-digital .proof {
-  background: rgba(79, 76, 245, .11) !important;
-  color: #4643d8 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-digital .amount {
-  color: #4643d8 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-digital .receipt-footer {
-  border-top-color: rgba(79, 76, 245, .15);
-}
-
-#driverDashboard .unified-proof-list .receipt.receipt-tone-uber {
-  border-color: rgba(166, 119, 0, .22) !important;
-  background: rgba(246, 206, 78, .13) !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-uber .receipt-icon,
-#driverDashboard .unified-proof-list .receipt.receipt-tone-uber .proof {
-  background: rgba(198, 145, 5, .13) !important;
-  color: #715200 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-uber .amount {
-  color: #715200 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-uber .receipt-footer {
-  border-top-color: rgba(166, 119, 0, .16);
-}
-
-#driverDashboard .unified-proof-list .receipt.receipt-tone-expense {
-  border-color: rgba(198, 47, 53, .20) !important;
-  background: rgba(198, 47, 53, .07) !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-expense .receipt-icon,
-#driverDashboard .unified-proof-list .receipt.receipt-tone-expense .proof {
-  background: rgba(198, 47, 53, .10) !important;
-  color: #b52b31 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-expense .amount {
-  color: #b52b31 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-expense .receipt-footer {
-  border-top-color: rgba(198, 47, 53, .14);
-}
-
-#driverDashboard .unified-proof-list .receipt.receipt-tone-other {
-  border-color: rgba(119, 128, 149, .22) !important;
-  background: rgba(119, 128, 149, .08) !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-other .receipt-icon,
-#driverDashboard .unified-proof-list .receipt.receipt-tone-other .proof {
-  background: rgba(119, 128, 149, .12) !important;
-  color: #596274 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-other .amount {
-  color: #596274 !important;
-}
-#driverDashboard .unified-proof-list .receipt.receipt-tone-other .receipt-footer {
-  border-top-color: rgba(119, 128, 149, .15);
-}
 
 
 /* v71.7 — Estado de liquidación claro para chofer */
-#driverDashboard .unified-finance-card #settlementDirection.is-driver-owes {
-  position: relative;
-  overflow: hidden;
-  border-color: rgba(211, 47, 47, .52);
-  background: linear-gradient(135deg, rgba(255, 239, 239, .98), rgba(255, 220, 220, .78));
-  color: #a51f1f;
-  box-shadow: 0 0 0 0 rgba(211, 47, 47, .28), 0 8px 22px rgba(165, 31, 31, .10);
-  animation: driverOwesAttentionPulse 1.85s ease-in-out infinite;
-}
-
-#driverDashboard .unified-finance-card #settlementDirection.is-explora-owes {
-  position: relative;
-  overflow: hidden;
-  border-color: rgba(31, 157, 91, .52);
-  background: linear-gradient(135deg, rgba(237, 255, 245, .98), rgba(211, 246, 226, .80));
-  color: #14753f;
-  box-shadow: 0 0 0 0 rgba(31, 157, 91, .28), 0 8px 22px rgba(20, 117, 63, .10);
-  animation: exploraOwesAttentionPulse 1.85s ease-in-out infinite;
-}
-
-#driverDashboard .unified-finance-card #settlementDirection.is-driver-owes::after,
-#driverDashboard .unified-finance-card #settlementDirection.is-explora-owes::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 42%;
-  transform: translateX(-150%) skewX(-18deg);
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.82), transparent);
-  animation: payerAttentionShine 2.8s ease-in-out infinite;
-  pointer-events: none;
-}
 
 @keyframes driverOwesAttentionPulse {
   0%, 100% {
@@ -5623,65 +4607,6 @@ body {
   50% {
     transform: scale(1.025);
     box-shadow: 0 0 0 7px rgba(31, 157, 91, 0), 0 10px 28px rgba(20, 117, 63, .17);
-  }
-}
-
-#driverDashboard .unified-finance-card .settlement-difference-hint {
-  width: min(100%, 640px);
-  margin: -2px auto 12px;
-  padding: 9px 13px;
-  border: 1px solid #dfe4ec;
-  border-radius: 14px;
-  background: rgba(247, 249, 252, .92);
-  color: #566074;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1.35;
-  text-align: center;
-}
-
-#driverDashboard .unified-finance-card .settlement-difference-hint.is-driver-owes {
-  border-color: rgba(211, 47, 47, .22);
-  background: rgba(255, 239, 239, .70);
-  color: #8f2525;
-}
-
-#driverDashboard .unified-finance-card .settlement-difference-hint.is-explora-owes {
-  border-color: rgba(31, 157, 91, .22);
-  background: rgba(237, 255, 245, .75);
-  color: #176f41;
-}
-
-#driverDashboard .unified-finance-card .settlement-difference-hint.is-balanced {
-  border-color: #dfe4ec;
-  background: rgba(247, 249, 252, .92);
-  color: #657084;
-}
-
-@media (max-width: 620px) {
-  #driverDashboard .unified-finance-card #settlementDirection.is-driver-owes,
-  #driverDashboard .unified-finance-card #settlementDirection.is-explora-owes {
-    min-height: 45px;
-    height: auto;
-    margin-top: 11px;
-    padding: 9px 12px;
-    font-size: 11px;
-  }
-
-  #driverDashboard .unified-finance-card .settlement-difference-hint {
-    margin: -1px auto 9px;
-    padding: 8px 10px;
-    border-radius: 12px;
-    font-size: 11px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #driverDashboard .unified-finance-card #settlementDirection.is-driver-owes,
-  #driverDashboard .unified-finance-card #settlementDirection.is-explora-owes,
-  #driverDashboard .unified-finance-card #settlementDirection.is-driver-owes::after,
-  #driverDashboard .unified-finance-card #settlementDirection.is-explora-owes::after {
-    animation: none !important;
   }
 }
 
@@ -6086,58 +5011,6 @@ body.driver-debt-modal-open {
 }
 
 /* v76.1 — Comprobantes compactos: miniatura visible y paginación progresiva. */
-#driverDashboard .unified-proof-list .receipt-footer {
-  min-height: 76px;
-}
-
-#driverDashboard .receipt-proof-thumb,
-#driverDashboard .receipt-proof-file {
-  width: 72px;
-  height: 72px;
-  flex: 0 0 72px;
-  border: 1px solid rgba(76, 87, 106, .18);
-  border-radius: 11px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, .78);
-  text-decoration: none;
-}
-
-#driverDashboard .receipt-proof-thumb {
-  display: block;
-}
-
-#driverDashboard .receipt-proof-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: #fff;
-}
-
-#driverDashboard .receipt-proof-file {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #4c576a;
-  font-size: 9px;
-  font-weight: 950;
-  letter-spacing: .04em;
-}
-
-@media (max-width: 620px) {
-  #driverDashboard .receipt-proof-thumb,
-  #driverDashboard .receipt-proof-file {
-    width: 68px;
-    height: 68px;
-    flex-basis: 68px;
-    border-radius: 10px;
-  }
-
-  #driverDashboard .unified-proof-list .receipt-footer {
-    min-height: 72px;
-    gap: 10px;
-  }
-}
 
 /* =========================================================
    EXPLORA v76.3 — Comprobantes grandes + visor interno
@@ -6150,47 +5023,6 @@ body.proof-image-viewer-open {
 }
 
 /* Dentro de cada comprobante: fecha arriba + foto grande debajo. */
-#driverDashboard .unified-proof-list .receipt-footer {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 10px;
-}
-
-#driverDashboard .receipt-proof-thumb {
-  display: flex;
-  width: 100%;
-  height: clamp(210px, 48vw, 300px);
-  min-height: 210px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  border: 1px solid rgba(76, 87, 106, .16);
-  border-radius: 16px;
-  overflow: hidden;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(18, 30, 51, .06);
-  cursor: zoom-in;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-
-#driverDashboard .receipt-proof-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-  background: #fff;
-}
-
-#driverDashboard .receipt-proof-thumb:active {
-  transform: scale(.995);
-}
 
 /* La foto del aviso de deuda también se amplía dentro de la app. */
 .driver-debt-confirmation-proof {
@@ -6268,16 +5100,6 @@ body.proof-image-viewer-open {
 }
 
 @media (max-width: 620px) {
-  #driverDashboard .unified-proof-list .receipt-footer {
-    gap: 9px;
-  }
-
-  #driverDashboard .receipt-proof-thumb {
-    width: 100%;
-    height: clamp(205px, 58vw, 260px);
-    min-height: 205px;
-    border-radius: 14px;
-  }
 
   .proof-image-viewer {
     padding:
@@ -6302,13 +5124,6 @@ body.proof-image-viewer-open {
     width: 46px;
     height: 46px;
     font-size: 32px;
-  }
-}
-
-@media (max-width: 370px) {
-  #driverDashboard .receipt-proof-thumb {
-    height: clamp(190px, 60vw, 230px);
-    min-height: 190px;
   }
 }
 
@@ -6982,7 +5797,6 @@ body.proof-image-viewer-open {
 .driver-empty > span { display: grid; place-items: center; width: 48px; height: 48px; background: #e7f8f2; color: #149872; border-radius: 50%; font-size: 26px; }
 .driver-empty strong { color: #253667; font-size: 17px; }
 .driver-empty p { margin: 0; font-size: 13px; }
-#driverDashboard #receiptsToggle { width: 100%; padding: 14px; margin: 12px 0 0; border: 1px solid #e5ebf5; border-radius: 14px; color: #5777ae; background: #fff; font-size: 13px; }
 .driver-advice { margin-top: 18px; color: #7787a6; font-size: 12px; }
 .driver-advice > summary { padding: 10px 0; cursor: pointer; }
 .driver-advice #settlementDifferenceHint { margin: 5px 0; color: #657699; line-height: 1.5; }
@@ -6993,10 +5807,10 @@ body.proof-image-viewer-open {
 .driver-view button:focus-visible, .driver-view select:focus-visible, .driver-view summary:focus-visible { outline: 3px solid #408ff5; outline-offset: 3px; }
 
 /* Cobros: pantalla de revisión y preparación fiscal. */
-body:has(:is(#chargeModal, #managementModal, #expenseModal, #uberModal):not(.hidden)) { overflow:hidden; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) { --charge-accent:#009b61; --charge-tint:#e3f7ef; --charge-ink:#10164c; --charge-muted:#64779f; background:#f5faff; overflow-y:auto; align-items:flex-start; padding:24px 16px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal)[data-tone="digital"] { --charge-accent:#1177ef; --charge-tint:#e5efff; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-screen-card { width:100%; max-width:780px; margin:0 auto; padding:12px 0 32px; border:0; box-shadow:none; background:transparent; max-height:none; overflow:visible; color:var(--charge-ink); }
+body:has(:is(#chargeModal, #expenseModal, #uberModal):not(.hidden)) { overflow:hidden; }
+:is(#chargeModal, #expenseModal, #uberModal) { --charge-accent:#009b61; --charge-tint:#e3f7ef; --charge-ink:#10164c; --charge-muted:#64779f; background:#f5faff; overflow-y:auto; align-items:flex-start; padding:24px 16px; }
+:is(#chargeModal, #expenseModal, #uberModal)[data-tone="digital"] { --charge-accent:#1177ef; --charge-tint:#e5efff; }
+:is(#chargeModal, #expenseModal, #uberModal) .charge-screen-card { width:100%; max-width:780px; margin:0 auto; padding:12px 0 32px; border:0; box-shadow:none; background:transparent; max-height:none; overflow:visible; color:var(--charge-ink); }
 .charge-brand { display:flex; flex-direction:column; margin:0 0 22px; }
 .charge-brand strong { color:#10164c; font-size:24px; letter-spacing:-.7px; }
 .charge-brand span { color:#64779f; font-size:14px; }
@@ -7007,13 +5821,13 @@ body:has(:is(#chargeModal, #managementModal, #expenseModal, #uberModal):not(.hid
 .charge-icon { display:grid; place-items:center; width:76px; height:76px; flex-shrink:0; background:var(--charge-tint); color:var(--charge-accent); border-radius:24px; }
 .charge-icon svg { width:40px; height:40px; fill:none; stroke:currentColor; stroke-width:2; }
 :is(#chargeForm, #managementForm, #expenseForm) { display:grid; gap:14px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel { margin:0; padding:20px; background:white; border:1px solid #e3eaf4; border-radius:19px; box-shadow:0 5px 18px #152d6110; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) h3, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel > label { display:block; color:#10164c; margin:0 0 14px; font-size:20px; font-weight:700; letter-spacing:-.4px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:where(:not(.money-input)), :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select { color:#10164c; background:#f9fbff; border:1px solid #ccd8ed; border-radius:10px; width:100%; min-width:0; font:inherit; padding:12px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:where(:not(.money-input)):focus, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select:focus { outline:none; border-color:#929aa7; box-shadow:0 2px 5px rgba(15,23,42,.06); }
+:is(#chargeModal, #expenseModal, #uberModal) .charge-panel { margin:0; padding:20px; background:white; border:1px solid #e3eaf4; border-radius:19px; box-shadow:0 5px 18px #152d6110; }
+:is(#chargeModal, #expenseModal, #uberModal) h3, :is(#chargeModal, #expenseModal, #uberModal) .charge-panel > label { display:block; color:#10164c; margin:0 0 14px; font-size:20px; font-weight:700; letter-spacing:-.4px; }
+:is(#chargeModal, #expenseModal, #uberModal) input:where(:not(.money-input)), :is(#chargeModal, #expenseModal, #uberModal) select { color:#10164c; background:#f9fbff; border:1px solid #ccd8ed; border-radius:10px; width:100%; min-width:0; font:inherit; padding:12px; }
+:is(#chargeModal, #expenseModal, #uberModal) input:where(:not(.money-input)):focus, :is(#chargeModal, #expenseModal, #uberModal) select:focus { outline:none; border-color:#929aa7; box-shadow:0 2px 5px rgba(15,23,42,.06); }
 .charge-two-columns { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-trip .field { margin-bottom:12px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-trip label { color:#64779f; font-size:13px; }
+:is(#chargeModal, #expenseModal, #uberModal) .charge-trip .field { margin-bottom:12px; }
+:is(#chargeModal, #expenseModal, #uberModal) .charge-trip label { color:#64779f; font-size:13px; }
 .charge-extra summary { color:var(--charge-accent); cursor:pointer; font-size:14px; padding:8px 0; }
 .charge-extra[open] summary { margin-bottom:12px; }
 .charge-breakdown > div, .charge-invoice-total { display:flex; justify-content:space-between; gap:16px; padding:11px 0; border-bottom:1px solid #edf1f8; color:#64779f; }
@@ -7024,30 +5838,30 @@ body:has(:is(#chargeModal, #managementModal, #expenseModal, #uberModal):not(.hid
 .charge-account > div + div { border-left:1px solid #d8e1f2; }
 .charge-account span, .charge-account small { color:#64779f; font-size:13px; line-height:1.3; }
 .charge-account strong { font-size:22px; color:#10164c; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .positive { color:#00993d; } :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .negative { color:#e62632; }
+:is(#chargeModal, #expenseModal, #uberModal) .positive { color:#00993d; } :is(#chargeModal, #expenseModal, #uberModal) .negative { color:#e62632; }
 .charge-fiscal-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-fiscal-heading h3 { margin:0; }
+:is(#chargeModal, #expenseModal, #uberModal) .charge-fiscal-heading h3 { margin:0; }
 .charge-fiscal-heading > span { font-size:11px; color:#6a5918; border-radius:20px; background:#fff4cb; padding:5px 9px; }
 .charge-fiscal p { color:#64779f; font-size:14px; margin:12px 0 0; }
 .charge-fiscal small { display:block; color:#64779f; font-size:12px; line-height:1.5; margin-top:10px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .modal-actions { display:grid; grid-template-columns:auto 1fr; gap:12px; margin:0; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) :is(#saveChargeBtn, #managementConfirm, #saveExpenseBtn) { background:var(--charge-accent); color:white; font-size:20px; min-height:60px; border:0; border-radius:15px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .photo-source-picker { border:1px dashed #c4d6f1; padding:14px; border-radius:12px; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .photo-source-action { color:var(--charge-accent); background:var(--charge-tint); border:0; }
+:is(#chargeModal, #expenseModal, #uberModal) .modal-actions { display:grid; grid-template-columns:auto 1fr; gap:12px; margin:0; }
+:is(#chargeModal, #expenseModal, #uberModal) :is(#saveChargeBtn, #saveExpenseBtn) { background:var(--charge-accent); color:white; font-size:20px; min-height:60px; border:0; border-radius:15px; }
+:is(#chargeModal, #expenseModal, #uberModal) .photo-source-picker { border:1px dashed #c4d6f1; padding:14px; border-radius:12px; }
+:is(#chargeModal, #expenseModal, #uberModal) .photo-source-action { color:var(--charge-accent); background:var(--charge-tint); border:0; }
 @media(max-width:600px) {
-  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) { padding:16px 14px; }
+  :is(#chargeModal, #expenseModal, #uberModal) { padding:16px 14px; }
   .charge-heading { gap:12px; margin:14px 0 20px; }
   .charge-heading h2 { font-size:25px; }
   .charge-heading p { font-size:13px; line-height:1.4; }
   .charge-icon { width:57px; height:57px; border-radius:17px; }
   .charge-icon svg { width:31px; height:31px; }
-  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel { padding:15px; border-radius:16px; }
-  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) h3, :is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-panel > label { font-size:18px; }
+  :is(#chargeModal, #expenseModal, #uberModal) .charge-panel { padding:15px; border-radius:16px; }
+  :is(#chargeModal, #expenseModal, #uberModal) h3, :is(#chargeModal, #expenseModal, #uberModal) .charge-panel > label { font-size:18px; }
   .charge-two-columns { gap:10px; }
   .charge-account strong { font-size:17px; overflow-wrap:anywhere; }
   .charge-account span, .charge-account small { font-size:11px; }
   .charge-breakdown > div { font-size:14px; }
-  :is(#chargeModal, #managementModal, #expenseModal, #uberModal) input:where(:not(.money-input)), :is(#chargeModal, #managementModal, #expenseModal, #uberModal) select { font-size:16px; }
+  :is(#chargeModal, #expenseModal, #uberModal) input:where(:not(.money-input)), :is(#chargeModal, #expenseModal, #uberModal) select { font-size:16px; }
 }
 
 /* Cobros y gastos: cada paso queda completo en el alto del teléfono.
@@ -7169,41 +5983,9 @@ body:has(#invoicesModal:not(.hidden)) { overflow:hidden; }
   .invoice-number { text-align:left; }
 }
 .charge-invoice-toggle { display:flex; align-items:center; gap:10px; cursor:pointer; font-size:14px; margin:16px 0; }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) .charge-invoice-toggle input { width:18px; height:18px; flex:0 0 18px; accent-color:var(--charge-accent); }
-
-#managementChoices { display:grid; gap:16px; }
-#managementModal { color:#10164c; }
-#managementModal .charge-money-input { display:flex; align-items:center; gap:8px; }
-#managementAmount { font-size:36px; font-weight:700; width:100%; }
-
-#managementTitle { font-size:32px; margin:18px 0; }
-#managementModal .hidden { display:none; }
-
-.management-action { display:flex; align-items:center; gap:18px; width:100%; padding:24px; background:#fff; border:1px solid #e3eaf4; border-radius:22px; box-shadow:0 6px 22px #152d610d; text-align:left; cursor:pointer; color:#10164c; transition:transform .15s,box-shadow .15s; }
-.management-action:hover { transform:translateY(-2px); box-shadow:0 10px 28px #152d611a; }
-.management-action:focus-visible { outline:3px solid #1177ef; outline-offset:3px; }
-.management-action-icon { display:grid; place-items:center; flex:0 0 58px; height:58px; border-radius:18px; background:#e5efff; color:#1177ef; }
-.management-collect .management-action-icon { background:#e3f7ef; color:#009b61; }
-.management-action-icon svg { width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; }
-.management-action-copy { display:grid; gap:6px; flex:1; }
-.management-action-copy strong { font-size:21px; letter-spacing:-.4px; }
-.management-action-copy small { color:#64779f; font-size:14px; }
-.management-chevron { font-size:30px; color:#90a0bd; }
-@media(max-width:480px) { .management-action { padding:18px; gap:12px; } .management-action-copy strong { font-size:18px; } .management-action-copy small { font-size:12px; } }
-@media(prefers-reduced-motion:reduce) { .management-action { transition:none; } }
+:is(#chargeModal, #expenseModal, #uberModal) .charge-invoice-toggle input { width:18px; height:18px; flex:0 0 18px; accent-color:var(--charge-accent); }
 
 /* Accesos secundarios retirados de la vista del conductor. */
-#driverDashboard .driver-other-actions { display:none; }
-
-#managementModal .photo-source-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-#managementModal .photo-source-action { display:flex; align-items:center; gap:12px; padding:18px; min-height:90px; border:1px solid #dce6f4; border-radius:16px; background:#fff; color:#10164c; text-align:left; box-shadow:0 3px 12px #152d6109; }
-#managementModal .photo-source-action svg { width:28px; height:28px; flex-shrink:0; fill:none; stroke:var(--charge-accent); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-#managementModal .photo-source-action span { flex:1; font-size:16px; font-weight:650; }
-#managementModal .photo-source-action small { display:block; margin-top:5px; font-size:12px; font-weight:400; color:#64779f; }
-#managementModal .photo-source-action b { font-size:24px; color:#90a0bd; }
-#managementModal .photo-source-action:hover { border-color:var(--charge-accent); background:var(--charge-tint); }
-#managementModal .photo-source-action:focus-visible { outline:2px solid var(--charge-accent); outline-offset:3px; }
-@media(max-width:520px) { #managementModal .photo-source-actions { grid-template-columns:1fr; } }
 
 
 #expenseModal { --charge-accent:#f66b16; --charge-tint:#fff0e6; }
@@ -7293,9 +6075,6 @@ body:has(#invoicesModal:not(.hidden)) { overflow:hidden; }
 /* One original wordmark, framed without changing its artwork. */
 .explora-wordmark { position:relative; display:block; aspect-ratio:1849 / 538; overflow:hidden; flex-shrink:0; }
 .explora-wordmark > img { position:absolute; left:-1.731%; top:-27.138%; width:105.03%; max-width:none; height:auto; display:block; user-select:none; -webkit-user-drag:none; }
-.explora-wordmark.splash-logo { width:min(78vw,380px); filter:none; }
-.splash-progress { width:44px; height:44px; margin-top:32px; filter:none; }
-.splash-content p { color:#687180; font-size:13px; font-weight:500; letter-spacing:.02em; margin-top:16px; }
 .driver-brand-logo { width:240px; max-width:100%; }
 .charge-brand-logo { width:210px; max-width:100%; }
 .topbar-logo { width:100%; }
@@ -7345,7 +6124,7 @@ body:has(#invoicesModal:not(.hidden)) { overflow:hidden; }
 }
 .modal { padding-top:calc(16px + var(--app-safe-top)); }
 .modal > .modal-card { max-height:calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom) - 48px); }
-:is(#chargeModal, #managementModal, #expenseModal, #uberModal) {
+:is(#chargeModal, #expenseModal, #uberModal) {
   padding-top:calc(24px + var(--app-safe-top));
   padding-bottom:calc(24px + var(--app-safe-bottom));
   padding-left:max(16px,var(--app-safe-left));

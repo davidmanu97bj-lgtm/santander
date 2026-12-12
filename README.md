@@ -4,8 +4,7 @@ Fuente del código: https://github.com/davidmanu97bj-lgtm/santander.
 Backend y Hosting de producción: `explora-control-operativo`.
 
 La aplicación actual empieza en `index.html`, carga `app.js` y `styles.css`, y usa
-`manifest.json` y `service-worker.js`. El código segmentado antiguo se conserva;
-sus pruebas de contrato no significan que esos archivos estén en la web publicada.
+`manifest.json` y `service-worker.js`. El paquete solo incluye los recursos vigentes definidos en tools/project.mjs.
 
 ## Trabajar desde Codex o Work
 
@@ -26,15 +25,7 @@ de cero. El proyecto raíz no necesita dependencias npm para estas comprobacione
 `npm run test:unit` ejecuta solamente las pruebas; `npm run test:release` usa las
 mismas comprobaciones completas que `npm test`.
 
-Se consolidaron las pruebas de Functions en `functions/tests/`: las dos copias
-idénticas y la suite antigua de saldo en `functions/test/` fueron reemplazadas por
-los contratos actuales (50% + 5% de caja chica, sin reiniciar el histórico al cerrar).
-Los cálculos de la aplicación y el backend no se cambiaron. La vista previa se
-prueba ejecutando sus funciones puras reales, sin conectar Firebase.
-
-Los antiguos comandos `test:mileage` y `test:admin-production` apuntaban a archivos
-inexistentes y ya no se ofrecen. Las pruebas automáticas no certifican por sí solas
-el login, permisos de Firebase o una operación real de negocio.
+Las pruebas de caja se ejecutan con datos simulados. Para revisar la interfaz móvil, instalá las dependencias de la raíz y ejecutá `node tests/driver-cashbox-browser.mjs` con Chromium.
 
 ## Revisar e integrar
 

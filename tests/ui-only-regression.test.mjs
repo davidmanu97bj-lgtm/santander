@@ -25,7 +25,12 @@ test('regresión: formularios originales y cierre único aprobado',()=>{
  }
 });
 test('regresión: archivos protegidos y excepciones documentadas de reconstrucción',()=>{
- for(const [file,expected] of Object.entries(baseline.protectedFiles))assert.equal(hash(fs.readFileSync(new URL('../'+file,import.meta.url))),expectedHash('protectedFiles',file,expected),file);
+ for(const [file,expected] of Object.entries(baseline.protectedFiles)) {
+  const target=new URL('../'+file,import.meta.url);
+  const approvedHash=expectedHash('protectedFiles',file,expected);
+  if(approvedHash===null) assert.equal(fs.existsSync(target),false,file);
+  else assert.equal(hash(fs.readFileSync(target)),approvedHash,file);
+ }
 });
 test('solo UI: sin saldo confirmado, sin nuevas funciones financieras, sin activación',()=>{
  for(const term of ['financial-store.js','settlement-ledger','driver_settlement_accounts','activateSettlementAccount','Saldos seguros']) {

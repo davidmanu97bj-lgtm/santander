@@ -239,6 +239,7 @@ try {
     await page.setViewportSize({width,height:330});
     const suggestions=cb('destinationMatches');
     await suggestions.getByRole('option').first().waitFor();
+    await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--explora-visible-height')==='330px');
     assert.ok((await suggestions.boundingBox()).height<=135,'Las sugerencias dejan espacio al teclado');
     await cb('destinationMatches').getByRole('option',{name:/Terminal de Ómnibus de Puerto Iguazú.*catálogo/}).click();
     await expectText('km','20,2 km · Catálogo local');
@@ -337,11 +338,11 @@ try {
   await historyCard.scrollIntoViewIfNeeded();
   await cb('historyList').getByText('Gasto · Otro',{exact:true}).waitFor();
   assert.ok(await historyCard.evaluate(card=>{
-    const key=document.querySelector('[data-expense-category="otro"]');
-    const shadow=getComputedStyle(key).boxShadow;
-    return shadow!=='none' && getComputedStyle(card.querySelector('.cb-history-day')).boxShadow!=='none' &&
-      [...card.querySelectorAll('li')].every(row=>getComputedStyle(row).boxShadow===shadow);
-  }),'Movimientos debe compartir el relieve de los botones de gasto');
+    const rows=[...card.querySelectorAll('li')];
+    return getComputedStyle(card.querySelector('.cb-history-day')).boxShadow!=='none' &&
+      rows.every(row=>getComputedStyle(row).boxShadow==='none' && row.querySelector('span.cb-history-description') &&
+        !row.querySelector('button,a,[role="button"],[tabindex],[aria-expanded]'));
+  }),'Solo las fechas tienen relieve y las filas son de lectura');
   assert.equal(await cb('historyList').getByRole('listitem').count(),2);
   const originalViewport=page.viewportSize();
   for (const viewport of [{width:320,height:568},{width:390,height:844},
@@ -352,7 +353,7 @@ try {
       const bounds=card.getBoundingClientRect(), rows=[...card.querySelectorAll('li')];
       return bounds.left>=0 && bounds.right<=innerWidth && card.scrollWidth<=card.clientWidth+1 &&
         rows.length===2 && rows.every(row=>{
-          const [time,label,amount]=[...row.querySelectorAll('time,button,strong')].map(el=>el.getBoundingClientRect());
+          const [time,label,amount]=[...row.querySelectorAll('time,.cb-history-description,strong')].map(el=>el.getBoundingClientRect());
           return bounds.left<=time.left && time.right<=label.left+1 && label.right<=amount.left+1 &&
             Math.max(time.top,label.top,amount.top)<Math.min(time.bottom,label.bottom,amount.bottom) &&
             amount.right<=bounds.right && row.scrollWidth<=row.clientWidth+1;
@@ -538,14 +539,14 @@ try {
   await page.getByRole('button',{name:'Cerrar caja $5.000',exact:true}).waitFor({state:'visible'});
   assert.equal(await cb('balance').locator('svg').isVisible(),true);
 
-  // Another phone can be reading an expanded movement when the driver closes the box.
+  // Another phone can read the list while the driver closes the box.
   const history=second.locator('[data-cb="historyCard"]');
   const rows=history.getByRole('listitem');
   await history.scrollIntoViewIfNeeded();
-  await rows.filter({hasText:'62.341'}).getByRole('button',{name:'Gasto · Seguro',exact:true}).tap();
-  const detail=history.locator('[data-cb="historyDetail"]');
-  assert.equal(await detail.isVisible(),true);
-  assert.equal(await detail.evaluate(el=>el.closest('li')?.querySelector('button')?.getAttribute('aria-expanded')),'true');
+  const insurance=rows.filter({hasText:'62.341'}).getByText('Gasto · Seguro',{exact:true});
+  await insurance.tap();
+  assert.equal(await rows.locator('button').count(),0);
+  assert.equal(await history.locator('[data-cb="historyDetail"]').count(),0);
   assert.equal(await second.locator('dialog[open]').count(),0);
   assert.equal(await cb('close').isVisible(),false);
   await expenses(10000);
@@ -559,7 +560,6 @@ try {
   await history.scrollIntoViewIfNeeded();
   await history.getByText('Todavía no hay movimientos.',{exact:true}).waitFor();
   assert.equal(await rows.count(),0);
-  assert.equal(await detail.isVisible(),false);
   for (const [category] of monthlyExpenses) await expectMonthlyState(category,true);
 
   await expenses(7833);

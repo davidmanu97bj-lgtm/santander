@@ -285,7 +285,7 @@ export function driverServiceFields(snapshot, amount, selected, distanceKm, rece
 // The card can enter the viewport before the box loads, or after several
 // changes. Read only the latest confirmed cycle and keep the list across scrolls.
 export function createHistoryCard({refs,call,active,online,description,
-  loadModule=retry=>import('./driver-cashbox-history.js?v=20261212-ltz'+retry)}) {
+  loadModule=retry=>import('./driver-cashbox-history.js?v=20261212-liviana'+retry)}) {
   let snapshot,view,modulePromise,offlineQueue,visible=false,phase='idle',epoch=0,failures=0;
   function status(message='',busy=false,failed=false) {
     refs.historyStatus.textContent=message;
@@ -298,9 +298,6 @@ export function createHistoryCard({refs,call,active,online,description,
     epoch++;
     phase='idle';
     view=offlineQueue=null;
-    refs.historyDetail.hidden=true;
-    refs.historyDetail.textContent='';
-    refs.historyCard.append(refs.historyDetail);
     refs.historyList.replaceChildren();
     refs.historyScroll.scrollTop=0;
     status();
@@ -369,8 +366,7 @@ export function createHistoryCard({refs,call,active,online,description,
   return {
     render,dispose:clear,
     older:()=>view?.older(),
-    retry:()=>{ if (view) view.retry(); else if (phase==='failed') void start(); },
-    showDetail:target=>view?.showDetail(target)
+    retry:()=>{ if (view) view.retry(); else if (phase==='failed') void start(); }
   };
 }
 
@@ -915,7 +911,6 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   });
   bind(refs.moreHistory,'click',()=>historyCard.older());
   bind(refs.retryHistory,'click',()=>historyCard.retry());
-  bind(refs.historyList,'click',event=>historyCard.showDetail(event.target));
   let remittance,openingRemittance=false;
   bind(refs.balance,'click',()=>openPayment(null,refs.balance));
   async function openPayment(correction,opener) {

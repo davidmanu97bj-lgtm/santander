@@ -18,7 +18,7 @@ function shortDestination(destination,country) {
 export function createHistoryView({refs,call,isOpen,canRefresh=()=>true,acceptHistoryCycle,snapshot}) {
   let items = [], nextCursor = null, failedCursor = null;
   let loading = false, refreshQueued = false;
-  let observed = snapshot, selectedId = null;
+  let observed = snapshot;
 
   function controls(message,busy=false,failed=false) {
     refs.historyStatus.textContent = message;
@@ -29,29 +29,16 @@ export function createHistoryView({refs,call,isOpen,canRefresh=()=>true,acceptHi
     refs.moreHistory.disabled = busy;
   }
 
-  function renderDetail(button) {
-    selectedId = button?.parentElement.dataset.movementId ?? null;
-    refs.historyDetail.hidden = !button;
-    (button?.parentElement || refs.historyCard).append(refs.historyDetail);
-    refs.historyDetail.textContent = button?.title || '';
-  }
-
   function rowFor(item) {
     const row = document.createElement('li');
-    row.dataset.movementId = item.id;
     const time = document.createElement('time');
     time.dateTime = new Date(item.createdAtMs).toISOString();
     time.textContent = timeFormat.format(item.createdAtMs);
-    const description = document.createElement('button');
-    description.type = 'button';
+    const description = document.createElement('span');
     description.className = 'cb-history-description';
     const label = item.category === 'licencia' && item.description === 'Licencia' ? 'Habilitación' : item.description;
     const fullDescription = item.kind === 'expense' && label !== 'Gasto' ? 'Gasto · '+label : label;
     description.textContent = item.destination ? shortDestination(item.destination,item.destinationCountry) : fullDescription;
-    description.title = fullDescription;
-    description.setAttribute('aria-label',fullDescription);
-    description.setAttribute('aria-controls',refs.historyDetail.id);
-    description.setAttribute('aria-expanded',String(item.id === selectedId));
     const amount = document.createElement('strong');
     amount.className = 'cb-history-amount';
     if (typeof item.amount === 'number') {
@@ -100,13 +87,10 @@ export function createHistoryView({refs,call,isOpen,canRefresh=()=>true,acceptHi
         item.description === items[i].description && item.destination === items[i].destination && item.destinationCountry === items[i].destinationCountry)) return;
     const scroller = refs.historyScroll;
     const oldContentHeight = scroller.scrollHeight, oldPosition = scroller.scrollTop;
-    const focused = document.activeElement?.closest('[data-movement-id]')?.dataset.movementId;
     refs.historyList.replaceChildren();
     items = merged;
     appendRows(items);
-    if (selectedId) renderDetail(refs.historyList.querySelector('[aria-expanded="true"]'));
     if (oldPosition > 0 && overlaps) scroller.scrollTop = oldPosition + scroller.scrollHeight - oldContentHeight;
-    if (focused) refs.historyList.querySelector('[data-movement-id="'+CSS.escape(focused)+'"] button')?.focus({preventScroll:true});
   }
 
   async function load(cursor=null) {
@@ -142,13 +126,6 @@ export function createHistoryView({refs,call,isOpen,canRefresh=()=>true,acceptHi
         (current.sequence ?? current.revision) !== (observed.sequence ?? observed.revision);
       observed = current;
       if (changed || (refreshQueued && !loading)) void load();
-    },
-    showDetail(target) {
-      const button = target.closest('.cb-history-description');
-      if (!button) return;
-      refs.historyList.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded','false');
-      renderDetail(button.parentElement.dataset.movementId === selectedId ? null : button);
-      button.setAttribute('aria-expanded',String(selectedId !== null));
     }
   };
 }

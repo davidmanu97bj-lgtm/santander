@@ -92,7 +92,7 @@ test('una primera visita en línea alcanza para volver a abrir la caja sin red',
   assert.equal(sw.state.claimed, true);
   assert.deepEqual(sw.removed, ['explora-shell:' + sw.scope + ':old']);
   const saved = [...sw.files.keys()];
-  const unused = new Set(['service-worker.js','admin-digital-expense.js','assets/explora-logo.png','assets/explora-logo-login.png']);
+  const unused = new Set(['service-worker.js']);
   for (const file of HOSTING_FILES.filter(item => !unused.has(item))) {
     assert.ok(saved.some(href => href.split('?')[0] === sw.scope + file), file);
     if (!/\.(?:html|m?js)$/.test(file)) continue;
