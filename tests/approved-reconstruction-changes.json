@@ -230,8 +230,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "c98f98a1007523936643d94ec1dee397c59e39778349cc6a7af821cf5afbc294",
-      "reason": "Recibe avisos de cierre sin exponer montos ni nombres, lleva a Administracion y conserva los archivos publicos para iniciar sin conexion."
+      "hash": "ef7411ff93d4f43cc4ad4175545c5d4d593136e7d507e5520328a711b1a3e28f",
+      "reason": "Actualiza la versión de la caché para conservar el diseño blanco del chofer sin conexión. Mantiene intactos los avisos de cierre y los movimientos pendientes."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

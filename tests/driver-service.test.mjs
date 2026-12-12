@@ -4,6 +4,15 @@ import {readFileSync} from 'node:fs';
 import {buildCar} from '../driver-cruze.js';
 import {mountDriverService} from '../driver-service.js';
 
+test('la caja y sus diálogos conservan el fondo blanco en modo oscuro del teléfono',()=>{
+  const css=['driver-studio','driver-remittance','driver-service','driver-cashbox-ui']
+    .map(name=>readFileSync(new URL('../'+name+'.css',import.meta.url),'utf8')).join('\n');
+  assert.match(css,/#driverCashbox\s*\{\s*color-scheme:\s*only light;/);
+  assert.match(css,/--cb-face:\s*#fff;/);
+  assert.doesNotMatch(css,/prefers-color-scheme:\s*dark|color-scheme:\s*dark|filter:\s*invert\(1\)/i);
+  assert.match(css,/\.cb-secondary\[data-paid\]\s*\{[^}]+var\(--cb-sub\)/);
+});
+
 test('el Cruze tiene una malla finita con índices de 16 bits y matrícula visible',()=>{
   const {vertices,indices}=buildCar();
   assert.ok(vertices.length/10>10000 && vertices.length/10<65536);
