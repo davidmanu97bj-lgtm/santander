@@ -27,6 +27,7 @@ try {
   await page.route('**/*',route => route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
   const cb = name => page.locator('[data-cb="'+name+'"]');
   const expenseDialog = cb('expenseDialog');
+  const historyCard = cb('historyCard');
   let historyImports=0;
   page.on('request',request=>{if(new URL(request.url()).pathname.endsWith('/driver-cashbox-history.js')) historyImports++;});
   await page.addInitScript(()=>{
@@ -36,7 +37,10 @@ try {
       if (url!=='/__preview__/api' || JSON.parse(options.body).input?.action!=='history') return fetchNormally(url,options);
       window.historyRequests++;
       const response=await fetchNormally(url,options);
-      if (window.historyRequests===1) await new Promise(resolve=>{window.releaseHistory=resolve;});
+      if (window.holdNextHistory) {
+        window.holdNextHistory=false;
+        await new Promise(resolve=>{window.releaseHistory=resolve;});
+      }
       return response;
     };
   });
@@ -52,9 +56,9 @@ try {
   await page.waitForFunction(()=>{const rect=document.querySelector('#pass').getBoundingClientRect();return rect.top>=0 && rect.bottom<=visualViewport.height+visualViewport.offsetTop;});
   await page.evaluate(()=>{delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'));});
   await page.setViewportSize({width:page.viewportSize().width,height:310});
+  await page.evaluate(()=>{window.holdNextHistory=true;});
   await page.locator('#loginBtn').click();
   const width=iphone?390:360;
-  await page.setViewportSize({width,height:iphone?844:800});
   await cb('expenses').waitFor({state:'visible'});
   assert.equal(await cb('editExpenses').count(),0);
   async function expectText(name, expected) {
@@ -77,8 +81,9 @@ try {
             parseFloat(root.style.getPropertyValue('--explora-keyboard-inset'))===0;
         },height,{timeout:6000});
         await page.evaluate(()=>{window.scrollTo(0,0);});
-        const layout=await cb('openHistory').evaluate(button=>{
-          const root=button.closest('#driverCashbox'), rect=button.getBoundingClientRect();
+        const layout=await historyCard.evaluate(card=>{
+          const root=card.closest('#driverCashbox'), title=card.querySelector('h2');
+          const rect=title.getBoundingClientRect();
           const first=root.querySelector('.cb-header').getBoundingClientRect();
           const totals=[...root.querySelectorAll('.cb-wallet .cb-row')].map(row=>{
             const label=row.querySelector('span').getBoundingClientRect(), amount=row.querySelector('strong');
@@ -101,7 +106,8 @@ try {
             screenBottom:visualViewport.offsetTop+visualViewport.height,expensesAbove:expenses.every(el=>el.bottom<=rect.top),
             count:expenses.length,minHeight:Math.min(...expenses.map(el=>el.height)),monthly,groups,
             overflowX:doc.scrollWidth-doc.clientWidth,overflowY:doc.scrollHeight-doc.clientHeight,
-            accessible:button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))};
+            historyBelow:card.getBoundingClientRect().bottom+parseFloat(getComputedStyle(root.parentElement).paddingBottom),
+            accessible:title.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))};
         });
         const size=width+'×'+height;
         assert.equal(layout.count,7,'Deben verse los tres gastos diarios y los cuatro mensuales en '+size);
@@ -119,9 +125,11 @@ try {
           aligned(habilitacion.x,seguro.x) && aligned(habilitacion.width,seguro.width),
           'Habilitación debe quedar debajo de Seguro con el mismo ancho en '+size);
         assert.ok(layout.minHeight>=44,'Altura mínima de los gastos en '+size+': '+layout.minHeight);
-        assert.deepEqual([layout.overflowX,layout.overflowY],[0,0],'Desborde horizontal o vertical en '+size);
+        assert.equal(layout.overflowX,0,'Desborde horizontal en '+size);
+        assert.ok(layout.overflowY<=Math.max(0,layout.historyBelow-layout.screenBottom)+2,
+          'Solo el contenido de Movimientos puede requerir desplazamiento en '+size);
         assert.ok(layout.top>=layout.screenTop-1 && layout.bottom<=layout.screenBottom+1 &&
-          layout.expensesAbove && layout.accessible,'Caja completa desde arriba en '+size+': '+JSON.stringify(layout));
+          layout.expensesAbove && layout.accessible,'Caja, gastos y título de Movimientos desde arriba en '+size+': '+JSON.stringify(layout));
       }
     } finally {
       await previewBanner.evaluate((el,hidden)=>{el.hidden=hidden;},wasHidden);
@@ -171,7 +179,30 @@ try {
   }
   await expectText('net','$0');
   await expectShareHidden();
+  // A short viewport keeps the list off screen. Load it on first exposure, never by opening a dialog.
+  await page.evaluate(()=>window.scrollTo(0,0));
+  assert.ok(await historyCard.evaluate(el=>el.getBoundingClientRect().top>visualViewport.height));
+  assert.equal(historyImports,0);
+  assert.equal(await page.evaluate(()=>window.historyRequests),0);
+  assert.equal(await historyCard.getByRole('heading',{name:'Movimientos',level:2,exact:true}).count(),1);
+  assert.equal(await historyCard.locator('dialog').count(),0);
+  assert.equal(await cb('openHistory').count(),0);
+  await historyCard.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>typeof window.releaseHistory==='function');
+  assert.equal(await cb('historyStatus').innerText(),'Buscando movimientos');
+  assert.equal(await cb('historySpinner').isVisible(),true);
+  assert.notEqual(await cb('historySpinner').evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.equal(await page.locator('#cbOpenService').isEnabled(),true);
+  await page.evaluate(()=>window.releaseHistory());
+  await expectText('historyStatus','Todavía no hay movimientos.');
+  assert.equal(await cb('historySpinner').isVisible(),false);
+  assert.equal(await page.evaluate(()=>window.historyRequests),1);
+  assert.equal(historyImports,1);
+  await page.setViewportSize({width,height:iphone?844:800});
   await expectCashboxFits();
+  assert.equal(await page.locator('#cbCarMotion, #driverCashbox .cb-rotate').count(),0);
+  assert.equal(await page.locator('#driverCashbox .cb-car-caption').innerText(),'Cruze AB893QO');
   assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
   assert.equal(await cb('expenseEntryAmount').isVisible(),false);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'salida.png'),fullPage:true});
@@ -290,20 +321,20 @@ try {
   await cb('serviceNotice').waitFor({state:'hidden',timeout:5500});
   assert.equal(await cb('destinationField').isVisible(),false);
   await expectCashboxFits();
+  await historyCard.scrollIntoViewIfNeeded();
+  await cb('historyList').getByText(/^\+\$\s*50\.000$/).waitFor();
   await expenses(10000);
   await otherShows('driverShare','$20.000');
-  assert.equal(historyImports,0);
-  assert.equal(await page.evaluate(()=>window.historyRequests),0);
-  await cb('openHistory').tap();
-  await page.waitForFunction(()=>typeof window.releaseHistory==='function');
-  assert.equal(await cb('historyStatus').innerText(),'Buscando movimientos');
-  assert.equal(await cb('historyDialog').getByRole('button',{name:'Volver'}).isVisible(),true);
-  await page.evaluate(()=>window.releaseHistory());
+  await historyCard.scrollIntoViewIfNeeded();
   await cb('historyList').getByText('Gasto · Otro',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.historyRequests),1);
+  assert.equal(await cb('historyList').getByRole('listitem').count(),2);
+  assert.equal(await cb('historyList').getByRole('listitem').evaluateAll(rows=>rows.every(row=>{
+    const [time,label,amount]=[...row.querySelectorAll('time,button,strong')].map(el=>el.getBoundingClientRect());
+    return time.right<=label.left+1 && label.right<=amount.left+1 &&
+      Math.max(time.top,label.top,amount.top)<Math.min(time.bottom,label.bottom,amount.bottom) &&
+      amount.right<=innerWidth && row.scrollWidth<=row.clientWidth+1;
+  })),true,'Hora, descripción e importe deben leerse en una sola fila');
   assert.equal(historyImports,1);
-  await cb('closeHistory').tap();
-  await cb('historyDialog').waitFor({state:'hidden'});
   await expectText('direction','Rendir:');
   await expectText('driverShare','$20.000');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -355,7 +386,7 @@ try {
   const monthlyButtons=cb('monthlyExpenseOptions').locator('button');
   const cards=page.locator('#driverCashbox .cb-card');
   const backgrounds=await cards.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).backgroundColor));
-  assert.ok(backgrounds.length>=3 && backgrounds.every(color=>color==='rgb(24, 38, 43)'));
+  assert.ok(backgrounds.length>=3 && backgrounds.every(color=>color==='rgb(255, 255, 255)'));
   assert.deepEqual(await monthlyButtons.evaluateAll(buttons=>buttons.map(el=>el.dataset.expenseCategory)),
     monthlyExpenses.map(([category])=>category));
   const expenseAppearance=button=>button.evaluate(el=>{
@@ -376,7 +407,7 @@ try {
     assert.equal(appearance.radius,neutral.radius);
     if (paid) {
       const [r,g,b]=appearance.background.match(/[\d.]+/g).map(Number);
-      assert.ok(g>r && g>b && g<100,'Fondo verde oscuro para '+category);
+      assert.ok(g>r && g>b && r>210,'Fondo verde claro para '+category);
     } else assert.deepEqual(appearance,neutral,'Mismo diseño mensual en '+category);
     const check=button.locator('.cb-expense-check');
     assert.equal(await check.isVisible(),paid);
@@ -467,14 +498,15 @@ try {
   await expectText('driverShare','$5.000');
   assert.equal(await cb('balance').locator('svg').isVisible(),true);
 
-  // Another phone can have Movimientos open when the driver closes the box.
-  const history=second.locator('[data-cb="historyDialog"]');
-  const openHistory=second.getByRole('button',{name:'Movimientos',exact:true});
+  // Another phone can be reading an expanded movement when the driver closes the box.
+  const history=second.locator('[data-cb="historyCard"]');
   const rows=history.getByRole('listitem');
-  await openHistory.tap();
+  await history.scrollIntoViewIfNeeded();
   await rows.filter({hasText:'62.341'}).getByRole('button',{name:'Gasto · Seguro',exact:true}).tap();
   const detail=history.locator('[data-cb="historyDetail"]');
   assert.equal(await detail.isVisible(),true);
+  assert.equal(await detail.evaluate(el=>el.closest('li')?.querySelector('button')?.getAttribute('aria-expanded')),'true');
+  assert.equal(await second.locator('dialog[open]').count(),0);
   assert.equal(await cb('close').isVisible(),false);
   await expenses(10000);
   await expectShareHidden();
@@ -482,16 +514,15 @@ try {
   await cb('closePin').fill(testPin);
   await cb('confirmClose').tap();
   await expectText('net','$0');
-  await history.waitFor({state:'hidden'});
-  await openHistory.tap();
+  await otherShows('net','$0');
+  assert.equal(await history.isVisible(),true);
+  await history.scrollIntoViewIfNeeded();
   await history.getByText('Todavía no hay movimientos.',{exact:true}).waitFor();
   assert.equal(await rows.count(),0);
   assert.equal(await detail.isVisible(),false);
-  await history.getByRole('button',{name:'Volver'}).tap();
   for (const [category] of monthlyExpenses) await expectMonthlyState(category,true);
 
   await expenses(7833);
-  await openHistory.tap();
   const newExpense=rows.filter({hasText:'Gasto · Otro'});
   await newExpense.getByText(/^−\$\s*7\.833$/).waitFor();
   assert.equal(await rows.count(),1,'El nuevo ciclo sólo muestra su propio gasto');

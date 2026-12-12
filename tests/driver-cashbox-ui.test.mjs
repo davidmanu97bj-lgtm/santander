@@ -1,8 +1,130 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCashboxSession, driverShareOf, readPesos } from '../driver-cashbox-ui.js';
+import { createCashboxSession, createHistoryCard, driverShareOf, readPesos } from '../driver-cashbox-ui.js';
+import { createHistoryView } from '../driver-cashbox-history.js';
 
 const initial = {cycleId:'cycle-a',revision:0,revenue:0,expenses:0,net:0,toDavid:0,serviceCount:0};
+const settled=()=>new Promise(resolve=>setImmediate(resolve));
+function historyFixture({failImport=false}={}) {
+  const calls=[],imports=[];
+  const refs={
+    historyList:{setAttribute(k,v){this[k]=v;},replaceChildren(...items){this.items=items;}},
+    historySpinner:{toggleAttribute(k,v){this[k]=v;}},
+    historyCard:{append(){}},historyScroll:{},historyDetail:{},historyStatus:{},retryHistory:{},moreHistory:{}
+  };
+  const state={snapshot:initial,connected:true,queued:[]};
+  const card=createHistoryCard({refs,active:()=>true,online:()=>state.connected,
+    loadModule:async retry=>{
+      imports.push(retry);
+      if (failImport && !retry) throw Error('No se pudo cargar el módulo.');
+      return {createHistoryView};
+    },
+    call:request=>{
+      const pending=Promise.withResolvers();
+      calls.push({...pending,request});
+      return pending.promise;
+    }
+  });
+  return {refs,calls,imports,card,state,render:(visible=true)=>card.render(state,visible)};
+}
+
+test('Movimientos espera la tarjeta visible y la caja confirmada y agrupa las actualizaciones',async()=>{
+  const {refs,calls,imports,state,render}=historyFixture();
+  state.snapshot=null;
+  render();
+  state.snapshot=initial;
+  render(false);
+  assert.deepEqual(imports,[]);
+  render();render();
+  assert.equal(refs.historySpinner.hidden,false);
+  await settled();
+  assert.equal(imports.length,1);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].request,{action:'history'});
+  for (const sequence of [1,2,3]) {
+    state.snapshot={...initial,sequence};
+    render();
+  }
+  render(false);
+  calls[0].resolve({cycleId:'cycle-a',items:[]});
+  await settled();
+  assert.equal(calls.length,1);
+  render();render();
+  assert.equal(calls.length,2);
+  calls[1].resolve({cycleId:'cycle-a',items:[]});
+  await settled();
+  assert.equal(refs.historySpinner.hidden,true);
+  assert.equal(refs.historyList['aria-busy'],'false');
+  assert.equal(refs.historyStatus.textContent,'Todavía no hay movimientos.');
+  render(false);render();
+  assert.equal(calls.length,2);
+  state.syncing=true;
+  state.snapshot={...initial,sequence:4};
+  render();
+  assert.equal(calls.length,2);
+  state.syncing=false;
+  render();
+  assert.equal(calls.length,3);
+  calls[2].resolve({cycleId:'cycle-a',items:[]});
+});
+
+test('Movimientos limpia el cierre fuera de pantalla e ignora respuestas anteriores y ciclos cruzados',async()=>{
+  const {refs,calls,state,render,card}=historyFixture();
+  render();
+  await settled();
+  refs.historyList.replaceChildren('dato anterior');
+  refs.historyDetail.textContent='detalle anterior';
+  state.snapshot={...initial,cycleId:'cycle-b'};
+  render(false);
+  assert.deepEqual(refs.historyList.items,[]);
+  assert.equal(refs.historyDetail.textContent,'');
+  render();
+  await settled();
+  calls[0].resolve({cycleId:'cycle-a',items:[{id:'old'}]});
+  await settled();
+  assert.equal(refs.historyStatus.textContent,'Buscando movimientos');
+  calls[1].resolve({cycleId:'cycle-c',items:[]});
+  await settled();
+  render();render();
+  assert.equal(calls.length,2);
+  assert.equal(refs.retryHistory.hidden,false);
+  state.snapshot={...initial,cycleId:'cycle-c'};
+  render();
+  await settled();
+  assert.equal(calls.length,3);
+  card.dispose();
+  calls[2].reject(Error('tardío'));
+  await settled();
+  assert.equal(refs.historyStatus.textContent,'');
+});
+
+test('Movimientos reintenta el módulo o la página fallidos y vuelve tras recuperar la conexión',async()=>{
+  const {refs,calls,imports,state,render,card}=historyFixture({failImport:true});
+  state.connected=false;
+  render();
+  assert.match(refs.historyStatus.textContent,/Sin conexión/);
+  assert.equal(imports.length,0);
+  state.connected=true;
+  render();
+  await settled();
+  assert.equal(refs.retryHistory.hidden,false);
+  card.retry();
+  await settled();
+  assert.deepEqual(imports,['','&retry=1']);
+  calls[0].resolve({cycleId:'cycle-a',items:[],nextCursor:'older'});
+  await settled();
+  assert.equal(refs.moreHistory.hidden,false);
+  card.older();
+  calls[1].reject(Error('Error de red'));
+  await settled();
+  assert.equal(refs.retryHistory.hidden,false);
+  card.retry();
+  assert.deepEqual(calls[2].request,{action:'history',cursor:'older'});
+  calls[2].resolve({cycleId:'cycle-a',items:[],nextCursor:null});
+  await settled();
+  assert.equal(refs.moreHistory.hidden,true);
+  assert.equal(refs.retryHistory.hidden,true);
+});
 const trip = {
   amount:20000, distanceKm:20.2,
   origin:{id:'airport',label:'Aeropuerto de Iguazú',coordinates:[-54.48,-25.73],country:'AR',source:'google'},

@@ -230,8 +230,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "4f8846897bc2bac4de25184be5ae49bf99dcaef1755a317205aec6fe114de612",
-      "reason": "La caja oscura y la práctica de alquiler comparten ruta. El aviso de cierre debe abrir la sesión real aunque haya una prueba abierta en otra pestaña."
+      "hash": "4089b72a59fb725cc2dde0e91982f8c95d5394df706e9d9486cd2908cee664f2",
+      "reason": "Actualiza la caché de la caja clara con Movimientos y Cruze LTZ. El aviso al titular muestra el primer nombre y el importe total rendido, sin incluir comprobantes."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
