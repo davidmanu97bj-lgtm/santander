@@ -1,5 +1,5 @@
-import {createRentalPractice} from './driver-rental-practice.js?v=20261212-integral';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261212-movimientos';
+import {createRentalPractice} from './driver-rental-practice.js?v=20261212-liviana';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261212-liviana';
 import {mountDriverService} from './driver-service.js?v=20261212-ltz';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261212-cruze';
 

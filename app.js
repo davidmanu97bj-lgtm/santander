@@ -11,14 +11,13 @@ import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operacione
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261212-integral";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261212-integral";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-movimientos";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-liviana";
 import { mountDriverService } from "./driver-service.js?v=20261212-ltz";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261211-mensuales';
 import { cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses, monthlyChargeConcept } from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import { mountPeriodClose } from "./period-ui.js?v=20261002-uber-cashbox-separated";
-import { mountMonthlyManagement } from "./monthly-management.js?v=20261204-caja-chofer";
 import { exploraIcon, activityKind, activityRowContent, recentActivitiesMarkup, receiptCycle, currentCycleReceipts, receiptRecordedAtMs } from "./explora-ui.js?v=20261204-caja-chofer";
 import { safeUsername, directLoginEmails, supplyLoginAliasLookup, signInFromLogin, loginErrorMessage } from "./login-entry.js?v=20261206-ingreso";
 import { app, auth, authReady } from "./auth-session.js?v=20260914-web-only-1";
@@ -91,17 +90,6 @@ const periodClose = mountPeriodClose({
   onCompleted:() => scheduleDashboardRender()
 });
 const AUTH_READY_TIMEOUT_MS = 2500;
-const monthlyManagement=mountMonthlyManagement({
-  openWallet:()=>periodClose.open(),
-  loadReport:async(month,pdf)=>(await httpsCallable(functions,"driverMonthlyReport",{timeout:300000})({month,pdf})).data,
-  uploadInvoice:async(month,file)=>{
-    if(file.type!=="application/pdf"||file.size>15*1024*1024||file.size===0)throw new Error("Elegí un PDF de hasta 15 MB.");
-    const uid=auth.currentUser?.uid;if(!uid)throw new Error("Iniciá sesión.");
-    const path=`driver_monthly_invoices/${uid}/${month}/${crypto.randomUUID()}.pdf`;
-    await uploadBytes(ref(storage,path),file,{contentType:"application/pdf"});
-    await httpsCallable(functions,"attachDriverMonthlyInvoice")({month,path});
-  }
-});
 
 const $ = id => document.getElementById(id);
 let adminWorkspace = null;
@@ -2788,7 +2776,7 @@ function showDriverScreen(destination) {
     else button.removeAttribute("aria-current");
   });
   window.scrollTo({top:0,behavior:"instant"});
-  if (destination === "wallet") { refreshPeriodWallets(); monthlyManagement.refresh(); }
+  if (destination === "wallet") refreshPeriodWallets();
 }
 document.querySelectorAll("[data-explora-icon]").forEach(el => el.innerHTML = exploraIcon(el.dataset.exploraIcon));
 document.querySelectorAll("[data-driver-nav]").forEach(button => button.addEventListener("click", () => {
@@ -4354,7 +4342,6 @@ $("loginForm")?.addEventListener("submit", async e => {
   }
 });
 
-$("homeLogoutBtn")?.addEventListener("click", () => $("logoutBtn")?.click());
 
 $("logoutBtn")?.addEventListener("click", async () => {
   startSplash("Cerrando sesión…");

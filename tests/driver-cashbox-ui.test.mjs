@@ -10,7 +10,7 @@ function historyFixture({failImport=false}={}) {
   const refs={
     historyList:{setAttribute(k,v){this[k]=v;},replaceChildren(...items){this.items=items;}},
     historySpinner:{toggleAttribute(k,v){this[k]=v;}},
-    historyCard:{append(){}},historyScroll:{},historyDetail:{},historyStatus:{},retryHistory:{},moreHistory:{}
+    historyScroll:{},historyStatus:{},retryHistory:{},moreHistory:{}
   };
   const state={snapshot:initial,connected:true,queued:[]};
   const card=createHistoryCard({refs,active:()=>true,online:()=>state.connected,
@@ -73,11 +73,9 @@ test('Movimientos limpia el cierre fuera de pantalla e ignora respuestas anterio
   render();
   await settled();
   refs.historyList.replaceChildren('dato anterior');
-  refs.historyDetail.textContent='detalle anterior';
   state.snapshot={...initial,cycleId:'cycle-b'};
   render(false);
   assert.deepEqual(refs.historyList.items,[]);
-  assert.equal(refs.historyDetail.textContent,'');
   render();
   await settled();
   calls[0].resolve({cycleId:'cycle-a',items:[{id:'old'}]});

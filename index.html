@@ -26,7 +26,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261212-movimientos" />
+  <link rel="modulepreload" href="./app.js?v=20261212-liviana" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -134,15 +134,15 @@
       .service-option{min-height:80px;padding:13px 11px}.service-option strong{font-size:12px}.service-option span{font-size:16px}
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=20261208-campos-importe" />
-  <link rel="stylesheet" href="./movement-colors.css?v=20260919-admin-1" />
-  <link rel="stylesheet" href="./explora-ui.css?v=20261015-choferes-comprobantes" />
+  <link rel="stylesheet" href="./styles.css?v=20261212-liviana" />
+  <link rel="stylesheet" href="./movement-colors.css?v=20261212-liviana" />
+  <link rel="stylesheet" href="./explora-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./ops-salidas.css?v=20261002-retiro-disponibilidad" />
   <link rel="stylesheet" href="./admin-workspace.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
-  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-ltz" />
-  <link rel="stylesheet" href="./driver-studio.css?v=20261212-movimientos" />
+  <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
+  <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261212-ltz" />
   <link rel="stylesheet" href="./driver-remittance.css?v=20261212-integral" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261212-integral" />
@@ -337,16 +337,11 @@
           <button type="button" data-cb="retryHistory" class="cb-secondary" hidden>Reintentar</button>
           <button type="button" data-cb="moreHistory" class="cb-secondary" hidden>Ver anteriores</button>
         </div>
-        <p data-cb="historyDetail" id="cbHistoryDetail" role="status" hidden></p>
       </section>
     </section>
 
     <div id="driverDashboard" hidden>
       <section id="principalView" class="principal-view">
-        <div class="institutional-hero" role="group" aria-label="Explora · Iguazú Viajes y Servicios">
-          <img loading="lazy" decoding="async" src="./assets/explora-home-reference.png" alt="" width="864" height="1536">
-          <button id="homeLogoutBtn" class="home-logout" type="button">Salir</button>
-        </div>
         <p id="homeDriverGreeting" class="home-driver-greeting">Hola, chofer</p>
         <section class="collection-tools" aria-labelledby="collectionToolsTitle">
           <h1 id="collectionToolsTitle">Herramientas de cobro <span aria-hidden="true"></span></h1>
@@ -364,7 +359,6 @@
       </section>
       <section id="walletView" class="wallet-view hidden" aria-labelledby="walletTitle" tabindex="-1">
         <div class="wallet-heading"><div class="wallet-title-actions"><button type="button" id="backFromManagement">Volver</button><h1 id="walletTitle">Gestión</h1></div></div>
-        <section id="monthlyManagement" aria-label="Información mensual del chofer"></section>
       <div class="legacy-wallet-summary" aria-hidden="true" hidden>
       <section class="driver-balance-card" id="driverBalanceCard" aria-label="Resultado actual">
         <div class="driver-balance-top"><span>Resultado actual</span><span id="syncStatus" class="sync" aria-live="polite">Conectando…</span></div>
@@ -1003,7 +997,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-movimientos");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-liviana");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1017,7 +1011,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261212-integral");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261212-movimientos");
+    import("./app.js?v=20261212-liviana");
   }
 </script>
 </body>

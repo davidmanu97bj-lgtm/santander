@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "b8d5bc18cd243a7b21d3651164dbc81d49f4045ec274c4c4e61e1ff6a5a8d6dc",
-      "reason": "Actualiza la caché para ocultar el cierre con déficit y mostrar Movimientos en relieve. Conserva los avisos de cierre y corrección en la sesión real."
+      "hash": "853c867af595a24d44b7f9e5df685b967b543a1d0630975fc11673b0d4c478ba",
+      "reason": "Actualiza la caché para las filas de lectura en Movimientos y retira los recursos de pantallas anteriores."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -278,16 +278,16 @@
       "reason": "La carga semanal futura queda exclusivamente en admin por pedido de David; el callable anterior rechaza nuevas cargas y sólo permite repetir lectura del registro ya aplicado."
     },
     "package.json": {
-      "hash": "8a9eecc19671167ae607dd04d0ebeaf581334741d778e02478aff0b2f85f58de",
-      "reason": "La versión 2.6.1 recupera el buscador de la app anterior y adapta la caja y la visualización del teclado a las pantallas móviles."
+      "hash": "687f3c025c8bc024955e92935473d48d15a9cba77a3c1393ae57b955f2c3e2b8",
+      "reason": "Los comandos de comprobantes ahora prueban las rutas de la app vigente y las validaciones del servidor conservadas."
     },
     "storage.rules": {
       "hash": "bf42ee53ccd3cfe85a6c0e261df8641e0ab67d35a2bca6df1820dc5efd7657ca",
       "reason": "Resúmenes PDF de solo lectura para dueño/admin y facturas PDF del chofer sin sobrescritura ni eliminación."
     },
     "styles.css": {
-      "hash": "65a996ef6b9ebc4d196a16a927d8e46a663e0445d46ffc13426eb308ff889aec",
-      "reason": "Diseño común para ingresar importes, con prefijo separado y foco visible. En iPhone los modales se ajustan al espacio sobre el teclado y el cierre reserva el ancho del campo en pantallas pequeñas."
+      "hash": "bad00e3bd509d18e43a2ea5e58d899983e2ebb27ae7802354514733a9cd07cdc",
+      "reason": "Retira los estilos exclusivos del panel antiguo del chofer y de sus pantallas de inicio y gestión desactivadas."
     },
     "firebase.json": {
       "hash": "18394688c9724275f63283dcea3fb6e30685c3250b36b408e6ddcb12687b9480",
@@ -348,6 +348,38 @@
     "functions/tests/telegram-uber-notification-contract.test.js": {
       "hash": "3bb55dd8201cde4e124e806eb7120e0b52640327abd03aa0a2ea1d6a255be588",
       "reason": "La liquidación semanal de Uber se conserva. Su disparador histórico queda inactivo también ante eventos reenviados."
+    },
+    "functions/)": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/A": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/AA.jog": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/B": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/test/A.jpg": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/tests/$": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/tests/)": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
+    },
+    "functions/tests/A.jpg": {
+      "hash": null,
+      "reason": "Se quita un archivo de un solo byte sin código ni datos. No debe volver al paquete."
     }
   }
 }

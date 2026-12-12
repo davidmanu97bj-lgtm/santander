@@ -9,8 +9,8 @@
     "syntax": "node tools/check-syntax.mjs",
     "test:unit": "node tools/run-tests.mjs",
     "test:release": "node tools/check.mjs",
-    "test:receipts": "node tests/financial-receipt-actions.test.mjs",
-    "test:activity-receipts": "node tests/admin-activity-financial-actions.test.mjs",
+    "test:receipts": "node --test tests/receipt-upload.test.mjs tests/receipt-upload-cache.test.mjs tests/receipt-cycle.test.mjs tests/driver-remittance.test.mjs",
+    "test:activity-receipts": "node --test tests/driver-remittance-admin.test.mjs tests/driver-review-mobile.test.mjs tests/receipt-contracts.test.mjs",
     "build": "node tools/build-hosting.mjs",
     "deploy": "node tools/deploy.mjs",
     "serve": "python3 -m http.server 8080"

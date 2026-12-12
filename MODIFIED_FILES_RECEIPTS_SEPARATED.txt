@@ -1,3 +1,0 @@
-index.html
-js/segments/09-script.js
-js/segments/11-script.mjs
