@@ -234,16 +234,16 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "853c867af595a24d44b7f9e5df685b967b543a1d0630975fc11673b0d4c478ba",
-      "reason": "Actualiza la caché para las filas de lectura en Movimientos y retira los recursos de pantallas anteriores."
+      "hash": "03ca3cee3edfa35594bafb4527cc5b6399cc133fbfe50c35a9a9f9ad04a57934",
+      "reason": "Renueva la caché de Administración para mostrar la liquidación mensual de alquiler por el 50 % del neto positivo."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
       "reason": "Movimientos usa un índice por chofer, ciclo de caja y fecha para paginar únicamente las operaciones de la caja abierta."
     },
     "functions/tests/memory-firestore.js": {
-      "hash": "a5d75317b457dbbc305218f6cf7c29b83ce0aa526f9b13d6be37d732f66dbc47",
-      "reason": "El simulador de Firestore combina los filtros por chofer y ciclo antes de paginar, para probar que un cierre separa los movimientos de ambas cajas."
+      "hash": "c67ededafdfd5793504eb6d09de9a618a76b48059e17d2160ef9f48796d0dc6b",
+      "reason": "El simulador de pruebas permite filtrar desde el inicio del mes inclusive hasta el siguiente mes exclusivo, igual que la consulta de gastos de alquiler en Firestore."
     },
     "firestore.rules": {
       "hash": "9d15e80700132b285f656ab5d80f892e48376ac44289d54503091fbe5313de46",

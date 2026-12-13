@@ -4,6 +4,8 @@ module.exports = function memoryFirestore() {
   const data = new Map(); let pending = Promise.resolve(), serial = 0;
   const matches = (row,filter) => filter.operator==='OR'
     ? filter.filters.some(clause=>matches(row,clause))
+    : filter.operator==='>=' ? row[filter.field]>=filter.value
+    : filter.operator==='<' ? row[filter.field]<filter.value
     : filter.operator==='in' ? filter.value.includes(row[filter.field]) : row[filter.field]===filter.value;
   const snapshot = (ref,fields) => ({id:ref.id,exists:data.has(ref.path),data:()=>{
     const row = data.get(ref.path);

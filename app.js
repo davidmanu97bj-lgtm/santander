@@ -8,7 +8,7 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261212-integral";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261213-alquiler-neto";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261212-integral";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
 import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261212-liviana";

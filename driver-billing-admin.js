@@ -8,8 +8,9 @@ const vatOptions = new Map([
 const currency=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'});
 const progress={
   authorized:'Factura autorizada',queued:'En cola de emisión',pending:'Pendiente de emisión',
-  review:'Requiere revisión',disabled:'Emisión deshabilitada',rejected:'Rechazada'
+  review:'Requiere revisión',disabled:'Emisión deshabilitada',rejected:'Rechazada',no_invoice:'Sin factura'
 };
+const rentalTerms='Al cierre de cada mes calendario, EXPLORA descuenta los gastos de la recaudación en alquiler. Factura automáticamente al CUIT del chofer el 50 % del neto positivo, con impuestos incluidos. Si el neto es cero o negativo, no se emite factura.';
 const modeName=mode=>mode==='rental'?'Alquiler mensual':'Servicio exento';
 const formatCuit=value=>String(value||'').replace(/^(\d{2})(\d{8})(\d)$/,'$1-$2-$3');
 
@@ -34,8 +35,16 @@ export function lastRentalMessage(row){
   if(!row || !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) ||
       !Number.isSafeInteger(row.grossCents) || !Number.isSafeInteger(row.amountCents))return '';
   const [year,month]=row.month.split('-');
-  return [month+'/'+year,progress[row.status]||'Revisar estado en Facturas ARCA',
-    'Bruto '+currency.format(row.grossCents/100),'Alquiler '+currency.format(row.amountCents/100)].join(' · ');
+  const heading=month+'/'+year+' · '+(progress[row.status]||'Revisar estado en Facturas ARCA');
+  const gross='Bruto '+currency.format(row.grossCents/100);
+  const rent='Alquiler '+currency.format(row.amountCents/100);
+  // Older months report only the revenue and the amount originally billed.
+  if(row.expenseCents==null)return [heading,gross,rent].join(' · ');
+  if(!Number.isSafeInteger(row.expenseCents) || row.expenseCents<0)return '';
+  const lines=[heading,gross,'Gastos '+currency.format(row.expenseCents/100),
+    'Neto '+currency.format((row.grossCents-row.expenseCents)/100)];
+  if(row.status!=='no_invoice')lines.push(rent);
+  return lines.join('\n');
 }
 
 export function openDriverBilling({driver,call,current,mount}){
@@ -48,7 +57,7 @@ export function openDriverBilling({driver,call,current,mount}){
       <div><h2 id="billingEditorTitle">Facturación</h2><p id="billingEditorDriver"></p></div>
       <button type="button" data-role="close" aria-label="Cerrar facturación">×</button>
     </header>
-    <p class="billing-last" hidden></p>
+    <p class="billing-last" style="white-space:pre-line" hidden></p>
     <form autocomplete="off" hidden>
       <fieldset class="billing-options">
         <legend>Modalidad de los nuevos servicios</legend>
@@ -69,7 +78,7 @@ export function openDriverBilling({driver,call,current,mount}){
           <option value="">Elegí una opción</option>
           ${[...vatOptions].map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')}
         </select></label>
-        <p>Al terminar cada mes, EXPLORA emite automáticamente una factura de alquiler al CUIT del chofer por el 50% de la recaudación bruta de esta modalidad, sin descontar gastos. Ese total incluye los impuestos que correspondan.</p>
+        <p>${rentalTerms}</p>
       </fieldset>
       <p class="billing-notice">Solo afecta a operaciones nuevas. Antes de cambiar de modalidad, sincronizá los movimientos pendientes del chofer.</p>
       <button type="submit" class="billing-save">Revisar cambios</button>
@@ -184,7 +193,7 @@ export function openDriverBilling({driver,call,current,mount}){
     who.textContent=rental?[proposal.name,'CUIT '+formatCuit(proposal.cuit),proposal.address,vatOptions.get(proposal.vatCondition)].join(' · '):
       'EXPLORA volverá a facturar cada viaje con su origen y destino. El alquiler ya acumulado se mantiene.';
     effect.textContent=rental?
-      'Confirmá solo si hay un alquiler real y el chofer realiza los viajes por cuenta propia. EXPLORA emitirá automáticamente una factura mensual por el 50% del bruto sin descontar gastos, con impuestos incluidos cuando correspondan.':
+      'Confirmá solo si hay un alquiler real y el chofer realiza los viajes por cuenta propia. '+rentalTerms:
       'Los próximos servicios requerirán las direcciones de salida y llegada.';
     form.hidden=true;
     review.hidden=false;
