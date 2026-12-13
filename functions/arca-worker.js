@@ -1,5 +1,6 @@
 "use strict";
 const {randomUUID}=require('node:crypto');
+const {isTrialDriver}=require('./trial-driver');
 const {RENTAL_SOURCE,RENTAL_POLICY,rentalIssuerIssues,rentalIssues,rentalInvoice,verifiedRentalDetail}=require('./arca-rental');
 const {buildInvoice,isSimulatedFiscalSource,matchesAuthorized,authorizationFromResponse,localDate}=require('./arca-invoice');
 const {CASHBOX_EXEMPT_TREATMENT,generalCashboxExemptionEnabled,configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceTypeOf,pointMatches,enabledInvoiceTypes}=require('./arca-policy');
@@ -28,6 +29,7 @@ async function enqueueRentalInvoice(db,id,config={},now=Date.now()) {
     const [existing,source]=await Promise.all([tx.get(jobRef),tx.get(sourceRef)]);
     if (!source.exists) throw new Error('ARCA_RENTAL_SOURCE_MISSING');
     const data=source.data();
+    if (isTrialDriver(data.driverUid)) return null;
     if (existing.exists) {
       const job=existing.data();
       if (job.sourceCollection!==RENTAL_SOURCE || job.driverUid!==data.driverUid || job.rentalMonth!==data.month)
@@ -61,7 +63,7 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
   const ref=db.collection(JOBS).doc(id);
   // Read the immutable fiscal snapshot first, then recheck it while locking its own series.
   const initial=await db.runTransaction(async tx=>(await tx.get(ref)).data());
-  if(!initial)return;
+  if(!initial || isTrialDriver(initial.driverUid))return;
   const rental=initial.sourceCollection===RENTAL_SOURCE;
   const paymentRef=db.collection(rental?RENTAL_SOURCE:'billing_records').doc(id);
   const type=invoiceTypeOf(initial);
@@ -73,6 +75,7 @@ async function processInvoice({db,id,config,client,now=()=>Date.now()}) {
     if(!snap.exists)return null;const j=snap.data(),lock=s.data()||{};
     // Legacy jobs may predate simulation guards. Check their original payment too,
     // before any ARCA call; preserve an occupied series if its outcome is uncertain.
+    if(isTrialDriver(j.driverUid) || isTrialDriver(source.data()?.driverUid))return null;
     if(isSimulatedFiscalSource(j)||(source.exists&&isSimulatedFiscalSource(source.data())))return null;
     if (rental) {
       const detail=verifiedRentalDetail(j,source.data(),config,id,now());

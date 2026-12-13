@@ -137,6 +137,7 @@
 }
 @media(prefers-reduced-motion:reduce){.admin-driver-action{transition:none;}}
 .admin-driver-identity h2{margin-bottom:0}
+.admin-trial-badge{display:inline-block;align-self:center;padding:4px 8px;border-radius:7px;background:#eaf2f0;color:#24554a;font-size:12px;line-height:1.35;font-weight:600;margin:3px 0}
 .admin-driver-links button{display:flex;align-items:center;gap:5px;min-height:44px;padding:0;border:0;background:none;color:#245876;font-weight:600;font-size:13px;line-height:1.3;cursor:pointer}
 .admin-driver-links svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .admin-driver-links button:hover{text-decoration:underline}

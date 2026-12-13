@@ -1,7 +1,7 @@
-import {createRentalPractice} from './driver-rental-practice.js?v=20261213-david-prueba';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-teclado-destino';
+import {createRentalPractice} from './driver-rental-practice.js?v=20261213-chofer-real';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-chofer-real';
 import {mountDriverService} from './driver-service.js?v=20261212-ltz';
-import {cashboxStore} from './driver-cashbox-offline.js?v=20261212-cruze';
+import {cashboxStore} from './driver-cashbox-offline.js?v=20261213-chofer-real';
 
 // Use the published driver view and its offline queue without starting a real
 // sign-in, connecting Maps, reading an existing session or uploading any files.
@@ -16,9 +16,9 @@ export function openRentalPractice() {
   app.replaceChildren(main);
   app.classList.add('driver-view');
   app.classList.remove('hidden');
-  document.title=profile==='david' ? 'David · Prueba de alquiler' : 'EXPLORA · Prueba de alquiler';
+  document.title='EXPLORA · Práctica local sin avisos';
   const logout=root.querySelector('[data-cb="logout"]');
-  logout.parentElement.replaceChildren(profile==='david' ? 'Prueba de alquiler · ' : 'Alquiler · ',logout);
+  logout.parentElement.replaceChildren('Práctica local · ',logout);
   const note=document.createElement('div');
   note.className='cb-practice';
   const restart=document.createElement('button');

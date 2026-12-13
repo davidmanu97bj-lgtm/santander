@@ -1,6 +1,6 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261213-saldo';
+import {renderMobileDrivers,openClosureReview,trialBadge} from './admin-cashbox-mobile.js?v=20261213-chofer-real';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
@@ -39,9 +39,9 @@ export function renderDriverCards(accounts,{ready=true}={}){
     return `<article class="admin-driver-card ${state}" data-admin-driver="${esc(d.uid)}" aria-label="Cuenta de ${esc(d.name)}">
       <div class="admin-driver-identity"><h2>${esc(d.name)}</h2>
         <div class="admin-driver-links">
-        <button type="button" class="admin-billing-open" data-admin-billing="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Configurar facturación de ${esc(d.name)}">
+        ${trialBadge(d.uid) || `<button type="button" class="admin-billing-open" data-admin-billing="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Configurar facturación de ${esc(d.name)}">
           Facturación<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
-        </button>
+        </button>`}
         <button type="button" class="admin-remittances-open" data-admin-remittances="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Ver rendiciones de ${esc(d.name)}">
           Rendiciones<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
         </button></div>

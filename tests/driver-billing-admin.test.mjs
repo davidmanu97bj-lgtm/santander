@@ -15,6 +15,20 @@ test('Facturación se vincula al identificador de cada perfil sin incluir sus da
   assert.doesNotMatch(renderDriverCards(rows,{ready:false}),/data-admin-billing/);
 });
 
+test('Prueba conserva las rendiciones y solo reemplaza el configurador fiscal del UID reservado',()=>{
+  const uid='explora_trial_'+'a123'.repeat(8);
+  const account={uid,name:'Prueba David'};
+  const html=renderDriverCards([account]);
+  assert.match(html,/Prueba · Sin facturas/);
+  assert.doesNotMatch(html,/data-admin-billing|Configurar facturación/);
+  assert.ok(html.includes('data-admin-remittances="'+uid+'"'));
+  for(const other of ['chofer',uid.slice(1),uid+'a',uid.slice(0,-1)+'z']){
+    const regular=renderDriverCards([{...account,uid:other}]);
+    assert.match(regular,/data-admin-billing/);
+    assert.doesNotMatch(regular,/Prueba · Sin facturas/);
+  }
+});
+
 test('Alta de alquiler valida el CUIT y datos fiscales. El modo con mapa envía solo la modalidad',()=>{
   const change=billingChange('perfil-1',2,{...fiscal,cuit:'20-12345678-6'});
   assert.deepEqual(change,{action:'set',driverUid:'perfil-1',version:2,...fiscal});

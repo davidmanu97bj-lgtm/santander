@@ -21,8 +21,8 @@
     const isRentalPractice = new URLSearchParams(location.search).get('prueba') === 'alquiler';
     const isAdminPractice = new URLSearchParams(location.search).get('prueba') === 'administracion';
     if (isRentalPractice && new URLSearchParams(location.search).get('perfil') === 'david') {
-      document.querySelector('link[rel="manifest"]').href="./manifest-prueba.json?v=20261213-david-prueba";
-      document.querySelector('meta[name="apple-mobile-web-app-title"]').content='EXPLORA Prueba';
+      document.querySelector('link[rel="manifest"]').href="./manifest-prueba.json?v=20261213-chofer-real";
+      document.querySelector('meta[name="apple-mobile-web-app-title"]').content='EXPLORA Local';
     }
     if (!isRentalPractice && !isAdminPractice) {
       import("./auth-session.js?v=20260914-web-only-1");
@@ -30,7 +30,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
-  <link rel="modulepreload" href="./app.js?v=20261213-teclado-destino" />
+  <link rel="modulepreload" href="./app.js?v=20261213-chofer-real" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -142,7 +142,7 @@
   <link rel="stylesheet" href="./movement-colors.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./explora-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./ops-salidas.css?v=20261002-retiro-disponibilidad" />
-  <link rel="stylesheet" href="./admin-workspace.css?v=20261213-saldo" />
+  <link rel="stylesheet" href="./admin-workspace.css?v=20261213-chofer-real" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
@@ -249,7 +249,11 @@
       </defs></svg>
       <header class="cb-header">
         <img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
-        <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div><strong data-cb="name"></strong><span>Chofer · <button data-cb="logout" class="cb-text" type="button">Salir</button></span></div></div>
+        <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div>
+          <strong data-cb="name"></strong>
+          <span data-cb="trialLabel" hidden>Prueba · Sin facturas</span>
+          <span>Chofer · <button data-cb="logout" class="cb-text" type="button">Salir</button></span>
+        </div></div>
       </header>
       <section class="cb-showroom" aria-labelledby="cbServiceTitle">
         <h1 id="cbServiceTitle"><button type="button" id="cbOpenService" aria-haspopup="dialog" aria-controls="cbTripDialog" aria-expanded="false">
@@ -647,7 +651,7 @@
       <div id="driverManagerStatus" class="status"></div>
       <div class="modal-actions"><button type="button" class="secondary" data-close="driverManagerModal">Cancelar</button><button id="saveDriverManagerBtn" type="submit" class="save">Crear chofer</button></div>
     </form>
-    <a class="rental-practice-link" href="?prueba=alquiler&amp;perfil=david" target="_blank" rel="noopener">Probar como David · Sin facturas</a>
+    <a class="rental-practice-link" href="?prueba=alquiler&amp;perfil=david" target="_blank" rel="noopener">Práctica local · Sin avisos</a>
   </div>
 </div>
 
@@ -1012,21 +1016,21 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-david-prueba");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-chofer-real");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
-      error.textContent = 'No se pudo abrir el chofer de prueba. Revisá la conexión y el almacenamiento de Safari.';
+      error.textContent = 'No se pudo abrir la práctica local. Revisá la conexión y el almacenamiento de Safari.';
       const back = document.createElement('a');
       back.href = './';
       back.textContent = 'Volver a EXPLORA';
       document.body.replaceChildren(error, back);
     }
   } else if (isAdminPractice) {
-    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261213-saldo");
+    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261213-chofer-real");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261213-teclado-destino");
+    import("./app.js?v=20261213-chofer-real");
   }
 </script>
 </body>

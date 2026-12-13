@@ -92,6 +92,7 @@ function advance(box,next) {
   const {cycleId,revision,sequence,revenue,expenses,net,toDavid,driverShare,davidShare,serviceCount,expenseMonth,monthlyExpenses}=next;
   box.snapshot={cycleId,revision,sequence,revenue,expenses,net,toDavid,driverShare,davidShare,serviceCount,expenseMonth,monthlyExpenses,
     remitted:next.remitted || 0,
+    ...(next.nonFiscalTrial===true ? {nonFiscalTrial:true} : {}),
     billingMode:next.billingMode==='rental'?'rental':'service',
     billingModeVersion:next.billingModeVersion ?? 0};
   return true;

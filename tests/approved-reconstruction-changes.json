@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "beed585f7ed14f6681c99378e4cba29ceeb305f2c971cab1dcde58188c5f1583",
-      "reason": "Incluye el manifiesto del acceso de prueba para David y renueva la caché. Al abrirlo desde la pantalla de inicio debe permanecer en la prueba de alquiler sin facturación."
+      "hash": "6c7a78f9feea7e66faa034717fa56ba32774a5be1cc167388723252c4a1a9c2c",
+      "reason": "El chofer con cuenta de prueba real necesita el indicador sin facturas en la caja y en Administración, también al actualizar la caché en el iPhone."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -306,16 +306,16 @@
       "reason": "Solicitud expresa del 01/10/2026: factura A según receptor, habilitación fiscal pendiente visible y series independientes; se conservan cobros, saldos y cierres."
     },
     "functions/arca-invoice.js": {
-      "hash": "51dac80d33f56b1c1a522a57e352037b5c988b20aeae4bbd1df5d8df84c6b61e",
-      "reason": "Cada servicio 50/50 requiere C de emisor IVA exento por el bruto, con receptor opcional y sin salto a las series A/B ni al régimen anterior. Persisten los controles fiscales de alcance y registro. Para el transporte exento de un emisor RI, la caja admite A/B sólo con importe íntegro exento, opción explícita y serie habilitada."
+      "hash": "7456d4fe84912c5670d265ae30d627cda13932816fe76d6c7ed8e43ec3b39572",
+      "reason": "Bloquea la creación de comprobantes para el UID reservado a la cuenta de prueba solicitada sin desactivar sus avisos reales de cierre."
     },
     "functions/arca-pdf.js": {
       "hash": "c9f6fcd33b232b1ee39ce6bb9e0a986d27142df021ac25584773acd6775f99ab",
       "reason": "El comprobante de alquiler incluye el periodo mensual, los datos del receptor y el importe final del cincuenta por ciento de la recaudacion bruta."
     },
     "functions/arca-worker.js": {
-      "hash": "aaa008f3e2acca2bc6dce8c367161626edc742a06720071dd477703cdf5aabea",
-      "reason": "Emision automatica del alquiler con un origen congelado por CUIT y mes, validaciones de ARCA e idempotencia sin volver a cargar el ingreso en caja."
+      "hash": "dfc71ddd81cf4acecede9a6e5a0390c0c4f6dd877159916972ef0521d0ff20a2",
+      "reason": "La cuenta de prueba real queda excluida al encolar alquileres y al procesar o reintentar solicitudes de ARCA, incluso con registros anteriores."
     },
     "functions/arca-invoice-draft.js": {
       "hash": "075f5623ba3e213af32b2ac73e203b6420cb18a8cd2da3ec72bef3fd4c587c32",

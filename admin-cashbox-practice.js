@@ -1,4 +1,4 @@
-import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261213-saldo';
+import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261213-chofer-real';
 
 // This page uses the real mobile views with only in-memory examples.
 function examples() {

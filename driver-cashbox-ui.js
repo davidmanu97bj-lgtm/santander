@@ -3,7 +3,7 @@ import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
-import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
+import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261213-chofer-real';
 
 const pesos = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
 const formatAmount = value => '$ ' + pesos.format(Math.abs(value));
@@ -771,6 +771,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       refs.closeForm.reset();
     }
     const rental = snapshot?.billingMode === 'rental';
+    refs.trialLabel.hidden = snapshot?.nonFiscalTrial !== true;
     const modeKey = rental ? 'rental-'+snapshot.billingModeVersion : 'service';
     if (snapshot && previousMode!==modeKey) {
       const changed = previousMode!==undefined;

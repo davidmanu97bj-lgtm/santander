@@ -5,9 +5,10 @@ const {HttpsError} = require('firebase-functions/v2/https');
 const {validCuit,validDate,localDate} = require('./arca-invoice');
 const {activeExpense,validMonth} = require('./monthly-expense-policy.mjs');
 const {rentalSettlement,rentalBasis} = require('./rental-settlement');
+const {isTrialDriver} = require('./trial-driver');
 
-// All fiscal details and monthly totals are server-only. The only fields
-// published to the driver's live cashbox are the mode and its version.
+// All fiscal details and monthly totals are server-only. The live cashbox
+// exposes the mode, version and (only for the trial account) the trial flag.
 const MODES='driver_billing_modes', CUITS='driver_billing_cuits';
 const MONTHS='driver_rental_months', SOURCES='driver_rental_invoices';
 const key=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -33,8 +34,20 @@ function receiver(input) {
   return {name,address,documentNumber,vatCondition};
 }
 
+// A missing private setting normally means per-service invoicing. A trial UID
+// must never fall back to that default, nor may a normal UID opt out of ARCA.
+function checkedTrial(uid,setting) {
+  const trial=isTrialDriver(uid);
+  if (trial ? (setting?.nonFiscalTrial!==true || setting.mode!=='rental' || setting.version!==1 ||
+      setting.driverUid!==uid || setting.driverProfileId!==uid || setting.customer!==null ||
+      !Number.isSafeInteger(setting.updatedAtMs) || setting.updatedAtMs<=0) : setting?.nonFiscalTrial)
+    fail('Revisá la configuración de la cuenta de prueba.');
+  return trial;
+}
+
 async function readDriverBillingMode({db,tx,uid}) {
   const saved=(await tx.get(db.collection(MODES).doc(uid))).data();
+  checkedTrial(uid,saved);
   if (!saved) return {mode:'service',version:0};
   if (!['service','rental'].includes(saved.mode) || saved.driverUid && saved.driverUid!==uid)
     fail('Revisá la configuración de facturación del chofer.');
@@ -46,7 +59,7 @@ async function resolveDriver(db,tx,id,isEligibleDriver) {
   const profile=(await tx.get(profiles.doc(id))).data();
   if (!profile) fail('No se encontró el chofer.','not-found');
   const uid=profile.authUid || profile.uid || id;
-  if (!validId(uid) || (profile.authUid && profile.uid && profile.authUid!==profile.uid) ||
+  if (!validId(uid) || (isTrialDriver(id) && id!==uid) || (profile.authUid && profile.uid && profile.authUid!==profile.uid) ||
       profile.admin===true || profile.isAdmin===true || !await isEligibleDriver(id,profile))
     fail('Seleccioná un chofer activo sin permisos de administración.');
   const [admin,administrator,user,direct,byAuth,byUid]=await Promise.all([
@@ -125,6 +138,14 @@ async function driverBillingMode({db,request,assertAdmin,isEligibleDriver,now=Da
   const day=dateAt(now), month=day.slice(0,7);
   return db.runTransaction(async tx=>{
     const uid=await resolveDriver(db,tx,id,isEligibleDriver);
+    if (isTrialDriver(uid)) {
+      const saved=await readDriverBillingMode({db,tx,uid});
+      if (saved.driverProfileId!==id) fail('El perfil no coincide con la cuenta del chofer.');
+      if (action==='set') fail('La cuenta de prueba no admite cambios de facturación.');
+      return {driverUid:id,mode:saved.mode,version:saved.version,nonFiscalTrial:true,
+        name:'',address:'',cuit:'',vatCondition:'',lastRental:null,rentalEnabled:false,
+        rentalRequirement:'Cuenta de prueba sin facturación.'};
+    }
     const boxRef=db.collection('driver_cashboxes').doc(uid);
     const currentRef=db.collection(MONTHS).doc(monthKey(uid,month));
     const [saved,box,settings,current,last]=await Promise.all([
@@ -181,13 +202,18 @@ async function driverBillingMode({db,request,assertAdmin,isEligibleDriver,now=Da
 // receipt has been checked. No expenses, closures or duplicated receipts pass here.
 async function prepareRentalPayment({db,tx,uid,mode,amountCents,now,earnedDay}) {
   const day=dateAt(now), month=day.slice(0,7), earned=earnedDay??day;
+  const trial=checkedTrial(uid,mode);
   if (!Number.isSafeInteger(amountCents) || amountCents<=0 || mode.mode!=='rental' ||
-      !mode.customer || !Number.isFinite(mode.updatedAtMs) || (mode.driverUid && mode.driverUid!==uid))
+      !Number.isFinite(mode.updatedAtMs) || (mode.driverUid && mode.driverUid!==uid))
     fail('No se pudo verificar la modalidad de alquiler.');
-  const customer=receiver({...mode.customer,cuit:mode.customer.documentNumber});
   const activation=dateAt(mode.updatedAtMs);
-  if (typeof earned!=='string' || !validDate(earned) || earned.slice(0,7)!==month || earned>day || earned<activation)
+  if (typeof earned!=='string' || !validDate(earned) || (!trial && earned.slice(0,7)!==month) || earned>day || earned<activation)
     fail('El cobro es de otro mes o período de alquiler. Revisalo con Administración.');
+  // Offline trial trips can cross midnight at month-end. They never claim a
+  // CUIT or create a monthly balance, even when recorded by an administrator.
+  if (trial) return ()=>{};
+  if (!mode.customer) fail('No se pudo verificar la modalidad de alquiler.');
+  const customer=receiver({...mode.customer,cuit:mode.customer.documentNumber});
   const ref=db.collection(MONTHS).doc(monthKey(uid,month));
   const invoiceId=invoiceKey(customer.documentNumber,month);
   const claim=db.collection(CUITS).doc(invoiceId);
@@ -214,6 +240,10 @@ async function freeze(db,ref,month,now) {
     const data=(await tx.get(ref)).data();
     if (!data?.pending || data.month>=month) return null;
     const {invoiceId,driverUid,customer,grossCents,startDate,endDate}=data;
+    // A trial must be ignored even if a bad import supplied a valid tax ID
+    // and a pending (or already frozen) month.
+    if (isTrialDriver(driverUid)) return null;
+    if (data.nonFiscalTrial) throw Error('Acumulado de prueba sin cuenta de prueba.');
     if (!validId(driverUid) || ref.id!==monthKey(driverUid,data.month) ||
         invoiceId!==invoiceKey(customer.documentNumber,data.month) || !Number.isSafeInteger(grossCents) || grossCents<=0)
       throw Error('Acumulado de alquiler inconsistente.');

@@ -1,6 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const memoryFirestore=require('./memory-firestore');
 const {driverBillingMode,prepareRentalPayment,readDriverBillingMode,closeDriverRentalMonths}=require('../driver-billing-mode');
 const {enqueueRentalInvoice}=require('../arca-worker');
@@ -52,6 +53,49 @@ function operation(db,key,amountCents,createdAtMs=DEC,extra={}) {
     driverUid:uid,action:'expense',settlementModel:'driver_net_half_v1',createdAtMs,amountCents,...extra
   });
 }
+
+test('la modalidad de prueba es privada, inmutable y nunca se transforma en alquiler fiscal',async()=>{
+  const {db,invoke,rows}=fixture();
+  const id='explora_trial_'+'b'.repeat(32);
+  const mode={mode:'rental',version:1,driverUid:id,driverProfileId:id,nonFiscalTrial:true,customer:null,updatedAtMs:DEC};
+  db.data.set('choferes/'+id,{uid:id,authUid:id,active:true});
+  await assert.rejects(invoke({action:'get',driverUid:id}),code('failed-precondition'));
+  db.data.set('driver_billing_modes/'+id,mode);
+  const result=await invoke({action:'get',driverUid:id});
+  assert.equal(result.nonFiscalTrial,true);
+  assert.equal(result.mode,'rental');
+  assert.equal(result.rentalEnabled,false);
+  assert.equal(result.cuit,'');
+  assert.equal(result.lastRental,null);
+  for (const requested of ['rental','service']) {
+    await assert.rejects(invoke({...rental,driverUid:id,mode:requested,version:1}),code('failed-precondition'));
+  }
+  assert.deepEqual(db.data.get('driver_billing_modes/'+id),mode);
+  assert.equal(rows('admin_audit').length,0);
+  const apply=change=>db.runTransaction(async tx=>{
+    const commit=await prepareRentalPayment({db,tx,uid:id,mode:{...mode,...change},amountCents:10000,now:DEC});
+    commit();
+  });
+  await apply({});
+  await assert.rejects(apply({customer:{documentNumber:'20123456786'}}),code('failed-precondition'));
+  assert.equal(rows('driver_billing_cuits').length,0);
+  assert.equal(rows('driver_rental_months').length,0);
+});
+
+test('el calendario ignora incluso un mes de prueba importado con datos fiscales de apariencia válida',async()=>{
+  const {db,invoke,add,close,rows}=fixture();
+  await invoke(rental);
+  await add(10000);
+  const [month]=rows('driver_rental_months');
+  const id='explora_trial_'+'c'.repeat(32);
+  const key=createHash('sha256').update(JSON.stringify([id,month.month])).digest('hex');
+  db.data.set('driver_rental_months/'+key,{...month,driverUid:id});
+  const result=await close();
+  assert.equal(result.handled,1);
+  assert.deepEqual(rows('driver_rental_invoices').map(row=>row.driverUid),[uid]);
+  assert.deepEqual(rows('arca_invoices').map(row=>row.driverUid),[uid]);
+  assert.equal((await close()).handled,0);
+});
 
 test('la factura descuenta gastos de las dos cajas del mes, sin duplicar una rendición ni gastos de Administración',async()=>{
   const {db,invoke,rows,close}=fixture();

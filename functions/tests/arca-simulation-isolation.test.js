@@ -2,7 +2,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {buildInvoice}=require('../arca-invoice');
-const {enqueueInvoice,processInvoice,seriesKey}=require('../arca-worker');
+const {enqueueInvoice,enqueueRentalInvoice,processInvoice,seriesKey}=require('../arca-worker');
+const {isTrialDriver}=require('../trial-driver');
 const {DOMESTIC_EXEMPT_POLICY}=require('../arca-policy');
 const memoryFirestore=require('./memory-firestore');
 const fs=require('node:fs');
@@ -41,6 +42,33 @@ function queuedJob(config,status='queued') {
     status,seriesKey:seriesKey(config),leaseUntil:0,createdAtMs:NOW,updatedAtMs:NOW,
     number:['sent','uncertain'].includes(status)?7:null,cae:null,caeExpires:null};
 }
+
+test('solo el UID reservado excluye la cuenta real de prueba, aun ante solicitudes antiguas y reintentos',async()=>{
+  const uid='explora_trial_'+'a'.repeat(32);
+  assert.equal(isTrialDriver(uid),true);
+  for (const value of ['davidprueba',uid+'a',uid.slice(1),null,undefined]) assert.equal(isTrialDriver(value),false);
+  for (const config of configs) {
+    const db=memoryFirestore(),client=forbiddenClient();
+    const source={...payment(),driverUid:uid};
+    assert.equal(buildInvoice(source,config,new Date(NOW)),null);
+    const spoofed={...payment(),nonFiscalTrial:true,isTest:true,driverName:'Prueba David'};
+    assert.deepEqual(buildInvoice(spoofed,config,new Date(NOW)).issues,[]);
+    db.data.set('billing_records/trip',source);
+    db.data.set('driver_rental_invoices/rental_trip',{driverUid:uid});
+    await enqueueInvoice(db,'trip',config,NOW);
+    assert.equal(await enqueueRentalInvoice(db,'rental_trip',config,NOW),null);
+    assert.equal(db.data.has('arca_invoices/trip'),false);
+    assert.equal(db.data.has('arca_invoices/rental_trip'),false);
+    for (const location of ['source','job']) {
+      db.data.set('billing_records/trip',location==='source'?source:payment());
+      db.data.set('arca_invoices/trip',{...queuedJob(config),...(location==='job'?{driverUid:uid}:{})});
+      await processInvoice({db,id:'trip',config,client,now:()=>NOW});
+      assert.equal(db.data.get('arca_invoices/trip').status,'queued');
+    }
+    assert.deepEqual(client.calls,[]);
+    assert.equal(db.data.has('arca_series/'+seriesKey(config)),false);
+  }
+});
 
 for(const config of configs) {
   test(`${config.regime}: simulation markers cannot build or queue a fiscal request`,async()=>{

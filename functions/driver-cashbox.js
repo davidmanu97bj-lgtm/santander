@@ -4,6 +4,7 @@ const {Filter, Timestamp} = require('firebase-admin/firestore');
 const {HttpsError} = require('firebase-functions/v2/https');
 const {localDate,validDate} = require('./arca-invoice');
 const {readDriverBillingMode,prepareRentalPayment} = require('./driver-billing-mode');
+const {isTrialDriver} = require('./trial-driver');
 const expensePolicy = require('./expense-policy');
 const {withinArea} = require('./google-route-service');
 const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
@@ -194,7 +195,8 @@ function davidShareCents(netCents) {
 }
 
 function billingSnapshot(box) {
-  return {billingMode:box.billingMode || 'service',billingModeVersion:box.billingModeVersion ?? 0};
+  return {billingMode:box.billingMode || 'service',billingModeVersion:box.billingModeVersion ?? 0,
+    ...(box.nonFiscalTrial===true ? {nonFiscalTrial:true} : {})};
 }
 
 function settlementCents(box) {
@@ -332,6 +334,12 @@ function fiscalScope(origin,destination) {
   return origin.country === 'AR' ? 'national' : 'unknown';
 }
 
+// These records have real notifications and proofs. Only the server-owned
+// identity distinguishes a trial from income for a taxable rental month.
+function rentalFields(uid,day) {
+  return isTrialDriver(uid) ? {nonFiscalTrial:true,isTest:true} : {rentalMonth:day.slice(0,7)};
+}
+
 function billingRecord({uid,name,command,now,businessId,before,after}) {
   const {origin,destination,distanceKm,customer,operationId} = command;
   const amount = command.amountCents / 100;
@@ -340,7 +348,7 @@ function billingRecord({uid,name,command,now,businessId,before,after}) {
   const saturday = new Date(serviceDate+'T12:00:00Z');
   saturday.setUTCDate(saturday.getUTCDate() - (saturday.getUTCDay()+1)%7);
   const service = rental ? 'Servicio' : origin.label+' → '+destination.label;
-  const fiscal = rental ? {billingMode:'rental',rentalMonth:serviceDate.slice(0,7)} : {
+  const fiscal = rental ? {billingMode:'rental',...rentalFields(uid,serviceDate)} : {
     billingMode:'service',origin,destination,distanceKm,
     distanceSource:command.distanceSource || 'google',
     ...(Object.hasOwn(command,'remisNumber') ? {remisNumber:command.remisNumber,viajePrivado:command.viajePrivado,isPrivateTrip:command.isPrivateTrip} : {}),
@@ -371,7 +379,7 @@ function adminMovementRecord({uid,profileId,name,actorUid,command,now,businessId
     dayKey:localDate(new Date(now)),createdAtMs:now,createdAt:timestamp,...(businessId ? {businessId} : {})
   };
   if (command.action === 'income') return {
-    billingMode,...(billingMode === 'rental' ? {rentalMonth:base.dayKey.slice(0,7)} : {}),
+    billingMode,...(billingMode === 'rental' ? rentalFields(uid,base.dayKey) : {}),
     ...base,type:'cashbox_income',status:'completed',method:command.method,paymentMethod:command.method,
     moneyHolder:command.holder,excludeFromBillingGross:true,excludeFromCashbox:true,suppressTelegram:true
   };
@@ -386,6 +394,7 @@ function adminMovementRecord({uid,profileId,name,actorUid,command,now,businessId
   };
   return {
     ...base,...attachment,type:'expense',status:'active',expenseType:command.expenseType,category:command.category,
+    ...(isTrialDriver(uid) ? {nonFiscalTrial:true,isTest:true} : {}),
     expenseLabel,payerRole:command.holder,expensePaymentMethod:command.method,autoApplyToBilling:false,
     billingImpactMode:'cashbox',...(command.expenseMonth ? {expenseMonth:command.expenseMonth,monthlyConcept:command.category} : {})
   };
@@ -532,21 +541,30 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     const receiptRef = operationKey && db.collection('driver_cashbox_operations').doc(operationKey);
     const {revision,...effect} = command;
     const fingerprint = receiptRef && hash(adminAction || command.action==='remit' ? effect : command);
-    const [driver, admin, administrador, existing, receipt] = await Promise.all([
+    // Recheck trial credentials on every operation, including offline replays,
+    // even when the live cashbox already has a cached billing mode.
+    const trial=isTrialDriver(uid);
+    const [driver, admin, administrador, existing, receipt, trialMode] = await Promise.all([
       chosen || readDriver(tx,db,uid), tx.get(db.collection('admins').doc(uid)), tx.get(db.collection('administradores').doc(uid)),
-      tx.get(boxRef), receiptRef && tx.get(receiptRef)
+      tx.get(boxRef), receiptRef && tx.get(receiptRef),trial ? readDriverBillingMode({db,tx,uid}) : null
     ]);
     const profile = driver.data();
     const boundUid = profile.authUid || profile.uid;
     if (admin.exists || administrador.exists || (boundUid && boundUid !== uid) || profile.admin === true ||
         profile.isAdmin === true || !(await isEligibleDriver(driver.id,profile))) denied();
-    if (command.action === 'history') return driverCashboxHistory(tx,db,uid,existing.data()?.cycleId,command.cursor);
     const name = String(profile.displayName || profile.nombreCompleto || profile.nombre || profile.username || 'Chofer');
     const box = existing.exists ? {...existing.data()} : newCycle(uid,now);
     if (adminAction && box.driverProfileId && box.driverProfileId !== driver.id) denied();
+    if (trial) {
+      if (driver.id!==uid || (profile.uid && profile.uid!==uid) ||
+          (existing.exists && (box.driverUid!==uid || box.driverProfileId!==uid || box.nonFiscalTrial!==true ||
+            box.billingMode!==trialMode.mode || box.billingModeVersion!==trialMode.version))) denied();
+      box.nonFiscalTrial=true;
+    } else if (box.nonFiscalTrial || isTrialDriver(driver.id)) denied();
+    if (command.action === 'history') return driverCashboxHistory(tx,db,uid,existing.data()?.cycleId,command.cursor);
     if (command.action === 'get') {
       if (!box.billingMode || box.billingModeVersion == null) {
-        const mode=await readDriverBillingMode({db,tx,uid});
+        const mode=trialMode ?? await readDriverBillingMode({db,tx,uid});
         if (mode.driverProfileId && mode.driverProfileId !== driver.id) denied();
         box.billingMode=mode.mode;
         box.billingModeVersion=mode.version;
@@ -590,6 +608,7 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     const sequence=(box.sequence ?? box.revision)+1;
     let next = {...box, revision:box.revision+1, sequence};
     const receiptData = {driverUid:uid,cycleId:box.cycleId,operationId:command.operationId,action:command.action,
+      ...(trial ? {nonFiscalTrial:true} : {}),
       fingerprint,settlementModel:MODEL,createdAtMs:now,createdAt:Timestamp.fromMillis(now)};
     let sourceRef, proof, closingBox;
     if (adminAction) {
@@ -609,7 +628,7 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
     if (command.action === 'service' || command.action === 'income') {
       // Read the server-owned setting in the same transaction as the receipt.
       // Existing operation IDs returned above must not increment a month twice.
-      const mode=await readDriverBillingMode({db,tx,uid});
+      const mode=trialMode ?? await readDriverBillingMode({db,tx,uid});
       if (mode.driverProfileId && mode.driverProfileId !== driver.id) denied();
       if (command.action==='service' && ((command.billingMode || 'service')!==mode.mode ||
           (mode.mode==='rental' && command.billingModeVersion!==mode.version))) {

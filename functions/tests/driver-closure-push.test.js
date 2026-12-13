@@ -88,6 +88,23 @@ function decrypt({ecdh,ua,auth},body) {
   return JSON.parse(result.subarray(0,-1).toString());
 }
 
+test('la cuenta de prueba real mantiene una notificación cifrada del cierre al titular',async t=>{
+  const {key,add,close}=memory(),device=browser(),cycleId=randomUUID();
+  await key();
+  await add(device);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  const closure={driverUid:'explora_trial_'+'a'.repeat(32),driverName:'Prueba David',
+    billingMode:'rental',nonFiscalTrial:true,remitted:150000,depositCents:10000000,transferCents:5000000,
+    reviewStatus:'pending',reviewVersion:0};
+  await close(cycleId,closure);
+  await close(cycleId,closure);
+  assert.equal(send.mock.callCount(),1);
+  const payload=decrypt(device,send.mock.calls[0].arguments[1].body);
+  assert.equal(payload.cycleId,cycleId);
+  assert.equal(payload.driverName,'Prueba');
+  assert.equal(payload.remitted,150000);
+});
+
 test('solo el titular administrador puede acceder a la clave pública, activar o desactivar',async()=>{
   const {call,add,key,data} = memory();
   const device = browser();
