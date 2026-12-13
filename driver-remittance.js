@@ -67,25 +67,46 @@ export async function remittanceProof(file) {
   return file.type===type?file:new File([file],file.name,{type,lastModified:file.lastModified});
 }
 
-function section([key,label],correction) {
-  const title=correction?label:key==='deposit'?'Primero depositá en Santander':'Después transferí el resto por alias';
+const sources=[
+  ['camera','Cámara','<path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>'],
+  ['gallery','Galería','<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 5"/>'],
+  ['pdf','PDF','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 12h8M8 16h5"/>']
+];
+
+function section([key,label],correction,sampleProof) {
   const fixed=correction || key==='transfer';
-  return `<section class="remit-method" data-method="${key}">
-    <label for="remit-${key}">${title}</label>
+  const amount=`<div data-amount ${fixed?'':'hidden'}>
+    <label for="remit-${key}">${correction?label:fixed?'Transferí por alias':'¿Cuánto depositaste?'}</label>
     <div class="remit-entry">
       <span class="cb-money-field money-entry"><span aria-hidden="true">$</span>
         <input id="remit-${key}" class="money-input" type="text" placeholder="0" maxlength="20" inputmode="decimal" enterkeyhint="done" ${fixed?'readonly':''}>
       </span>
-      ${fixed?'':`<button class="cb-secondary" type="button" data-fill aria-label="Completar saldo en ${label}">Saldo</button>`}
+      ${fixed?'':`<button class="cb-secondary" type="button" data-fill aria-label="Completar con el total a rendir">Todo</button>`}
     </div>
+  </div>`;
+  const pickers=sampleProof?`<button class="cb-secondary" type="button" data-attach>Usar comprobante de prueba</button>`:
+    sources.map(([source,text,icon])=>`
+      <input type="file" class="photo-source-input" tabindex="-1" aria-hidden="true" data-picker="${source}"
+        accept="${source==='pdf'?'application/pdf,.pdf':'image/*'}"${source==='camera'?' capture="environment"':''}>
+      <button class="cb-secondary" type="button" data-source="${source}" aria-label="${text} para ${label}">
+        <svg aria-hidden="true" viewBox="0 0 24 24">${icon}</svg>${text}
+      </button>`).join('');
+  return `<section class="remit-method" data-method="${key}" aria-label="${label}">
+    ${fixed?amount:'<h4>Depósito Santander</h4>'}
     <div class="remit-proof">
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" aria-label="Comprobante de ${label}" hidden>
-      <button type="button" data-attach>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11 11.5 20.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l8-8"/></svg>
-        <span>Adjuntar foto o PDF</span>
-      </button>
-      <button type="button" data-remove aria-label="Quitar comprobante de ${label}" hidden>Quitar</button>
+      <div data-receipt hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+        <span data-filename></span>
+        <button type="button" data-change aria-expanded="false">Cambiar</button>
+        <button type="button" data-remove aria-label="Quitar comprobante de ${label}">Quitar</button>
+      </div>
+      <div data-sources>
+        <p data-prompt>${fixed?'Adjuntá el comprobante.':'Sacá una foto o adjuntá el comprobante.'}</p>
+        <div class="remit-options">${pickers}</div>
+      </div>
+      <p data-loading role="status" hidden>Preparando comprobante…</p>
     </div>
+    ${fixed?'':amount}
     <p role="alert" class="remit-error" hidden></p>
   </section>`;
 }
@@ -105,109 +126,155 @@ export function openRemittance({root,name,snapshot,submit,onClose,sampleProof,co
         <div><span>${correction?'Ya rendido':'Por rendir'}</span><strong data-balance></strong></div>
         <p data-caption></p>
       </div>
-      <p class="remit-explain">${correction?`<strong>No vuelvas a pagar.</strong> ${split
+      ${correction?`<p class="remit-explain"><strong>No vuelvas a pagar.</strong> ${split
         ?'Adjuntá los dos comprobantes. Podés repetir el que estaba bien.'
-        :'Adjuntá el comprobante correcto del mismo pago.'}`:'Si transferís todo por alias, dejá el depósito en cero.'}</p>
-      ${methods.map(method=>section(method,correction)).join('')}
+        :'Adjuntá el comprobante correcto del mismo pago.'}</p>`:''}
+      ${section(methods[0],correction,sampleProof)}
+      ${correction?'':`<button type="button" data-alias-only class="remit-route">Transferir todo por alias</button>
+        <button type="button" data-use-deposit class="remit-route" hidden>Volver al depósito</button>`}
+      ${section(methods[1],correction,sampleProof)}
       <p data-status role="status" hidden></p>
       <button class="cb-primary" type="submit" disabled>Enviar y cerrar caja</button>
     </form>`;
   const find=selector=>dialog.querySelector(selector);
   const send=find('button[type="submit"]'),dismiss=find('[data-dismiss]'),status=find('[data-status]');
+  const aliasOnly=find('[data-alias-only]'),useDeposit=find('[data-use-deposit]');
   const date=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'medium',timeStyle:correction?'short':undefined,hourCycle:'h23'});
   find('[data-balance]').textContent=pesos(available);
   if (sampleProof) find('#cbRemittanceTitle').textContent='Rendición de prueba';
   find('[data-caption]').textContent=correction?'Cierre del '+date.format(correction.closedAtMs):
     [name,date.format(new Date())].filter(Boolean).join(' · ');
-  let disposed=false,busy=false,operationId,error='';
+  let disposed=false,busy=false,operationId,error='',onlyTransfer=false;
   const rows=methods.map(([key,label])=>{
     const row=find(`[data-method="${key}"]`),get=s=>row.querySelector(s);
     const amount=get('.money-input'),fill=get('[data-fill]'),cents=correction?.[key+'Cents']??0;
-    if(correction)row.hidden=!cents;
     amount.readOnly=Boolean(correction) || key==='transfer';
-    return {label,amount,fill,picker:get('[type="file"]'),
-      attach:get('[data-attach]'),caption:get('[data-attach] span'),remove:get('[data-remove]'),
-      note:get('.remit-error'),file:null,loading:false,cents};
+    return {row,label,amount,fill,entry:get('[data-amount]'),options:get('[data-sources]'),
+      receipt:get('[data-receipt]'),fileName:get('[data-filename]'),progress:get('[data-loading]'),
+      change:get('[data-change]'),remove:get('[data-remove]'),note:get('.remit-error'),
+      sample:sampleProof?get('[data-attach]'):null,
+      sources:sampleProof?[]:sources.map(([source])=>({
+        button:get(`[data-source="${source}"]`),picker:get(`[data-picker="${source}"]`)
+      })),
+      file:null,loading:false,changing:false,selection:0,cents,error:''};
   });
   const [deposit,transfer]=rows;
+  function clearProof(r) {
+    // A slow conversion must not restore a removed or superseded payment.
+    r.selection++;
+    r.file=null;
+    r.loading=r.changing=false;
+    r.error='';
+    if(r===deposit && !correction)r.amount.value='';
+  }
   function update(edited=false) {
-    // Only the deposit is editable. Recompute the remainder on submit too.
     if(!correction){
-      const cents=remittanceCents(deposit.amount.value);
-      if(cents!==deposit.cents)edited=true;
+      const cents=onlyTransfer || !deposit.file ? 0 : remittanceCents(deposit.amount.value);
+      const remainder=onlyTransfer ? available : cents>0 && cents<=available ? available-cents : 0;
+      if(cents!==deposit.cents || remainder!==transfer.cents){
+        clearProof(transfer);
+        edited=true;
+      }
       deposit.cents=cents;
-      transfer.cents=cents===null?0:Math.max(0,available-cents);
+      transfer.cents=remainder;
+      aliasOnly.hidden=onlyTransfer || Boolean(deposit.file) || deposit.loading;
+      useDeposit.hidden=!onlyTransfer || Boolean(transfer.file) || transfer.loading;
+      aliasOnly.disabled=useDeposit.disabled=busy;
     }
     if(edited){operationId=undefined;error='';}
-    const invalid=rows.some(r=>r.cents===null);
-    const sum=deposit.cents+transfer.cents;
-    const over=!invalid && sum>available;
-    const full=available>0 && !invalid && sum===available;
-    let ready=full,missing;
+    const over=deposit.cents>available;
+    const full=available>0 && deposit.cents!==null && deposit.cents+transfer.cents===available;
+    let ready=full;
     for(const r of rows){
-      if(r.amount.readOnly)r.amount.value=number.format(r.cents/100);
-      if(r.cents===0)r.error='';
-      const bad=r.cents===null;
-      const orphan=r.file && !r.cents;
-      const issue=bad?'Revisá el importe. Usá hasta dos decimales.':
-        orphan?'Quitá el comprobante de este medio o revisá el depósito.':r.error;
-      const needsProof=r.cents>0 && !r.file && !r.loading;
-      if(needsProof && !issue)missing??=r;
+      r.row.hidden=correction || r===transfer ? !r.cents : onlyTransfer;
+      r.entry.hidden=!r.amount.readOnly && !r.file;
+      if(r.amount.readOnly)r.amount.value=r.cents ? number.format(r.cents/100) : '';
+      const bad=r.cents===null || (!correction && r===deposit && r.file && r.amount.value!=='' && !r.cents);
+      const issue=r.error || (bad?'Ingresá un importe mayor a cero con hasta dos decimales.':'');
       r.note.hidden=!issue;
-      r.note.textContent=issue||'';
-      r.amount.setAttribute('aria-invalid',String(bad || (over && r===deposit)));
-      r.amount.disabled=r.remove.disabled=busy;
-      if(r.fill)r.fill.disabled=busy || !available;
-      r.attach.disabled=busy || r.loading || !r.cents;
-      r.attach.setAttribute('aria-invalid',String(needsProof));
-      r.remove.hidden=!r.file;
-      r.caption.textContent=r.loading?'Preparando foto…':r.file?.name||(sampleProof?'Usar comprobante de prueba':'Adjuntar foto o PDF');
-      r.attach.setAttribute('aria-label',(sampleProof?'Usar comprobante de prueba de ':r.file?'Cambiar comprobante de ':'Adjuntar comprobante de ')+r.label);
-      if(r.loading || issue || needsProof)ready=false;
+      r.note.textContent=issue;
+      r.amount.setAttribute('aria-invalid',String(Boolean(bad || (over && r===deposit))));
+      r.amount.disabled=busy || r.entry.hidden || r.row.hidden || r.loading;
+      if(r.fill)r.fill.disabled=busy || !available || !r.file || r.loading;
+      r.receipt.hidden=!r.file;
+      r.fileName.textContent=r.file?.name || 'Comprobante adjunto';
+      r.options.hidden=r.loading || Boolean(r.file && !r.changing);
+      r.progress.hidden=!r.loading;
+      r.change.disabled=r.remove.disabled=busy || r.loading;
+      r.change.textContent=r.changing?'Cancelar':'Cambiar';
+      r.change.setAttribute('aria-expanded',String(r.changing));
+      const locked=busy || r.row.hidden || r.options.hidden;
+      if(r.sample)r.sample.disabled=locked;
+      for(const {button,picker} of r.sources)button.disabled=picker.disabled=locked;
+      if(r.loading || issue || r.changing || Boolean(r.cents)!==Boolean(r.file))ready=false;
     }
-    status.textContent=error || (over?'El depósito supera el saldo por rendir.':
-      missing?'Adjuntá el comprobante de '+missing.label+'.':'');
+    status.textContent=error || (over?'El depósito supera el saldo por rendir.':'');
     status.hidden=!status.textContent;
     status.classList.toggle('remit-error',Boolean(over||error));
     send.textContent=correction ? (busy?'Reenviando…':split?'Reenviar comprobantes':'Reenviar comprobante') :
       busy?'Enviando rendición…':'Enviar y cerrar caja'+(full?' · '+pesos(available):'');
+    send.hidden=!correction && !full;
     send.disabled=busy || !ready;
     dismiss.disabled=busy;
     return ready;
   }
   if(!correction){
+    aliasOnly.onclick=()=>{clearProof(deposit);onlyTransfer=true;update(true);};
+    useDeposit.onclick=()=>{onlyTransfer=false;update(true);};
     deposit.amount.oninput=event=>{
       if(event.isComposing)return;
       formatInput(deposit.amount,event);
       update(true);
+    };
+    deposit.amount.onkeydown=event=>{
+      if(event.key==='Enter'){event.preventDefault();deposit.amount.blur();}
     };
     deposit.fill.onclick=()=>{
       deposit.amount.value=number.format(available/100);
       update(true);
     };
   }
+  function acceptProof(r,file) {
+    if(r===deposit && !correction)r.amount.value='';
+    r.file=file;
+    r.error='';
+    r.loading=r.changing=false;
+    update(true);
+  }
   for(const r of rows){
     if(correction && !r.cents)continue;
-    r.attach.onclick=()=>{
-      if (!sampleProof) return r.picker.click();
-      r.file=sampleProof(r.label);
-      update(true);
-    };
-    r.picker.onchange=async()=>{
-      const file=r.picker.files[0];
-      if(!file)return;
-      r.picker.value='';
-      r.loading=true;r.error='';r.file=null;
-      update(true);
-      try{r.file=await remittanceProof(file);}
-      catch(e){r.error=e.message;}
-      r.loading=false;
-      if(!disposed)update();
+    if(r.sample)r.sample.onclick=()=>acceptProof(r,sampleProof(r.label));
+    for(const {button,picker} of r.sources){
+      // Keep the native picker in the original tap, including on iOS Safari.
+      button.onclick=()=>picker.click();
+      picker.onchange=async()=>{
+        const file=picker.files?.[0];
+        if(!file || picker.disabled || disposed)return;
+        picker.value='';
+        const selection=++r.selection;
+        r.loading=true;
+        r.error='';
+        update();
+        try {
+          const proof=await remittanceProof(file);
+          if(!disposed && selection===r.selection)acceptProof(r,proof);
+        } catch(e) {
+          if(disposed || selection!==r.selection)return;
+          r.loading=false;
+          r.error=e.message;
+          update();
+        }
+      };
+    }
+    r.change.onclick=()=>{
+      r.changing=!r.changing;
+      r.error='';
+      update();
     };
     r.remove.onclick=()=>{
-      r.file=null;
+      clearProof(r);
       update(true);
-      r.attach.focus({preventScroll:true});
+      (r.sample || r.sources[0].button).focus({preventScroll:true});
     };
   }
   function close() {
