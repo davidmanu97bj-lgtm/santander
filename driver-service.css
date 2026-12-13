@@ -91,12 +91,9 @@
 #driverCashbox #cbTripDialog .cb-internal .cb-place {gap:6px;padding:6px 7px 6px 12px}
 #driverCashbox #cbTripDialog .cb-internal input {padding:4px 3px;min-height:38px}
 #driverCashbox #cbTripDialog .cb-clear-place {font-size:22px;border:none;background:none;min-width:36px;padding:0}
-#driverCashbox #cbTripDialog .cb-uber {
-  min-height:44px;padding:0 15px;font-size:16px;font-weight:650;letter-spacing:-.4px;
-  color:var(--cb-ink);background:var(--cb-key);border:1px solid var(--cb-line);
-  border-radius:11px;box-shadow:inset 0 1px 1px #fff,0 2px 3px var(--cb-shadow);
-}
-#driverCashbox #cbTripDialog .cb-uber:active {box-shadow:none;transform:translateY(1px)}
+#driverCashbox #cbTripDialog .cb-internal.has-destination .cb-way {border-color:var(--cb-accent);background:var(--cb-sub)}
+#driverCashbox #cbTripDialog .cb-internal.has-destination input {font-weight:600;color:var(--cb-accent)}
+#driverCashbox #cbTripDialog .cb-internal .route-result {touch-action:pan-y;overflow-wrap:anywhere}
 #driverCashbox #cbTripDialog .cb-primary:enabled {background:linear-gradient(150deg,#137563,#085043); color:white}
 @media (prefers-reduced-motion:no-preference) {
   #driverCashbox #cbTripDialog[open] {animation:cb-trip-in .22s ease-out both}

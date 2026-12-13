@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "b7d488eadb171190a2521df2f3be3144fa2f678067338872625c9332c231dddd",
-      "reason": "Actualiza la caché de Nuevo servicio y Movimientos para el destino interno, los lugares locales y la opción Uber."
+      "hash": "b9b3560e0fc12afb438db93be937692bbcb4003bd4b6186415fd0b02b8cb5918",
+      "reason": "Actualiza el selector táctil de destinos de alquiler y muestra Uber en la lista de sugerencias."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

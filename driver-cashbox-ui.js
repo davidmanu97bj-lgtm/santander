@@ -1,3 +1,4 @@
+import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-destinos-tactiles';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
@@ -646,7 +647,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       }
     });
   }
-  const internalPicker=mountPicker('InternalDestination',{
+  const internalPicker=mountRentalDestination({maps,
     input:refs.internal,field:refs.internalField,matches:refs.internalMatches,clear:refs.internalClear,
     signal:listeners.signal,onChange:place=>{
       internalDestination=place;
@@ -657,21 +658,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     internalDestination=place;
     internalPicker.select(place);
   }
-  bind(refs.uber,'click',()=>{
-    if (refs.uber.disabled || session.state.snapshot?.billingMode!=='rental') return;
-    selectInternal({source:'custom',id:'uber',label:'Uber'});
-    paint(session.state);
-  });
   bind(refs.amount,'keydown',event=>{
     if (event.key==='Enter' && session.state.snapshot?.billingMode==='rental') {
       event.preventDefault();
       refs.internal.focus();
-    }
-  });
-  bind(refs.internal,'keydown',event=>{
-    if (event.key==='Enter' && !internalDestination) {
-      event.preventDefault();
-      refs.internalMatches.querySelector('button')?.focus();
     }
   });
   function resetService() {
@@ -820,8 +810,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.origin.disabled = rental || locked;
     refs.destination.disabled = rental || locked || !selected.origin;
     refs.internalField.hidden = !rental;
-    refs.internal.disabled = refs.internalClear.disabled = refs.uber.disabled = !rental || locked;
-    refs.uber.hidden = Boolean(internalDestination);
+    refs.internal.disabled = refs.internalClear.disabled = !rental || locked;
     refs.amount.enterKeyHint = rental ? 'next' : 'done';
     refs.serviceDetails.hidden = !rental && !(selected.origin && selected.destination);
     const routePending=!rental && statedRouteError && selected.origin && selected.destination;
