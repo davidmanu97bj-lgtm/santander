@@ -36,6 +36,8 @@
 .mc-total{background:linear-gradient(96deg,#eaf5f0,#e1f3ec);border-radius:13px;box-shadow:inset 0 1px 3px #18453712,0 1px white;padding:10px 12px;color:#0d5746;font-weight:620;margin:10px 0 0;flex-wrap:wrap}
 .mc-total strong{font-size:22px;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1.3}
 .mc-open{margin-top:14px}
+.mc-closure .mc-total{background:none;box-shadow:none;color:#334f48;padding:0;font-size:14px}
+.mc-closure .mc-total strong{font-size:18px}
 .mc-card .mc-proofs{width:100%;min-height:47px;color:#235d53;font-weight:600;padding:4px 3px;text-align:left}
 .mc-proofs span{flex:1}
 .mc-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

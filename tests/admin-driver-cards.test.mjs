@@ -56,6 +56,36 @@ function fakeDocument(){
   };
 }
 
+test('Al confirmar una rendición el administrador sigue la caja actual de cada chofer en móvil y notebook',()=>{
+  const original=globalThis.document;
+  try{
+    for(const compact of [true,false]){
+      const doc=fakeDocument();globalThis.document=doc;
+      const first={uid:'a',name:'Gisella',balance:90000,cashbox:{revenue:300000,expenses:100000,driverShare:100000,toDavid:65000}};
+      const second={uid:'b',name:'Javier',cashbox:{revenue:30000,expenses:10000,toDavid:10000}};
+      const closed={cycleId:'c1',driverUid:'a',status:'closed',remitted:65000,closedAtMs:1800000000000,reviewStatus:'pending'};
+      let live={authorized:true,ready:true,compact,accounts:[first,second],cashboxClosures:[],movements:[],closures:[]};
+      const workspace=mountAdminWorkspace({getState:()=>live});
+      const update=(box,reviewStatus)=>{
+        live={...live,accounts:[{...first,cashbox:box},second],cashboxClosures:reviewStatus?[{...closed,reviewStatus}]:[]};
+        workspace.refresh();
+        const html=doc.getElementById('adminDriverList').innerHTML;
+        const cards=html.match(/<article\b[^>]*>[\s\S]*?<\/article>/g);
+        const total=name=>cards.find(c=>c.includes(name)).match(/Total a rendir(?:<\/span>)?\s*<(?:strong|b)[^>]*>\$\s*([^<]+)/)[1].replace(/,00$/,'');
+        assert.equal(total('Javier'),'10.000');
+        return total('Gisella');
+      };
+      assert.equal(update(first.cashbox),'65.000');
+      const reset={revenue:0,expenses:0,toDavid:0};
+      assert.equal(update(reset,'pending'),'0');
+      assert.equal(update(reset,'accepted'),'0');
+      const next={revenue:70000,expenses:20000,toDavid:25000};
+      assert.equal(update(next,'pending'),'25.000');
+      assert.equal(update(next,'accepted'),'25.000');
+    }
+  }finally{globalThis.document=original;}
+});
+
 test('scoped navigation requests only one driver and rejects stale monthly results',async()=>{
   const original=globalThis.document,doc=fakeDocument();globalThis.document=doc;
   const accounts=[{uid:'one',name:'David Gómez',balance:1},{uid:'two',name:'Javier Allende',balance:2}];

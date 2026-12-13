@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {assignedVehicle,renderMobileDrivers,reviewFiles,openClosureReview} from '../admin-cashbox-mobile.js';
 import {createClosureAlerts} from '../closure-alerts.js';
 
-const driver={uid:'perfil-a',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{toDavid:1500}};
+const driver={uid:'perfil-a',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{revenue:4000,expenses:1000,toDavid:1500}};
 const closure={
   driverUid:driver.uid,cycleId:'ciclo-a',status:'closed',closedAtMs:1800000000000,
   remitted:200000,depositCents:5000000,transferCents:15000000,reviewVersion:3,reviewStatus:'pending'
@@ -81,9 +81,36 @@ test('Cada tarjeta separa saldo abierto, varios cierres del chofer e importes de
   assert.doesNotMatch(first,/ciclo-b|Javier/);
   const second=cards.find(html=>html.includes('Javier'));
   assert.match(second,/Aceptado[\s\S]*1 comprobante/);
+  assert.match(second,/Total a rendir<\/span><strong>\$0<\/strong>/);
+  assert.doesNotMatch(second,/150\.000|Total rendido/);
   assert.doesNotMatch(second,/ciclo-a|data-decision=/);
   assert.match(cards.find(html=>html.includes('Ana')),/Total a rendir[\s\S]*\$0/);
   assert.doesNotMatch(html,/999\.999|data-review-cycle="(?:externo|sin-pago|abierto|resuelto)"/);
+});
+
+test('La revisión conserva el saldo vivo del chofer, incluso si ya empezó otra caja',()=>{
+  const card=(cashbox,reviewStatus)=>renderMobileDrivers({...state,accounts:[{...driver,cashbox}],
+    cashboxClosures:reviewStatus?[{...closure,reviewStatus}]:[]});
+  const empty={revenue:0,expenses:0,toDavid:0};
+  const open={revenue:500000,expenses:100000,toDavid:200000};
+  assert.match(card(open),/Total a rendir<\/span><strong>\$200\.000<\/strong>/);
+  for(const review of ['pending','rejected','accepted']){
+    const html=card(empty,review);
+    assert.match(html,/Total a rendir<\/span><strong>\$0<\/strong>/);
+    assert.match(html,/data-review-cycle="ciclo-a"/);
+    if(review==='accepted')assert.doesNotMatch(html,/200\.000|Total rendido|data-decision/);
+    else assert.match(html,/Total rendido<\/span><strong>\$200\.000/);
+    const next=card({revenue:25001,expenses:0,toDavid:12500.50},review);
+    assert.match(next,/Total a rendir<\/span><strong>\$12\.500,5<\/strong>/);
+  }
+});
+
+test('No aparece una deuda si el chofer no tiene saldo para rendir',()=>{
+  for(const cashbox of [undefined,{revenue:50,expenses:110,toDavid:30},{revenue:500,expenses:10,toDavid:-15}]){
+    const html=renderMobileDrivers({...state,accounts:[{...driver,cashbox,balance:800000}],cashboxClosures:[]});
+    assert.match(html,/Total a rendir<\/span><strong>\$0<\/strong>/);
+    assert.doesNotMatch(html,/800\.000/);
+  }
 });
 
 test('Se verifica el importe exacto de los dos medios o de uno solo en centavos',()=>{

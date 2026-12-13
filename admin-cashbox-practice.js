@@ -1,11 +1,11 @@
-import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261212-integral';
+import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261213-saldo';
 
 // This page uses the real mobile views with only in-memory examples.
 function examples() {
   const accounts=[
-    {uid:'demo-1',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{toDavid:0}},
-    {uid:'demo-2',name:'Javier',vehicle:{name:'Auto de prueba',plate:''},cashbox:{toDavid:0}},
-    {uid:'demo-3',name:'Lucía',vehicle:{name:'',plate:''},cashbox:{toDavid:85000}}
+    {uid:'demo-1',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{revenue:0,expenses:0,toDavid:0}},
+    {uid:'demo-2',name:'Javier',vehicle:{name:'Auto de prueba',plate:''},cashbox:{revenue:0,expenses:0,toDavid:0}},
+    {uid:'demo-3',name:'Lucía',vehicle:{name:'',plate:''},cashbox:{revenue:190000,expenses:20000,toDavid:85000}}
   ];
   const now=Date.now();
   const cashboxClosures=[[5000000,15000000],[0,15000000]].map(([depositCents,transferCents],index)=>{

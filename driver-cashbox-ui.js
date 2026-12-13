@@ -1,4 +1,5 @@
 import {todayKey} from './calendar-core.js';
+import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
 
@@ -723,8 +724,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   function paint(state) {
     const {pending,busy} = state;
     const snapshot=projectedCashbox(state.snapshot,state.queued);
-    const canClose=Boolean(snapshot && snapshot.revenue>0 && snapshot.revenue>=snapshot.expenses);
-    const due=canClose && snapshot.toDavid>0;
+    const {canClose,amountDue}=openCashboxBalance(snapshot);
+    const due=amountDue>0;
     if (enteringPin && (!canClose || due || closeBase?.cycleId!==snapshot.cycleId)) {
       enteringPin=false;
       refs.closeForm.reset();
@@ -791,7 +792,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
     refs.balance.hidden = !due;
     refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || enteringPin;
-    setText(refs.driverShare, due ? '$'+pesos.format(snapshot.toDavid) : '');
+    setText(refs.driverShare, due ? '$'+pesos.format(amountDue) : '');
     refs.close.disabled = !canClose || due || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'Cerrar caja');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
