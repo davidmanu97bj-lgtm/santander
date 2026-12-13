@@ -20,6 +20,10 @@
   <script>
     const isRentalPractice = new URLSearchParams(location.search).get('prueba') === 'alquiler';
     const isAdminPractice = new URLSearchParams(location.search).get('prueba') === 'administracion';
+    if (isRentalPractice && new URLSearchParams(location.search).get('perfil') === 'david') {
+      document.querySelector('link[rel="manifest"]').href="./manifest-prueba.json?v=20261213-david-prueba";
+      document.querySelector('meta[name="apple-mobile-web-app-title"]').content='EXPLORA Prueba';
+    }
     if (!isRentalPractice && !isAdminPractice) {
       import("./auth-session.js?v=20260914-web-only-1");
       import("./login-entry.js?v=20261206-ingreso");
@@ -643,7 +647,7 @@
       <div id="driverManagerStatus" class="status"></div>
       <div class="modal-actions"><button type="button" class="secondary" data-close="driverManagerModal">Cancelar</button><button id="saveDriverManagerBtn" type="submit" class="save">Crear chofer</button></div>
     </form>
-    <a class="rental-practice-link" href="?prueba=alquiler" target="_blank" rel="noopener">Probar como chofer en modo alquiler</a>
+    <a class="rental-practice-link" href="?prueba=alquiler&amp;perfil=david" target="_blank" rel="noopener">Probar como David · Sin facturas</a>
   </div>
 </div>
 
@@ -1008,7 +1012,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-teclado-destino");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-david-prueba");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');

@@ -1,0 +1,26 @@
+{
+  "id": "./index.html?prueba=alquiler&perfil=david",
+  "name": "EXPLORA · Prueba de David",
+  "short_name": "EXPLORA Prueba",
+  "description": "Chofer de prueba de alquiler. Caja local sin facturas ni avisos.",
+  "start_url": "./index.html?prueba=alquiler&perfil=david",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./icon-192.png?v=20260913-identidad-explora",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png?v=20260913-identidad-explora",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

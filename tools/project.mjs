@@ -15,7 +15,7 @@ export const HOSTING_FILES = [
   'ops-salidas.js', 'ops-salidas.css', 'login-entry.js', 'admin-workspace.js', 'admin-workspace.css', 'admin-monthly-charges.js', 'functions/monthly-expense-policy.mjs',
   'period-ui.js', 'explora-ui.js', 'explora-ui.css',
   'index.html', 'app.js', 'receipt-upload.js', 'auth-session.js', 'movement-colors.js', 'movement-colors.css', 'tourism-catalog.js', 'calendar-core.js', 'trip-calendar.js', 'styles.css', 'firebase-config.js',
-  'service-worker.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
+  'service-worker.js', 'manifest.json', 'manifest-prueba.json', 'icon-192.png', 'icon-512.png',
   'assets/explora-marca-1200.webp', 'assets/uber-logo.svg', 'functions/expense-policy.js', 'functions/period-policy.js'
 ];
 

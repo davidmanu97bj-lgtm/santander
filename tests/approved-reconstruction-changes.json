@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "420fd80ef8b72974cb40930e44030d966d1e77a34eb8a04d3d26cdd9efdb4617",
-      "reason": "Renueva los archivos sin conexión para el teclado móvil estable, la prueba sin ejemplos y la selección obligatoria de un destino buscado con prioridad para lugares ya elegidos."
+      "hash": "beed585f7ed14f6681c99378e4cba29ceeb305f2c971cab1dcde58188c5f1583",
+      "reason": "Incluye el manifiesto del acceso de prueba para David y renueva la caché. Al abrirlo desde la pantalla de inicio debe permanecer en la prueba de alquiler sin facturación."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
