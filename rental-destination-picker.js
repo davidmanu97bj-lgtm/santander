@@ -46,7 +46,6 @@ export function mountRentalDestination({input,clear,matches,field,signal,onChang
   const listen=(target,event,fn)=>target.addEventListener(event,fn,{signal});
   const cache=new Map();
   let selected=null,revision=0,timer;
-  if (!maps) input.placeholder='Buscar en el catálogo';
   function hide(){
     clearTimeout(timer);
     revision++;

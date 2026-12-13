@@ -1,4 +1,4 @@
-import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-destinos-tactiles';
+import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-buscar-maps';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
