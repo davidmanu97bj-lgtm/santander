@@ -969,7 +969,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const snapshot=session.state.snapshot;
     openingRemittance=true;
     try {
-      const {openRemittance}=await import('./driver-remittance.js?v=20261213-teclado-destino');
+      const {openRemittance}=await import('./driver-remittance.js?v=20261213-foto-primero');
       if (!active() || session.state.authError || opener.disabled || !opener.isConnected) return;
       if (!correction && snapshot!==session.state.snapshot) return;
       remittance=openRemittance({root,name,snapshot,sampleProof,correction,onClose:()=>{

@@ -16,15 +16,51 @@ test('valida el tipo, el peso y los archivos sin formato declarado por iOS',asyn
   const pdf=file('banco.pdf','application/pdf');
   assert.equal(await remittanceProof(pdf),pdf);
   assert.equal((await remittanceProof(file('banco.PDF',''))).type,'application/pdf');
+  assert.equal((await remittanceProof(file('IMG_1234.JPG','image/jpg'))).type,'image/jpeg');
+  assert.equal((await remittanceProof(file('captura.webp','application/octet-stream'))).type,'image/webp');
   await assert.rejects(remittanceProof(file('pago.svg','image/svg+xml')),/foto o un PDF/);
   await assert.rejects(remittanceProof({size:10485761,type:'image/jpeg'}),/10 MB/);
   await assert.rejects(remittanceProof(new File([],'pago.pdf')),/vacío/);
+});
+
+function browserGlobals(t,values) {
+  for(const [key,value] of Object.entries(values)){
+    const before=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(before)Object.defineProperty(globalThis,key,before);else delete globalThis[key];});
+  }
+}
+
+test('convierte la foto HEIC a JPEG y permite elegir otra imagen o PDF si el navegador no la decodifica',async t=>{
+  class Photo {
+    naturalWidth=3024;
+    naturalHeight=4032;
+    async decode(){}
+  }
+  const canvas={
+    getContext:()=>({drawImage(){}}),
+    toBlob(done,type){done(new Blob(['imagen'],{type}));}
+  };
+  browserGlobals(t,{Image:Photo,document:{createElement:()=>canvas}});
+  const converted=await remittanceProof(file('IMG_1010.HEIC',''));
+  assert.equal(converted.name,'IMG_1010.jpg');
+  assert.equal(converted.type,'image/jpeg');
+  assert.ok(converted.size>0);
+  Photo.prototype.decode=async()=>{throw Error('Formato no disponible');};
+  await assert.rejects(remittanceProof(file('IMG_1011.heif','image/heif')),/captura.+PDF/);
 });
 
 function popup(t,submit,toDavid=200000,sampleProof,correction) {
   class Element {
     children=new Map();
     value='';
+    hidden=false;
+    clicks=0;
+    click(){
+      assert.ok(!this.hidden && !this.disabled,'El control debe estar visible y habilitado');
+      this.clicks++;
+      this.onclick?.();
+    }
     classList={toggle(){}};
     attrs=new Map();
     setAttribute(key,value){this.attrs.set(key,value);}
@@ -41,82 +77,130 @@ function popup(t,submit,toDavid=200000,sampleProof,correction) {
       return this.children.get(key);
     }
   }
-  for(const [key,value] of Object.entries({window:{},document:{createElement:()=>new Element()}})){
-    const before=Object.getOwnPropertyDescriptor(globalThis,key);
-    Object.defineProperty(globalThis,key,{configurable:true,value});
-    t.after(()=>{if(before)Object.defineProperty(globalThis,key,before);else delete globalThis[key];});
-  }
+  browserGlobals(t,{window:{},document:{createElement:()=>new Element()}});
   const root=new Element();
   let closures=0;
   const handle=openRemittance({root,submit,name:'Gisela',snapshot:{toDavid},sampleProof,correction,onClose:()=>closures++});
   const get=s=>root.dialog.querySelector(s);
   const row=key=>{
-    const field=s=>get(`[data-method="${key}"]`).querySelector(s);
-    const amount=field('.money-input'),picker=field('[type="file"]');
+    const section=get(`[data-method="${key}"]`),field=s=>section.querySelector(s);
+    const amount=field('.money-input');
+    const picker=source=>field(`[data-picker="${source}"]`);
     return {
-      amount,fill:field('[data-fill]').onclick,remove:field('[data-remove]').onclick,
-      choose:field('[data-attach]').onclick,
-      needsProof:()=>field('[data-attach]').getAttribute('aria-invalid'),
-      type(value){amount.value=value;amount.oninput({});},
-      attach(proof){picker.files=[proof];return picker.onchange();}
+      section,picker,entry:field('[data-amount]'),receipt:field('[data-receipt]'),
+      amount,fill:field('[data-fill]').onclick,
+      remove(){assert.ok(!this.receipt.hidden);field('[data-remove]').click();},
+      choose(){field('[data-attach]').click();},
+      change(){assert.ok(!this.receipt.hidden);field('[data-change]').click();},
+      open(source){field(`[data-source="${source}"]`).click();},
+      type(value){
+        assert.ok(!section.hidden && !this.entry.hidden && !amount.disabled && !amount.readOnly);
+        amount.value=value;
+        amount.oninput({});
+      },
+      attach(proof,source=proof?.type==='application/pdf'?'pdf':'gallery'){
+        const input=picker(source);
+        assert.ok(!section.hidden && !field('[data-sources]').hidden && !input.disabled);
+        this.open(source);
+        input.files=proof?[proof]:[];
+        input.value=proof?.name||'';
+        return input.onchange();
+      }
     };
   };
-  return {deposit:row('deposit'),transfer:row('transfer'),get,handle,
+  return {deposit:row('deposit'),transfer:row('transfer'),get,handle,html:root.dialog.innerHTML,
+    aliasOnly:()=>get('[data-alias-only]').click(),useDeposit:()=>get('[data-use-deposit]').click(),
     send:get('button[type="submit"]'),submit:()=>get('form').onsubmit({preventDefault(){}}),
     closed:()=>closures};
 }
 
-test('en la prueba se rinde con un comprobante de ejemplo sin acceder a las fotos',async t=>{
+test('en la práctica se adjunta primero el comprobante de ejemplo sin abrir fotos',async t=>{
   const requests=[];
   const ui=popup(t,data=>requests.push(data),200000,()=>new File(['Ejemplo'],'Comprobante de prueba'));
   assert.equal(ui.get('#cbRemittanceTitle').textContent,'Rendición de prueba');
+  assert.ok(ui.deposit.entry.hidden);
+  assert.ok(ui.transfer.section.hidden);
+  await ui.deposit.choose();
+  assert.equal(ui.deposit.entry.hidden,false);
+  assert.ok(ui.transfer.section.hidden);
   ui.deposit.type('150000');
-  assert.equal(ui.deposit.needsProof(),'true');
   assert.equal(ui.transfer.amount.value,'50.000');
-  assert.equal(ui.transfer.needsProof(),'true');
-  ui.deposit.choose();
-  assert.equal(ui.deposit.needsProof(),'false');
   assert.ok(ui.send.disabled);
   await ui.submit();
   assert.equal(requests.length,0);
   ui.deposit.remove();
-  ui.deposit.fill();
-  assert.equal(ui.transfer.amount.value,'0');
-  assert.equal(ui.transfer.needsProof(),'false');
+  assert.ok(ui.deposit.entry.hidden);
+  assert.ok(ui.transfer.section.hidden);
   assert.ok(ui.send.disabled);
-  ui.deposit.choose();
+  await ui.deposit.choose();
+  ui.deposit.fill();
+  assert.ok(ui.transfer.section.hidden);
   assert.equal(ui.send.disabled,false);
   await ui.submit();
   assert.equal(requests[0].depositFile.name,'Comprobante de prueba');
   assert.equal(requests[0].depositCents,20000000);
 });
 
-test('divide $200.000 en $150.000 por alias y $50.000 en depósito, con un comprobante por medio',async t=>{
+test('ambos comprobantes ofrecen cámara trasera, galería sin captura y selector de PDF',async t=>{
+  const ui=popup(t,()=>assert.fail('No se debe enviar'));
+  const inputs=ui.html.match(/<input\b[^>]*>/g);
+  for(const source of ['camera','gallery','pdf']){
+    const fields=inputs.filter(tag=>tag.includes(`data-picker="${source}"`));
+    assert.equal(fields.length,2);
+    for(const tag of fields){
+      assert.match(tag,/type="file"/);
+      if(source==='camera')assert.match(tag,/capture="environment"/);
+      else assert.doesNotMatch(tag,/\bcapture\b/);
+      if(source==='pdf')assert.match(tag,/accept="[^"]*application\/pdf/);
+      else assert.match(tag,/accept="[^"]*image\//);
+    }
+  }
+  for(const row of [ui.deposit,ui.transfer]){
+    for(const source of ['camera','gallery','pdf']){
+      row.open(source);
+      assert.equal(row.picker(source).clicks,1);
+    }
+    if(row===ui.deposit){
+      await row.attach(file(),'camera');
+      assert.equal(row.picker('camera').value,'');
+      row.type('50000');
+    }
+  }
+});
+
+test('primero pide la foto, luego el importe y al final el comprobante del resto por alias',async t=>{
   const requests=[];
   const ui=popup(t,data=>requests.push(data));
   const first=file(),second=file('transferencia.pdf','application/pdf');
-  assert.equal(ui.deposit.needsProof(),'false');
-  assert.equal(ui.transfer.needsProof(),'true');
-  assert.equal(ui.transfer.amount.readOnly,true);
-  assert.equal(ui.transfer.amount.value,'200.000');
-  assert.equal(ui.transfer.fill,undefined);
+  assert.ok(ui.deposit.entry.hidden);
+  assert.ok(ui.transfer.section.hidden);
+  assert.ok(ui.send.disabled);
+  await ui.submit();
+  assert.equal(requests.length,0);
+  await ui.deposit.attach(file('pago.svg','image/svg+xml'));
+  assert.ok(ui.deposit.entry.hidden);
+  assert.ok(ui.transfer.section.hidden);
+  assert.ok(ui.send.disabled);
+  await ui.deposit.attach(first,'camera');
+  assert.equal(ui.deposit.entry.hidden,false);
+  assert.equal(ui.deposit.receipt.hidden,false);
+  assert.ok(ui.transfer.section.hidden);
+  assert.ok(ui.send.disabled);
   ui.deposit.type('50000');
+  assert.equal(ui.transfer.section.hidden,false);
+  assert.equal(ui.transfer.amount.readOnly,true);
+  assert.equal(ui.transfer.fill,undefined);
   assert.equal(ui.transfer.amount.value,'150.000');
-  assert.equal(ui.deposit.needsProof(),'true');
-  assert.equal(ui.transfer.needsProof(),'true');
+  assert.ok(ui.transfer.receipt.hidden);
   assert.equal(ui.send.disabled,true);
-  await ui.transfer.attach(second);
-  assert.equal(ui.transfer.needsProof(),'false');
-  assert.equal(ui.send.disabled,true);
-  assert.match(ui.get('[data-status]').textContent,/Adjuntá el comprobante de Depósito/);
   assert.equal(ui.deposit.amount.value,'50.000');
   await ui.submit();
   assert.equal(requests.length,0);
-  await ui.deposit.attach(first);
-  assert.equal(ui.deposit.needsProof(),'false');
+  await ui.transfer.attach(second);
+  assert.equal(ui.transfer.receipt.hidden,false);
   assert.equal(ui.send.disabled,false);
   ui.transfer.remove();
-  assert.equal(ui.transfer.needsProof(),'true');
+  assert.ok(ui.transfer.receipt.hidden);
   assert.equal(ui.send.disabled,true);
   await ui.transfer.attach(second);
   assert.match(ui.send.textContent,/Enviar y cerrar caja/);
@@ -129,44 +213,156 @@ test('divide $200.000 en $150.000 por alias y $50.000 en depósito, con un compr
   assert.equal(ui.closed(),1);
 });
 
-test('un solo medio cubre todo, centavos incluidos, sin aceptar excesos ni comprobantes sueltos',async t=>{
+test('no muestra transferencia con importes inválidos ni cuando el depósito cubre el total',async t=>{
   const requests=[];
   const ui=popup(t,data=>requests.push(data),7500.09);
-  await ui.transfer.attach(file());
-  assert.equal(ui.send.disabled,false);
-  ui.deposit.type('7500,10');
-  assert.equal(ui.send.disabled,true);
-  assert.match(ui.get('[data-status]').textContent,/supera el saldo/);
-  await ui.submit();
+  const deposit=file();
+  await ui.deposit.attach(deposit);
+  for(const amount of ['','0','0,00','-25','1,001','250,','7500,10']){
+    ui.deposit.type(amount);
+    assert.ok(ui.transfer.section.hidden,amount);
+    assert.ok(ui.send.disabled,amount);
+    await ui.submit();
+  }
   assert.equal(requests.length,0);
   ui.deposit.type('7500,08');
+  assert.equal(ui.transfer.section.hidden,false);
   assert.equal(ui.transfer.amount.value,'0,01');
   assert.equal(ui.send.disabled,true);
   await ui.submit();
   assert.equal(requests.length,0);
+  await ui.transfer.attach(file('alias.jpg'));
   ui.deposit.fill();
-  await ui.deposit.attach(file());
-  assert.equal(ui.send.disabled,true);
-  ui.deposit.remove();
-  ui.deposit.type('0');
+  assert.ok(ui.transfer.section.hidden);
   assert.equal(ui.send.disabled,false);
-  ui.deposit.amount.value='7500,08';
+  await ui.submit();
+  assert.equal(requests[0].depositFile,deposit);
+  assert.equal(requests[0].depositCents,750009);
+  assert.equal(requests[0].transferCents,0);
+  assert.equal(requests[0].transferFile,null);
+});
+
+test('transferir todo exige elegir alias y adjuntar solo el comprobante de la transferencia',async t=>{
+  const requests=[];
+  const ui=popup(t,data=>requests.push(data),7500.09);
+  ui.aliasOnly();
+  assert.ok(ui.deposit.section.hidden);
+  assert.equal(ui.transfer.section.hidden,false);
+  assert.equal(ui.transfer.amount.value,'7.500,09');
+  assert.ok(ui.send.disabled);
   await ui.submit();
   assert.equal(requests.length,0);
-  assert.equal(ui.send.disabled,true);
-  ui.deposit.type('');
+  await ui.transfer.attach(file());
+  assert.equal(ui.send.disabled,false);
+  assert.ok(ui.get('[data-use-deposit]').hidden);
+  ui.transfer.remove();
+  ui.useDeposit();
+  assert.equal(ui.deposit.section.hidden,false);
+  assert.ok(ui.deposit.entry.hidden);
+  assert.ok(ui.transfer.section.hidden);
+  ui.aliasOnly();
+  assert.ok(ui.send.disabled);
+  const proof=file('transferencia.png','image/png');
+  await ui.transfer.attach(proof);
   ui.transfer.amount.value='7500,08';
   await ui.submit();
   assert.equal(requests[0].transferCents,750009);
+  assert.equal(requests[0].transferFile,proof);
   assert.equal(requests[0].depositFile,null);
   assert.equal(requests[0].depositCents,0);
+});
+
+test('un archivo rechazado al iniciar el depósito no bloquea la alternativa de transferir todo',async t=>{
+  const requests=[];
+  const ui=popup(t,data=>requests.push(data));
+  await ui.deposit.attach(file('archivo.svg','image/svg+xml'));
+  assert.ok(ui.deposit.entry.hidden);
+  ui.aliasOnly();
+  const proof=file('alias.pdf','application/pdf');
+  await ui.transfer.attach(proof);
+  assert.equal(ui.send.disabled,false);
+  await ui.submit();
+  assert.equal(requests[0].transferFile,proof);
+  assert.equal(requests[0].depositFile,null);
+  assert.equal(requests[0].transferCents,20000000);
+});
+
+test('cancelar o seleccionar un archivo inválido al cambiar la foto conserva los dos comprobantes',async t=>{
+  const requests=[];
+  const ui=popup(t,data=>requests.push(data));
+  const first=file(),second=file('alias.jpg');
+  await ui.deposit.attach(first);
+  ui.deposit.type('130000');
+  await ui.transfer.attach(second);
+  ui.deposit.change();
+  await ui.deposit.attach(null);
+  assert.equal(ui.deposit.receipt.hidden,false);
+  assert.equal(ui.transfer.receipt.hidden,false);
+  await ui.deposit.attach(file('otro.svg','image/svg+xml'));
+  assert.equal(ui.deposit.receipt.hidden,false);
+  assert.equal(ui.transfer.receipt.hidden,false);
+  assert.equal(ui.deposit.amount.value,'130.000');
+  assert.equal(ui.transfer.amount.value,'70.000');
+  assert.ok(ui.send.disabled);
+  await ui.submit();
+  assert.equal(requests.length,0);
+  ui.deposit.change(); // Cancelar el reemplazo y conservar la foto original.
+  assert.equal(ui.send.disabled,false);
+  await ui.submit();
+  assert.equal(requests[0].depositFile,first);
+  assert.equal(requests[0].transferFile,second);
+});
+
+test('reemplazar o quitar el depósito descarta su importe y la prueba del saldo anterior',async t=>{
+  const requests=[];
+  const ui=popup(t,data=>requests.push(data));
+  await ui.deposit.attach(file());
+  ui.deposit.type('130000');
+  await ui.transfer.attach(file('alias.jpg'));
+  ui.deposit.change();
+  await ui.deposit.attach(file('nuevo.jpg'),'camera');
+  assert.equal(ui.deposit.entry.hidden,false);
+  assert.equal(ui.deposit.amount.value,'');
+  assert.ok(ui.transfer.section.hidden);
+  assert.ok(ui.send.disabled);
+  ui.deposit.type('130000');
+  assert.ok(ui.transfer.receipt.hidden);
+  assert.ok(ui.send.disabled);
+  await ui.transfer.attach(file('alias-nuevo.jpg'));
+  ui.deposit.remove();
+  assert.ok(ui.deposit.entry.hidden);
+  assert.equal(ui.deposit.amount.value,'');
+  assert.ok(ui.transfer.section.hidden);
+  assert.ok(ui.send.disabled);
+  await ui.submit();
+  assert.equal(requests.length,0);
+});
+
+test('al editar el depósito no se acepta una foto todavía en preparación para el saldo anterior',async t=>{
+  const requests=[];
+  const ui=popup(t,data=>requests.push(data));
+  await ui.deposit.attach(file());
+  ui.deposit.type('130000');
+  const pending=ui.transfer.attach(file('alias-70000.jpg'));
+  ui.deposit.type('140000');
+  await pending;
+  assert.equal(ui.transfer.amount.value,'60.000');
+  assert.ok(ui.transfer.receipt.hidden);
+  assert.ok(ui.send.disabled);
+  await ui.submit();
+  assert.equal(requests.length,0);
+  const proof=file('alias-60000.jpg');
+  await ui.transfer.attach(proof);
+  await ui.submit();
+  assert.equal(requests[0].transferFile,proof);
+  assert.equal(requests[0].transferCents,6000000);
 });
 
 test('una rendición completa conserva su identificador al reintentar y lo renueva al editar',async t=>{
   const ids=[];
   const ui=popup(t,data=>{ids.push(data.operationId);throw Error('Sin conexión');},7500);
-  ui.deposit.type('5000');
   await ui.deposit.attach(file());
+  ui.deposit.type('5000');
   assert.equal(ui.transfer.amount.value,'2.500');
   await ui.transfer.attach(file('alias.jpg'));
   await ui.submit();
@@ -176,7 +372,13 @@ test('una rendición completa conserva su identificador al reintentar y lo renue
   assert.equal(ids[0],ids[1]);
   ui.deposit.type('4000');
   assert.equal(ui.transfer.amount.value,'3.500');
+  assert.ok(ui.transfer.receipt.hidden);
+  assert.ok(ui.send.disabled);
   await ui.submit();
+  assert.equal(ids.length,2);
+  await ui.transfer.attach(file('alias-actualizado.jpg'));
+  await ui.submit();
+  assert.ok(ids[2]);
   assert.notEqual(ids[2],ids[1]);
   assert.equal(ui.closed(),0);
   ui.handle.close();
@@ -211,7 +413,8 @@ test('un cierre con un solo medio requiere solo su comprobante para corregirlo',
   const ui=popup(t,fields=>requests.push(fields),200000,null,correction);
   assert.equal(ui.get('[data-method="deposit"]').hidden,true);
   assert.equal(ui.get('[data-balance]').textContent,'$95');
-  assert.equal(ui.transfer.needsProof(),'true');
+  assert.equal(ui.transfer.section.hidden,false);
+  assert.ok(ui.send.disabled);
   await ui.transfer.attach(file());
   assert.equal(ui.send.disabled,false);
   assert.equal(ui.send.textContent,'Reenviar comprobante');

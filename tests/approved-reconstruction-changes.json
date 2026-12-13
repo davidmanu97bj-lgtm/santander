@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "6c7a78f9feea7e66faa034717fa56ba32774a5be1cc167388723252c4a1a9c2c",
-      "reason": "El chofer con cuenta de prueba real necesita el indicador sin facturas en la caja y en Administración, también al actualizar la caché en el iPhone."
+      "hash": "f1b15c94fe57f354c0330170e4878adeefcd6b1d3258c7b9a6162c61f658d121",
+      "reason": "Se actualiza solo la versión de la caché para que el cierre con comprobante primero, cámara y galería llegue a dispositivos instalados y sin conexión."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
