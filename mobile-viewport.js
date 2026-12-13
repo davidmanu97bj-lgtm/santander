@@ -4,7 +4,8 @@ if (viewport) {
   const root = document.documentElement;
   const compact = window.matchMedia('(pointer: coarse), (max-width: 850px)');
   const modalSelector = '.modal:not(.hidden), .admin-uber-net-dialog[open]';
-  let frame = 0, reveal = false, keyboardModal = null;
+  let frame = 0, reveal = false, keyboardModal = null, settle;
+  const driverDialog = () => compact.matches && document.querySelector('#driverCashbox dialog[open]');
 
   function modalScroller(field, modal) {
     for (let parent = field.parentElement; parent && parent !== modal; parent = parent.parentElement) {
@@ -22,7 +23,9 @@ if (viewport) {
     const editing = compact.matches && (modalField || form && field.matches('input:not([type="checkbox"]), textarea'));
     const scaleIsNormal = Math.abs(viewport.scale - 1) < 0.02;
     if (!scaleIsNormal) { reveal=false; return; }
-    const inset = compact.matches ? Math.max(0,root.clientHeight - viewport.height - viewport.offsetTop) : 0;
+    const dialog = driverDialog();
+    // Never stretch the underlying page for a field inside a fixed dialog.
+    const inset = compact.matches && !dialog ? Math.max(0,root.clientHeight - viewport.height - viewport.offsetTop) : 0;
     root.style.setProperty('--explora-keyboard-inset',Math.round(inset)+'px');
     root.style.setProperty('--explora-visible-height',Math.round(viewport.height)+'px');
     root.style.setProperty('--explora-viewport-top',Math.round(viewport.offsetTop)+'px');
@@ -47,9 +50,8 @@ if (viewport) {
       let bottom = viewport.offsetTop+viewport.height-space;
       let start = rect.top, end = rect.bottom;
       const expense = field.closest('#cbExpenseEntry');
-      const dialog = expense?.closest('dialog[open]') || field.closest('#cbTripDialog[open]');
       const scroller = modalField ? modalScroller(field, modal) : dialog || (form.id==='loginScreen' ? form : window);
-      if (modalField) {
+      if (modalField || dialog) {
         const bounds = scroller.getBoundingClientRect();
         top = Math.max(top,bounds.top+8);
         bottom = Math.min(bottom,bounds.bottom-8);
@@ -65,9 +67,18 @@ if (viewport) {
     }
     reveal = false;
   }
+  function requestUpdate() {
+    if (!frame) frame=requestAnimationFrame(update);
+  }
   function schedule(moveField) {
     reveal ||= moveField;
-    if (!frame) frame=requestAnimationFrame(update);
+    clearTimeout(settle);
+    if (driverDialog()) {
+      // WebKit reports alternating heights and offsets while sliding its
+      // keyboard. Wait for one stable measurement before revealing the field.
+      if (frame) { cancelAnimationFrame(frame); frame=0; }
+      settle=setTimeout(requestUpdate,100);
+    } else requestUpdate();
   }
   viewport.addEventListener('resize',()=>schedule(true));
   viewport.addEventListener('scroll',()=>schedule(false),{passive:true});

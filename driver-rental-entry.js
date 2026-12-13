@@ -1,5 +1,5 @@
-import {createRentalPractice} from './driver-rental-practice.js?v=20261213-destino';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-buscar-maps';
+import {createRentalPractice} from './driver-rental-practice.js?v=20261213-teclado-destino';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-teclado-destino';
 import {mountDriverService} from './driver-service.js?v=20261212-ltz';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261212-cruze';
 
@@ -36,9 +36,10 @@ export function openRentalPractice() {
   });
   const service=mountDriverService(root);
   restart.onclick=async()=>{
-    if (!window.confirm('¿Volver a los importes de ejemplo y descartar los cambios de esta prueba?')) return;
+    if (!window.confirm('¿Reiniciar la caja de prueba en $0 y borrar sus movimientos y destinos recientes?')) return;
     active=false;
     service.dispose();
+    box.clearRecentDestinations();
     box.dispose();
     practice.reset();
     // Release only this practice profile's offline drafts, never an account's.

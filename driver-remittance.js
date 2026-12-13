@@ -213,17 +213,9 @@ export function openRemittance({root,name,snapshot,submit,onClose,sampleProof,co
   function close() {
     if(disposed)return;
     disposed=true;
-    window.visualViewport?.removeEventListener('resize',reveal);
     if(dialog.open)dialog.close();
     dialog.remove();
     onClose?.();
-  }
-  function reveal() {
-    requestAnimationFrame(()=>{
-      if(disposed)return;
-      const active=rows.find(r=>r.amount===document.activeElement);
-      if(active)active.amount.scrollIntoView({block:'nearest'});
-    });
   }
   dismiss.onclick=close;
   dialog.oncancel=e=>{if(busy)e.preventDefault();};
@@ -250,6 +242,5 @@ export function openRemittance({root,name,snapshot,submit,onClose,sampleProof,co
   update();
   root.append(dialog);
   dialog.showModal();
-  window.visualViewport?.addEventListener('resize',reveal);
   return {close};
 }

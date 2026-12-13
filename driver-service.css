@@ -89,13 +89,24 @@
 #driverCashbox #cbTripDialog .cb-internal .cb-way {border-radius:14px;box-shadow:inset 0 2px 3px #1239320a}
 #driverCashbox #cbTripDialog .cb-internal .cb-way:focus-within {border-color:var(--cb-accent)}
 #driverCashbox #cbTripDialog .cb-internal .cb-place {gap:6px;padding:6px 7px 6px 12px}
-#driverCashbox #cbTripDialog .cb-internal input {padding:4px 3px;min-height:38px}
+#driverCashbox #cbTripDialog .cb-internal input {padding:4px 3px;min-height:44px}
 #driverCashbox #cbTripDialog .cb-clear-place {font-size:22px;border:none;background:none;min-width:36px;padding:0}
 #driverCashbox #cbTripDialog .cb-internal.has-destination .cb-way {border-color:var(--cb-accent);background:var(--cb-sub)}
 #driverCashbox #cbTripDialog .cb-internal.has-destination input {font-weight:600;color:var(--cb-accent)}
 #driverCashbox #cbTripDialog .cb-internal .route-result {touch-action:pan-y;overflow-wrap:anywhere}
 #driverCashbox #cbTripDialog .cb-primary:enabled {background:linear-gradient(150deg,#137563,#085043); color:white}
-@media (prefers-reduced-motion:no-preference) {
+/* Keep the input at the same height when suggestions change or iOS swaps
+   keyboards. Only the bottom of the sheet follows the available space. */
+@media (pointer:coarse), (max-width:850px) {
+  #driverCashbox #cbTripDialog {
+    --trip-gap:max(env(safe-area-inset-top,0px),clamp(12px,13svh - 68px,56px));
+    top:calc(var(--explora-viewport-top,0px) + var(--trip-gap,16px));
+    max-height:calc(var(--explora-visible-height,100dvh) - var(--trip-gap,16px) - 12px);
+    transform:none;
+    overflow-anchor:none;
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (pointer:fine) and (min-width:851px) {
   #driverCashbox #cbTripDialog[open] {animation:cb-trip-in .22s ease-out both}
   @keyframes cb-trip-in {from{opacity:.3;transform:translateY(calc(-50% + 7px)) scale(.97)}}
 }

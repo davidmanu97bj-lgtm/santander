@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mountRentalDestination,rentalSuggestions} from '../rental-destination-picker.js';
 
-function fixture(t,maps) {
+function fixture(t,maps,uid) {
   class Field extends EventTarget {
     children=[];
     attrs={};
@@ -31,9 +31,9 @@ function fixture(t,maps) {
   const input=new Field(),field=new Field(),clear=new Field(),matches=new Field(),changes=[];
   input.placeholder='Buscar en Google Maps';
   field.append(input);
-  mountRentalDestination({input,field,clear,matches,maps,signal:controller.signal,onChange:p=>changes.push(p)});
+  const picker=mountRentalDestination({uid,input,field,clear,matches,maps,signal:controller.signal,onChange:p=>changes.push(p)});
   const type=value=>{input.value=value;input.emit('input');};
-  return {input,clear,matches,changes,type};
+  return {input,clear,matches,changes,type,picker};
 }
 
 for (const [mode,maps] of [['prueba',undefined],['app real',async()=>({places:[]})]]) {
@@ -42,9 +42,28 @@ for (const [mode,maps] of [['prueba',undefined],['app real',async()=>({places:[]
   });
 }
 
-test('Uber es una opción de la lista inicial y se puede buscar sin Google',()=>{
-  assert.ok(rentalSuggestions('').length>1);
-  for (const q of ['', 'u', 'UB', 'ube', ' Uber '])
+test('Destino vacío no despliega sugerencias al enfocar, borrar, tocar o presionar Enter',t=>{
+  const {input,matches,clear,type,changes}=fixture(t);
+  input.focus(); input.emit('click');
+  for(const q of ['', '   ', '  \t ']) {
+    type(q);
+    input.emit('keydown',{key:'ArrowDown'});
+    input.emit('keydown',{key:'Enter'});
+    assert.equal(input.getAttribute('aria-expanded'),'false');
+    assert.deepEqual(rentalSuggestions(q),[]);
+    assert.equal(matches.children.length,0);
+  }
+  assert.equal(changes.length,0);
+  type('u');matches.children[0].click();
+  clear.emit('click');
+  assert.equal(input.value,'');
+  assert.equal(input.getAttribute('aria-expanded'),'false');
+  assert.equal(matches.children.length,0);
+  assert.equal(changes.at(-1),null);
+});
+
+test('Uber aparece al escribir desde la primera letra',()=>{
+  for (const q of ['u', 'UB', 'ube', ' Uber '])
     assert.deepEqual(rentalSuggestions(q)[0],{id:'uber',label:'Uber',source:'custom'});
   assert.ok(!rentalSuggestions('aerop').some(r=>r.id==='uber'));
 });
@@ -114,4 +133,89 @@ test('El resultado de Google se selecciona al soltar y una búsqueda antigua no 
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(input.value,'Uber');
   assert.equal(matches.children.length,0);
+});
+
+function mockStorage(t,storage){
+  const prev=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage});
+  t.after(()=>{if(prev) Object.defineProperty(globalThis,'localStorage',prev);else delete globalThis.localStorage;});
+}
+
+test('Solo destinos elegidos y coincidentes, primero el más reciente, sin duplicados ni cruces de choferes',t=>{
+  const store=new Map();
+  const storage={getItem:key=>store.get(key),setItem:(key,v)=>store.set(key,v),removeItem:key=>store.delete(key)};
+  mockStorage(t,storage);
+  const choose=fixture(t,undefined,'uno');
+  choose.type('catar');
+  const names=choose.matches.children.map(o=>o.textContent);
+  assert.ok(names.length>=2);
+  choose.matches.children[1].click();
+  choose.type('aerop');choose.matches.children[0].click();
+  choose.type('catar');
+  assert.equal(choose.matches.children[0].textContent,names[1]);
+  choose.matches.children[0].click();
+  const reload=fixture(t,undefined,'uno');
+  reload.input.focus();
+  assert.equal(reload.matches.children.length,0);
+  reload.type('catar');
+  const labels=reload.matches.children.map(o=>o.textContent);
+  assert.equal(labels[0],names[1]);
+  assert.equal(labels.filter(s=>s===names[1]).length,1);
+  assert.ok(!labels.some(s=>s.startsWith('Aeropuerto Internacional de Puerto')));
+  reload.type('ub');assert.equal(reload.matches.children[0].textContent,'Uber');
+  reload.type(' ');
+  assert.equal(reload.matches.children.length,0);
+  const other=fixture(t,undefined,'dos');
+  other.type('catar');
+  assert.equal(other.matches.children[0].textContent,names[0]);
+  reload.picker.clearRecent();
+  assert.equal(store.size,0);
+});
+
+test('Un destino elegido en Maps se encuentra sin tildes y sin red antes que los destinos nuevos',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const store=new Map();
+  mockStorage(t,{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)});
+  const place={id:'g1',label:'Hotel del Río · Puerto Iguazú',country:'AR',coordinates:[0,0]};
+  const maps=async()=>({places:[place]});
+  const a=fixture(t,maps,'uno');
+  a.type('nuevomaps');t.mock.timers.tick(150);
+  await Promise.resolve();
+  a.matches.children.find(o=>o.textContent===place.label).click();
+  assert.doesNotMatch([...store.values()].join(''),/coordinates|nuevomaps/);
+  const b=fixture(t,undefined,'uno');
+  b.type('rio');
+  assert.equal(b.matches.children[0].textContent,place.label);
+  const c=fixture(t,maps,'uno');
+  c.type('hotel');
+  const first=c.matches.children[0];
+  assert.equal(first.textContent,place.label);
+  t.mock.timers.tick(150);await Promise.resolve();
+  assert.equal(c.matches.children[0],first);
+  assert.equal(c.matches.children.filter(o=>o.textContent===place.label).length,1);
+  first.click();
+  c.type('Ho');
+  assert.equal(c.changes.at(-1),null);
+});
+
+test('Borrar la consulta también descarta la respuesta tardía de Maps',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const waiting=Promise.withResolvers();
+  const {input,matches,type}=fixture(t,()=>waiting.promise);
+  type('hotel');t.mock.timers.tick(150);
+  type('');
+  waiting.resolve({places:[{id:'tarde',label:'Hotel Tardío',country:'AR'}]});
+  await Promise.resolve();
+  assert.equal(matches.children.length,0);
+  assert.equal(input.getAttribute('aria-expanded'),'false');
+});
+
+test('Si el navegador no permite guardar, la prioridad sigue funcionando durante el uso de la app',t=>{
+  mockStorage(t,{getItem(){throw Error('Privado');},setItem(){throw Error('Cuota');}});
+  const {matches,type}=fixture(t,undefined,'chofer');
+  type('catar');
+  const second=matches.children[1];
+  second.click();
+  type('catar');
+  assert.equal(matches.children[0].textContent,second.textContent);
 });

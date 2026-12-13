@@ -14,6 +14,41 @@ const get={action:'get'};
 const history={action:'history'};
 const file={size:200,name:'private.jpg',content:'private-bytes'};
 const command=({cycleId,revision},operationId,fields)=>({cycleId,revision,operationId,...fields});
+const uber={source:'custom',id:'uber',label:'Uber'};
+
+async function seedBox(call) {
+  let box=await call(get);
+  const examples=[[150000],[50000,'combustible'],[110000],[90000],[150000],[50000,'seguro_auto']];
+  for (const [index,[amount,category]] of examples.entries()) {
+    const fields=category ? {action:'expense',category,expenseMonth:box.expenseMonth} :
+      {action:'service',billingMode:'rental',billingModeVersion:1,earnedDay:'2026-12-31',internalDestination:uber};
+    box=await call(command(box,'example-'+index,{amount,...fields}));
+  }
+  return box;
+}
+
+test('solo se retiran los seis ejemplos intactos y se conserva la identidad de los borradores sin conexión',async()=>{
+  const {practice,open,saved}=setup();
+  const prior=await seedBox(practice.call);
+  // Identical example IDs with actual operation receipts must not be cleared.
+  assert.deepEqual(await open().call(get),prior);
+  const key='explora:practice:rental:v1';
+  const data=JSON.parse(saved.get(key));
+  data.operations={};
+  saved.set(key,JSON.stringify(data));
+  const migrated=open();
+  assert.equal(migrated.uid,practice.uid);
+  const box=await migrated.call(get);
+  assert.equal(box.cycleId,prior.cycleId);
+  assert.ok(box.sequence>prior.sequence);
+  assert.deepEqual([box.revenue,box.expenses,box.toDavid,box.serviceCount],[0,0,0,0]);
+  assert.deepEqual(box.monthlyExpenses,{});
+  assert.deepEqual((await migrated.call(history)).items,[]);
+  assert.deepEqual(await open().call(get),box);
+  const pending=command(prior,'pendiente',{action:'service',amount:30000,billingMode:'rental',
+    billingModeVersion:1,earnedDay:'2026-12-31',internalDestination:uber});
+  assert.equal((await migrated.call(pending)).revenue,30000);
+});
 
 test('la caja de prueba usa el formulario de alquiler real y aísla sus cambios por navegador y sesión',async()=>{
   const {practice,open,saved}=setup();
@@ -21,10 +56,10 @@ test('la caja de prueba usa el formulario de alquiler real y aísla sus cambios 
   assert.equal(name,'Prueba');
   assert.match(uid,/^practice:/);
   const box=await call(get);
-  assert.deepEqual([box.revenue,box.expenses,box.net,box.toDavid],[500000,100000,400000,200000]);
+  assert.deepEqual([box.revenue,box.expenses,box.net,box.toDavid,box.serviceCount],[0,0,0,0,0]);
   assert.equal(box.billingMode,'rental');
-  assert.deepEqual(box.monthlyExpenses,{seguro_auto:50000});
-  assert.equal((await call(history)).items.reduce((sum,row)=>sum+row.amount,0),400000);
+  assert.deepEqual(box.monthlyExpenses,{});
+  assert.deepEqual((await call(history)).items,[]);
   let id=0;
   const local={version:0,entries:[],snapshot:null};
   const session=createCashboxSession({...practice,newId:()=>String(++id),store:{
@@ -34,25 +69,26 @@ test('la caja de prueba usa el formulario de alquiler real y aísla sus cambios 
     }
   }});
   await session.load();
-  const fields=driverServiceFields(session.state.snapshot,10000.01);
+  const fields=driverServiceFields(session.state.snapshot,10000.01,null,null,null,uber);
   await session.submit('service',fields);
   await session.outbox.flush();
-  assert.equal(session.state.snapshot.toDavid,205000.01);
+  assert.equal(session.state.snapshot.toDavid,5000.01);
   assert.equal(session.state.queued.length,0);
   session.outbox.dispose();
   const reopened=open();
   assert.equal(reopened.uid,uid);
-  assert.equal((await reopened.call(get)).revenue,510000.01);
-  assert.equal((await setup().practice.call(get)).revenue,500000);
+  assert.equal((await reopened.call(get)).revenue,10000.01);
+  assert.equal((await setup().practice.call(get)).revenue,0);
   const trip=command(box,'1',{action:'service',...fields});
-  assert.equal((await call(trip)).revenue,510000.01);
+  assert.equal((await call(trip)).revenue,10000.01);
   await assert.rejects(call({...trip,amount:300}),{code:'already-exists'});
   await assert.rejects(call({...trip,operationId:'2',origin:{label:'Airport'}}),{code:'invalid-argument'});
   reset();
   await assert.rejects(reopened.call(trip),{code:'aborted'});
   const fresh=open();
   assert.notEqual(fresh.uid,uid);
-  assert.equal((await fresh.call(get)).revenue,500000);
+  assert.equal((await fresh.call(get)).revenue,0);
+  assert.deepEqual((await fresh.call(history)).items,[]);
   assert.equal(saved.get('other-account'),'untouched');
 });
 
@@ -62,7 +98,6 @@ test('los destinos internos de alquiler aparecen en movimientos y se eliminan de
   const fields={action:'service',amount:25000,billingMode:'rental',billingModeVersion:1,earnedDay:'2026-12-31'};
   const hotel={source:'google',id:'id-del-hotel',label:'Hotel de ejemplo, Puerto Iguazú',country:'AR'};
   const airport={source:'catalog',id:'place-0'};
-  const uber={source:'custom',id:'uber',label:'Uber'};
   const trip=(key,internalDestination)=>command(box,key,{...fields,internalDestination});
   const first=trip('primero',hotel);
   const after=await call(first);
@@ -92,7 +127,7 @@ test('los destinos internos de alquiler aparecen en movimientos y se eliminan de
 
 test('un comprobante por medio, cierre al completar el saldo y reintento sin duplicar ni guardar archivos',async()=>{
   const {practice:{call},saved}=setup();
-  const initial=await call(get);
+  const initial=await seedBox(call);
   const split=command(initial,'pago',{action:'remit',depositCents:5000000,transferCents:15000000,transferFile:file});
   await assert.rejects(call(split),{code:'invalid-argument'});
   await assert.rejects(call({...split,depositCents:0}),{code:'failed-precondition'});
@@ -114,7 +149,7 @@ test('un comprobante por medio, cierre al completar el saldo y reintento sin dup
 test('el saldo completo cierra la caja en un envío por depósito, transferencia o ambos',async()=>{
   for (const depositCents of [20000000,0,13000000]) {
     const {practice:{call}}=setup();
-    const box=await call(get);
+    const box=await seedBox(call);
     const transferCents=20000000-depositCents;
     const next=await call(command(box,'total',{action:'remit',depositCents,transferCents,
       depositFile:depositCents?file:null,transferFile:transferCents?{size:400}:null}));
@@ -125,7 +160,7 @@ test('el saldo completo cierra la caja en un envío por depósito, transferencia
 
 test('movimientos pagina sin repetir filas y descarta el cursor anterior al cierre',async()=>{
   const {practice:{call}}=setup();
-  let box=await call(get);
+  let box=await seedBox(call);
   for (let i=0;i<20;i++) {
     box=await call(command(box,'lavado-'+i,{action:'expense',category:'lavadero',amount:1000}));
   }
@@ -143,7 +178,7 @@ test('movimientos pagina sin repetir filas y descarta el cursor anterior al cier
 
 test('el cierre manual exige PIN, no deja deuda positiva y preserva los gastos mensuales hasta medianoche argentina',async()=>{
   const {practice:{call},saved,setTime}=setup();
-  const box=await call(get);
+  const box=await seedBox(call);
   const close={action:'close',pin:'1234'};
   await assert.rejects(call(command(box,'prematuro',close)),{code:'failed-precondition'});
   const expense={action:'expense',category:'canon',expenseMonth:'2026-12',amount:430000};

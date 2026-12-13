@@ -107,8 +107,14 @@ test('alquiler conserva modalidad y fecha sin Maps ni datos del pasajero al reab
   const cache=api.start();
   await cache.load();
   assert.equal(cache.state.snapshot.billingMode,'rental');
-  const fields=driverServiceFields(cache.state.snapshot,120000,trip,32,{name:'Inválido'});
-  assert.deepEqual(Object.keys(fields).sort(),['amount','billingMode','billingModeVersion','earnedDay']);
+  const chosen={source:'custom',id:'uber',label:'Uber'};
+  const fields=driverServiceFields(cache.state.snapshot,120000,trip,32,{name:'Inválido'},chosen);
+  assert.deepEqual(Object.keys(fields).sort(),['amount','billingMode','billingModeVersion','earnedDay','internalDestination']);
+  for (const invalid of [null,{}, {...chosen,label:'  '}, {...chosen,id:''}]) {
+    await cache.submit('service',{...fields,internalDestination:invalid});
+    assert.equal(cache.state.queued.length,0);
+    assert.match(cache.state.feedback.detail,/destino/);
+  }
   assert.equal(fields.billingModeVersion,5);
   assert.match(fields.earnedDay,/^\d{4}-\d\d-\d\d$/);
   await cache.submit('service',fields);
@@ -117,6 +123,7 @@ test('alquiler conserva modalidad y fecha sin Maps ni datos del pasajero al reab
   await cache.outbox.flush();
   assert.equal(api.calls.length,1);
   assert.equal(api.calls[0].amount,120000);
+  assert.deepEqual(api.calls[0].internalDestination,chosen);
   assert.equal(api.calls[0].billingMode,'rental');
   assert.equal(api.calls[0].earnedDay,fields.earnedDay);
   assert.equal(cache.state.queued.length,0);
@@ -124,6 +131,23 @@ test('alquiler conserva modalidad y fecha sin Maps ni datos del pasajero al reab
   const normal=driverServiceFields({billingMode:'service'},33000,{origin:trip.origin,destination:trip.destination},32,null,
     {source:'custom',id:'uber',label:'Uber'});
   assert.deepEqual(normal,{amount:33000,origin:trip.origin,destination:trip.destination,distanceKm:32});
+});
+
+test('Los cobros nuevos necesitan destino incluso en línea, los encolados con versiones anteriores se sincronizan',async t=>{
+  const api=device(t);
+  Object.assign(api.snapshot,{billingMode:'rental',billingModeVersion:5});
+  const session=api.start();
+  await session.load();
+  const old=driverServiceFields(session.state.snapshot,12000);
+  await session.submit('service',old);
+  assert.equal(api.calls.length,0);
+  assert.equal(session.state.queued.length,0);
+  assert.match(session.state.feedback.detail,/destino/);
+  await session.outbox.enqueue({...old,action:'service',operationId:'anterior',cycleId:api.snapshot.cycleId,revision:0});
+  await session.outbox.flush();
+  assert.equal(api.calls.length,1);
+  assert.equal(session.state.snapshot.revenue,12000);
+  assert.equal(session.state.queued.length,0);
 });
 
 test('el destino interno de alquiler sobrevive a la recarga y a una respuesta perdida sin pedir rutas',async t=>{

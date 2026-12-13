@@ -1,4 +1,4 @@
-import {todayKey,validDay} from './calendar-core.js';
+import {validDay} from './calendar-core.js';
 import {monthlyChargeMonth,selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {normalizeRentalDestination} from './functions/rental-destination-policy.mjs?v=20261213-destino';
 import {projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
@@ -38,19 +38,14 @@ function addMovement(data,op,createdAtMs,destination) {
     {kind:'expense',category,description:monthly.get(category)||daily.get(category),amount:-amount})});
 }
 
-function sample(time) {
-  const month=monthlyChargeMonth(time);
-  const data={uid:'practice:'+crypto.randomUUID(),box:emptyCycle(0,month),items:[],operations:{}};
-  const examples=[[150000,null,'place-1'],[50000,'combustible'],[110000,null,'cataratas-argentina'],
-    [90000,null,'uber'],[150000,null,'place-0'],[50000,'seguro_auto']];
-  examples.forEach(([amount,category,id],index)=>{
-    const createdAtMs=time-(examples.length-index-1)*3600000;
-    const destination=id && normalizeRentalDestination({source:id==='uber'?'custom':'catalog',id});
-    addMovement(data,{cycleId:data.box.cycleId,action:category?'expense':'service',category,amount,operationId:'example-'+index,
-      expenseMonth:month,billingMode:'rental',billingModeVersion:1,earnedDay:todayKey(createdAtMs)},createdAtMs,destination);
-  });
-  data.box.sequence=data.box.revision=examples.length;
-  return data;
+function emptyPractice(time) {
+  return {uid:'practice:'+crypto.randomUUID(),box:emptyCycle(0,monthlyChargeMonth(time)),items:[],operations:{}};
+}
+
+function untouchedExamples({box,items,operations}) {
+  return box.revision===6 && box.revenue===500000 && box.expenses===100000 &&
+    !Object.keys(operations).length && items.length===6 &&
+    items.every((item,i)=>item.id==='example-'+(5-i));
 }
 
 function remit(box,op) {
@@ -73,10 +68,18 @@ export function createRentalPractice({storage=globalThis.localStorage,now=()=>Da
     storage.setItem(key,JSON.stringify(data));
     return data;
   }
-  const {uid}=read() || save(sample(now()));
+  const initial=read() || save(emptyPractice(now()));
+  const {uid}=initial;
+  if (untouchedExamples(initial)) {
+    // Refresh cached totals without invalidating offline drafts from the same cycle.
+    const {cycleId,sequence,revision}=initial.box;
+    initial.box={...emptyCycle(sequence+1,monthlyChargeMonth(now())),cycleId,revision:revision+1};
+    initial.items=[];
+    save(initial);
+  }
   function reset() {
     // A new UID also isolates the new session from any pending offline commands.
-    if (read()?.uid===uid) save(sample(now()));
+    if (read()?.uid===uid) save(emptyPractice(now()));
   }
   async function call(op) {
     let destination, destinationKey;
