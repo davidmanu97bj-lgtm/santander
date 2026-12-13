@@ -1,3 +1,4 @@
+import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {
   REMIS_NUMBERS,
   classifyRecordedCharge,
@@ -8,10 +9,10 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261213-saldo";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261213-destino";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261213-saldo";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261213-saldo";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261213-destino";
 import { mountDriverService } from "./driver-service.js?v=20261212-ltz";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -7374,7 +7375,7 @@ function adminWorkspaceState() {
     return value;
   }
   const name=r=>{const d=owner(r);return d?adminDriverLabel(d):r.driverName||r.operatorName||'Chofer sin identificar';};
-  const row=(r,kind,label,method,amount=r.amount)=>({id:r.id,driverUid:owner(r)?.id||'',receiptCycleRecord:r,receiptStatus:r.receiptStatus||'',receiptWaivedByUid:r.receiptWaivedByUid||'',receiptWaivedAtMs:r.receiptWaivedAtMs||0,kind,label,method,amount:Number(amount)||0,time:recordTimestampMs(r),driver:name(r),detail:r.invoiceRequest?.origin&&r.invoiceRequest?.destination?r.invoiceRequest.origin+' → '+r.invoiceRequest.destination:r.detail||r.notes||r.reason||r.expenseLabel||label,proof:recordProofUrl(r)});
+  const row=(r,kind,label,method,amount=r.amount)=>({id:r.id,driverUid:owner(r)?.id||'',receiptCycleRecord:r,receiptStatus:r.receiptStatus||'',receiptWaivedByUid:r.receiptWaivedByUid||'',receiptWaivedAtMs:r.receiptWaivedAtMs||0,kind,label,method,amount:Number(amount)||0,time:recordTimestampMs(r),driver:name(r),detail:r.billingMode==='rental'&&r.internalDestination?.label?shortDestination(r.internalDestination.label,r.internalDestination.country):r.invoiceRequest?.origin&&r.invoiceRequest?.destination?r.invoiceRequest.origin+' → '+r.invoiceRequest.destination:r.detail||r.notes||r.reason||r.expenseLabel||label,proof:recordProofUrl(r)});
   // Keep this view's snapshot when its history is first opened.
   const payments = adminPayments, expenses = adminExpenses, debts = adminDebts;
   const debtPayments = adminDebtPayments, uberClosures = adminUberClosures;

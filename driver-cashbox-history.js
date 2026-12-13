@@ -1,19 +1,8 @@
+import {shortDestination} from './short-destination.js?v=20261213-destino';
 const timeZone = 'America/Argentina/Buenos_Aires';
 const dayFormat = new Intl.DateTimeFormat('es-AR',{timeZone,weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const timeFormat = new Intl.DateTimeFormat('es-AR',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const pesos = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
-
-function shortDestination(destination,country) {
-  const [first,...parts] = destination.split(/,|\s+·\s+/);
-  const name = first.trim() || destination;
-  const address = parts.join(',').trim();
-  const argentina = country ? country === 'AR' : /\bargentina\b/i.test(destination) || /^(?:Puerto )?Iguazú$/i.test(address);
-  if (argentina && !/\b(?:brasil|brazil|foz)\b/i.test(destination)) {
-    if (/^aeropuerto internacional (?:de puerto iguazú|cataratas del iguazú)$/i.test(name)) return 'Aeropuerto Iguazú';
-    if (/^(?:acceso a las cataratas del iguazú|cataratas argentina)$/i.test(name)) return 'Cataratas argentinas';
-  }
-  return parts.length > 1 || destination.includes(' · ') || /\d|\b(?:calle|avenida|ruta|argentina|brasil|brazil|paraguay|foz|misiones)\b/i.test(address) ? name : destination;
-}
 
 export function createHistoryView({refs,call,isOpen,canRefresh=()=>true,acceptHistoryCycle,snapshot}) {
   let items = [], nextCursor = null, failedCursor = null;

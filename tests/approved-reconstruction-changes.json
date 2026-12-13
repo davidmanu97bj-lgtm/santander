@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "2693cb1ad20efca0d9cf99284cafe2db74e98404e1d17cddea72ddf08c0b7c40",
-      "reason": "Renueva la caché para que el chofer y Administración muestren el mismo saldo de la caja abierta, incluso en cero."
+      "hash": "b7d488eadb171190a2521df2f3be3144fa2f678067338872625c9332c231dddd",
+      "reason": "Actualiza la caché de Nuevo servicio y Movimientos para el destino interno, los lugares locales y la opción Uber."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

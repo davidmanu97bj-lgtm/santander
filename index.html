@@ -26,7 +26,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261213-saldo" />
+  <link rel="modulepreload" href="./app.js?v=20261213-destino" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -143,7 +143,7 @@
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261212-ltz" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261213-destino" />
   <link rel="stylesheet" href="./driver-remittance.css?v=20261212-integral" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261213-saldo" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
@@ -279,6 +279,18 @@
             <div class="cb-fare">
               <label for="cbAmount">Importe del servicio</label>
               <span class="cb-money-field money-entry"><span aria-hidden="true">$</span><input id="cbAmount" class="money-input" data-cb="amount" inputmode="decimal" maxlength="18" placeholder="0" autocomplete="off" aria-describedby="cbAmountNote"></span>
+            </div>
+            <div class="cb-internal" data-cb="internalField" hidden>
+              <label for="cb-internal">Destino</label>
+              <div class="cb-way">
+                <div class="cb-place">
+                  <span class="cb-place-icon"><svg aria-hidden="true"><use href="#cb-pin"/></svg></span>
+                  <div><input id="cb-internal" data-cb="internal" role="combobox" aria-autocomplete="list" aria-controls="cb-internal-matches" aria-expanded="false" autocomplete="off" maxlength="120" placeholder="Buscar en Google Maps" enterkeyhint="search"></div>
+                  <button class="cb-search cb-clear-place" data-cb="internalClear" type="button" aria-label="Borrar destino" hidden>×</button>
+                  <button class="cb-uber" data-cb="uber" type="button" aria-label="Elegir Uber como destino">Uber</button>
+                </div>
+                <div id="cb-internal-matches" class="cb-matches" data-cb="internalMatches" role="listbox" aria-label="Destinos"></div>
+              </div>
             </div>
             <label class="cb-invoice"><input data-cb="named" type="checkbox" aria-controls="cbCustomerFields" aria-expanded="false">Factura a nombre del pasajero</label>
             <p data-cb="amountNote" id="cbAmountNote" class="cb-field-note" role="status" hidden></p>
@@ -997,7 +1009,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-saldo");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-destino");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1011,7 +1023,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261213-saldo");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261213-saldo");
+    import("./app.js?v=20261213-destino");
   }
 </script>
 </body>

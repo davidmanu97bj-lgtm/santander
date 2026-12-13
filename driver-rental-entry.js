@@ -1,7 +1,50 @@
-import {createRentalPractice} from './driver-rental-practice.js?v=20261212-liviana';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-saldo';
+import {createRentalPractice} from './driver-rental-practice.js?v=20261213-destino';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-destino';
 import {mountDriverService} from './driver-service.js?v=20261212-ltz';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261212-cruze';
+import {searchTourismPlaces} from './tourism-catalog.js';
+
+// The public demo has no authenticated Maps session. Use the same local
+// destinations as the driver's offline search.
+function practicePicker(part,view) {
+  if (part!=='InternalDestination') return {select(){}};
+  const {input,clear,matches,field,signal,onChange}=view;
+  input.placeholder='Buscar en el catálogo';
+  function hide(){
+    matches.replaceChildren();
+    input.setAttribute('aria-expanded','false');
+  }
+  function select(place){
+    hide();
+    input.value=place?.label || '';
+    clear.hidden=!place;
+  }
+  function search(){
+    const query=input.value.trim();
+    hide();
+    if (query.length<2) return;
+    for (const place of searchTourismPlaces(query)) {
+      const {id,country,name,city}=place;
+      const label=city ? name+' · '+city : name;
+      const option=document.createElement('button');
+      option.type='button';
+      option.setAttribute('role','option');
+      option.textContent=label;
+      option.onclick=()=>{
+        const next={source:'catalog',id,country,label};
+        select(next);
+        onChange(next);
+      };
+      matches.append(option);
+    }
+    if (!matches.children.length) matches.textContent='En la prueba podés buscar «Aeropuerto», «Cataratas» o elegir Uber.';
+    input.setAttribute('aria-expanded','true');
+  }
+  input.addEventListener('input',()=>{clear.hidden=!input.value;onChange(null);search();},{signal});
+  clear.addEventListener('click',()=>{select(null);onChange(null);input.focus();},{signal});
+  document.addEventListener('pointerdown',event=>{if(!field.contains(event.target))hide();},{signal});
+  return {select};
+}
 
 // Use the published driver view and its offline queue without starting a real
 // sign-in, connecting Maps, reading an existing session or uploading any files.
@@ -30,7 +73,7 @@ export function openRentalPractice() {
   let active=true;
   const box=mountDriverCashbox({
     root,uid,name,call,isCurrent:()=>active,
-    mountPicker:()=>({select(){}}),
+    mountPicker:practicePicker,
     sampleProof:label=>new File([label],'Comprobante de prueba',{type:'text/plain'}),
     logout:()=>location.replace('./')
   });

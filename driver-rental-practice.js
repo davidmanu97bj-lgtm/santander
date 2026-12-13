@@ -1,5 +1,6 @@
 import {todayKey,validDay} from './calendar-core.js';
 import {monthlyChargeMonth,selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
+import {normalizeRentalDestination} from './functions/rental-destination-policy.mjs?v=20261213-destino';
 import {projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
 
 // This adapter never accesses a Firebase account. Only persist practice totals,
@@ -15,7 +16,7 @@ function emptyCycle(sequence,expenseMonth,monthlyExpenses={}) {
     expenseMonth,monthlyExpenses};
 }
 
-function addMovement(data,op,createdAtMs) {
+function addMovement(data,op,createdAtMs,destination) {
   const {category,amount,operationId:id}=op;
   const service=op.action==='service';
   if (!(amount>0 && amount<=100000000 && Math.round(amount*100)/100===amount))
@@ -23,7 +24,7 @@ function addMovement(data,op,createdAtMs) {
   if (service) {
     if (op.billingMode!=='rental' || op.billingModeVersion!==1 || !validDay(op.earnedDay) ||
         ['origin','destination','distanceKm','customer','invoiceRequest','remisNumber','viajePrivado'].some(k=>op[k]!=null))
-      reject('El alquiler solo admite el importe del servicio.');
+      reject('El alquiler solo admite el importe y el destino interno.');
   } else if (monthly.has(category)) {
     if (op.expenseMonth!==data.box.expenseMonth) reject('Actualizá el mes del gasto.','failed-precondition');
     if (data.box.monthlyExpenses[category]) reject('Ya pagaste ese gasto este mes.','already-exists');
@@ -31,18 +32,22 @@ function addMovement(data,op,createdAtMs) {
   } else if (!daily.has(category)) reject('Elegí un gasto válido.');
   data.box=projectedCashbox(data.box,[{op}]);
   data.items.unshift({id,createdAtMs,...(service ?
-    {kind:'income',description:'Viaje cobrado',amount} :
+    {kind:'income',description:destination?.label || 'Viaje cobrado',amount,
+      ...(destination ? {destination:destination.label} : {}),
+      ...(destination?.country ? {destinationCountry:destination.country} : {})} :
     {kind:'expense',category,description:monthly.get(category)||daily.get(category),amount:-amount})});
 }
 
 function sample(time) {
   const month=monthlyChargeMonth(time);
   const data={uid:'practice:'+crypto.randomUUID(),box:emptyCycle(0,month),items:[],operations:{}};
-  const examples=[[150000],[50000,'combustible'],[110000],[90000],[150000],[50000,'seguro_auto']];
-  examples.forEach(([amount,category],index)=>{
+  const examples=[[150000,null,'place-1'],[50000,'combustible'],[110000,null,'cataratas-argentina'],
+    [90000,null,'uber'],[150000,null,'place-0'],[50000,'seguro_auto']];
+  examples.forEach(([amount,category,id],index)=>{
     const createdAtMs=time-(examples.length-index-1)*3600000;
+    const destination=id && normalizeRentalDestination({source:id==='uber'?'custom':'catalog',id});
     addMovement(data,{cycleId:data.box.cycleId,action:category?'expense':'service',category,amount,operationId:'example-'+index,
-      expenseMonth:month,billingMode:'rental',billingModeVersion:1,earnedDay:todayKey(createdAtMs)},createdAtMs);
+      expenseMonth:month,billingMode:'rental',billingModeVersion:1,earnedDay:todayKey(createdAtMs)},createdAtMs,destination);
   });
   data.box.sequence=data.box.revision=examples.length;
   return data;
@@ -74,6 +79,16 @@ export function createRentalPractice({storage=globalThis.localStorage,now=()=>Da
     if (read()?.uid===uid) save(sample(now()));
   }
   async function call(op) {
+    let destination, destinationKey;
+    if (op.internalDestination!=null) {
+      if (op.action!=='service' || op.billingMode!=='rental') reject('El destino solo corresponde al servicio de alquiler.');
+      try { destination=normalizeRentalDestination(op.internalDestination); }
+      catch { reject('Elegí un destino válido o Uber.'); }
+      // Retain only a digest in the replay key after the cycle's history is cleared.
+      // Finish this asynchronous step before reading the current practice balance.
+      const bytes=new TextEncoder().encode(JSON.stringify(destination));
+      destinationKey=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+    }
     const data=read();
     if (data?.uid!==uid) reject('La prueba se reinició. Volvé a abrirla.','aborted');
     const time=now(),month=monthlyChargeMonth(time);
@@ -96,7 +111,8 @@ export function createRentalPractice({storage=globalThis.localStorage,now=()=>Da
     if (!['service','expense','close','remit'].includes(action) || !operationId || typeof operationId!=='string' ||
         !Number.isSafeInteger(revision) || revision<0) reject('Operación de prueba inválida.');
     const fingerprint=JSON.stringify([action,cycleId,action==='remit'?null:revision,op.amount,op.category,
-      op.expenseMonth,op.earnedDay,op.billingMode,op.billingModeVersion,op.depositCents,op.transferCents]);
+      op.expenseMonth,op.earnedDay,op.billingMode,op.billingModeVersion,op.depositCents,op.transferCents,
+      ...(destinationKey ? [destinationKey] : [])]);
     const receipt='op:'+operationId;
     if (data.operations[receipt]===fingerprint) return box;
     if (data.operations[receipt]) reject('Ya usaste este movimiento con otros datos.','already-exists');
@@ -109,7 +125,7 @@ export function createRentalPractice({storage=globalThis.localStorage,now=()=>Da
       if (op.pin!=='1234') reject('El PIN de cierre para la prueba es 1234.');
       close=true;
     } else if (action==='remit') close=remit(box,op);
-    else addMovement(data,op,time);
+    else addMovement(data,op,time,destination);
     data.box.sequence++;
     data.box.revision++;
     if (close) {

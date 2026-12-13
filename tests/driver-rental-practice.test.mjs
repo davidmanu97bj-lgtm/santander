@@ -56,6 +56,40 @@ test('la caja de prueba usa el formulario de alquiler real y aísla sus cambios 
   assert.equal(saved.get('other-account'),'untouched');
 });
 
+test('los destinos internos de alquiler aparecen en movimientos y se eliminan de la prueba al cerrar',async()=>{
+  const {practice:{call},open,saved}=setup();
+  const box=await call(get);
+  const fields={action:'service',amount:25000,billingMode:'rental',billingModeVersion:1,earnedDay:'2026-12-31'};
+  const hotel={source:'google',id:'id-del-hotel',label:'Hotel de ejemplo, Puerto Iguazú',country:'AR'};
+  const airport={source:'catalog',id:'place-0'};
+  const uber={source:'custom',id:'uber',label:'Uber'};
+  const trip=(key,internalDestination)=>command(box,key,{...fields,internalDestination});
+  const first=trip('primero',hotel);
+  const after=await call(first);
+  assert.deepEqual(await open().call(first),after);
+  await assert.rejects(call({...first,internalDestination:uber}),{code:'already-exists'});
+  await assert.rejects(call(trip('invalido',{...uber,id:'otro'})),{code:'invalid-argument'});
+  assert.deepEqual(await call(trip('primero',{...hotel,coordinates:[1,2]})),after);
+  assert.doesNotMatch([...saved.values()].join(''),/coordinates/);
+  await call(trip('segundo',airport));
+  const next=await call(trip('tercero',uber));
+  assert.equal(next.revenue,box.revenue+75000);
+  assert.equal(next.toDavid,box.toDavid+37500);
+  const items=(await open().call(history)).items.slice(0,3);
+  assert.deepEqual(items.map(item=>item.description),['Uber','Aeropuerto Internacional de Puerto Iguazú · Iguazú',hotel.label]);
+  for(const item of items){
+    assert.equal(item.destination,item.description);
+    assert.equal(item.amount,25000);
+    assert.equal(item.kind,'income');
+  }
+  assert.deepEqual(items.map(item=>item.destinationCountry),[undefined,'AR','AR']);
+  const close=command(next,'cierre',{action:'remit',depositCents:next.toDavid*100,depositFile:file,transferCents:0});
+  const closed=await call(close);
+  assert.deepEqual((await call(history)).items,[]);
+  assert.doesNotMatch([...saved.values()].join(''),/Hotel de ejemplo|id-del-hotel|Uber|Aeropuerto Internacional/);
+  assert.deepEqual(await call(first),closed);
+});
+
 test('un comprobante por medio, cierre al completar el saldo y reintento sin duplicar ni guardar archivos',async()=>{
   const {practice:{call},saved}=setup();
   const initial=await call(get);

@@ -83,7 +83,20 @@
 #driverCashbox #cbTripDialog .cb-place input {font-size:16px; color:var(--cb-ink)}
 #driverCashbox #cbTripDialog .cb-place input::placeholder {color:var(--cb-soft)}
 #driverCashbox #cbTripDialog .cb-invoice {min-height:41px; color:var(--cb-ink)}
-#driverCashbox #cbTripDialog [data-billing="rental"] .cb-fare {margin-bottom:16px}
+#driverCashbox #cbTripDialog [data-billing="rental"] .cb-fare {margin-bottom:13px}
+#driverCashbox #cbTripDialog .cb-internal {margin-bottom:16px}
+#driverCashbox #cbTripDialog .cb-internal label {margin-bottom:5px;font-size:14px}
+#driverCashbox #cbTripDialog .cb-internal .cb-way {border-radius:14px;box-shadow:inset 0 2px 3px #1239320a}
+#driverCashbox #cbTripDialog .cb-internal .cb-way:focus-within {border-color:var(--cb-accent)}
+#driverCashbox #cbTripDialog .cb-internal .cb-place {gap:6px;padding:6px 7px 6px 12px}
+#driverCashbox #cbTripDialog .cb-internal input {padding:4px 3px;min-height:38px}
+#driverCashbox #cbTripDialog .cb-clear-place {font-size:22px;border:none;background:none;min-width:36px;padding:0}
+#driverCashbox #cbTripDialog .cb-uber {
+  min-height:44px;padding:0 15px;font-size:16px;font-weight:650;letter-spacing:-.4px;
+  color:var(--cb-ink);background:var(--cb-key);border:1px solid var(--cb-line);
+  border-radius:11px;box-shadow:inset 0 1px 1px #fff,0 2px 3px var(--cb-shadow);
+}
+#driverCashbox #cbTripDialog .cb-uber:active {box-shadow:none;transform:translateY(1px)}
 #driverCashbox #cbTripDialog .cb-primary:enabled {background:linear-gradient(150deg,#137563,#085043); color:white}
 @media (prefers-reduced-motion:no-preference) {
   #driverCashbox #cbTripDialog[open] {animation:cb-trip-in .22s ease-out both}

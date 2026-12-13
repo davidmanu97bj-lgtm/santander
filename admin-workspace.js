@@ -100,7 +100,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     try{
       const open=isHistory
         ? (await import('./driver-remittance-admin.js?v=20261212-integral')).openDriverRemittances
-        : (await import('./driver-billing-admin.js?v=20261213-alquiler-neto')).openDriverBilling;
+        : (await import('./driver-billing-admin.js?v=20261213-destino')).openDriverBilling;
       if(!current())return false;
       driverDialog=open({driver,call:isHistory?remittances:driverBillingMode,current,mount:$('adminDashboard'),
         review:cycleId=>openReview(driver.uid,cycleId)});
