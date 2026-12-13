@@ -3,6 +3,7 @@ const {createHash} = require('node:crypto');
 const {isDeepStrictEqual} = require('node:util');
 const {validCuit, validDate, localDate, isSimulatedFiscalSource} = require('./arca-invoice');
 const {generalPolicyReady, invoiceAEnabled} = require('./arca-policy');
+const {rentalBasis} = require('./rental-settlement');
 
 // A rental is a separate taxable service. It is not an exempt ride and is
 // never added to billing_records, the driver's cashbox or the settlement.
@@ -48,8 +49,8 @@ function rentalInvoice(source, config, now, enabled) {
   if (isSimulatedFiscalSource(source) || source.deleted || source.isDeleted || source.eliminado) {
     throw new Error('ARCA_RENTAL_SOURCE_INVALID');
   }
-  if (!Number.isSafeInteger(grossCents) || grossCents<=0 || amountCents!==Math.round(grossCents/2) ||
-      amountCents>999999999999999 || !Number.isSafeInteger(now)) throw new Error('ARCA_RENTAL_AMOUNT_INVALID');
+  const basis=rentalBasis(source);
+  if (!Number.isSafeInteger(now)) throw new Error('ARCA_RENTAL_AMOUNT_INVALID');
   const issued = localDate(new Date(now));
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !validDate(startDate) || !validDate(endDate) ||
       startDate.slice(0,7)!==month || endDate.slice(0,7)!==month || startDate>endDate || issued.slice(0,7)<=month) {
@@ -63,7 +64,7 @@ function rentalInvoice(source, config, now, enabled) {
   const lastDay = Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0);
   if (Date.parse(issued)-lastDay>10*86400000) issues.push('rental_period_requires_review');
   // VAT is inside the requested final price. Round once in cents, then
-  // calculate VAT as the remainder. No percentage is applied to expenses.
+  // calculate VAT as the remainder of EXPLORA's final rental amount.
   const baseCents=Number((BigInt(amountCents)*100n+60n)/121n);
   const net=baseCents/100, iva=(amountCents-baseCents)/100;
   if (!net || !iva) issues.push('rental_tax_rounding_requires_review');
@@ -81,13 +82,14 @@ function rentalInvoice(source, config, now, enabled) {
     address:config.address||'',grossIncomeId:config.grossIncomeId||'',activityStart:config.activityStart||''};
   const recipient={name:clean(customer?.name),address:clean(customer?.address)};
   const sourceHash=createHash('sha256').update(JSON.stringify({
-    driverUid,month,startDate,endDate,grossCents,amountCents,recipient,vat,cuit:detail.DocNro
+    driverUid,month,startDate,endDate,grossCents,amountCents,recipient,vat,cuit:detail.DocNro,...basis
   })).digest('hex');
   return {
     sourceCollection:RENTAL_SOURCE, taxPolicy:RENTAL_POLICY, invoiceType, issuer, issuerRegime:config.regime||'unknown',
     environment:config.environment||'disabled', customer:recipient, scope:'national', paymentMethod:'monthly_rental',
-    rentalMonth:month,grossCents,sourceHash,issues,detail,
-    description:'Alquiler de vehículo sin chofer. Período '+month+'. Canon variable del 50 % de la recaudación bruta mensual.'
+    rentalMonth:month,grossCents,sourceHash,issues,detail,...basis,
+    description:'Alquiler de vehículo sin chofer. Período '+month+'. Canon variable del 50 % '+
+      (basis.calculationVersion?'del resultado mensual positivo después de gastos.':'de la recaudación bruta mensual.')
   };
 }
 

@@ -27,7 +27,28 @@ test('Alta de alquiler valida el CUIT y datos fiscales. El modo con mapa envía 
   });
   const status=lastRentalMessage({month:'2026-11',grossCents:8000000,amountCents:4000000,status:'review'});
   assert.match(status,/11\/2026.*Requiere revisión.*80\.000.*40\.000/);
+  assert.doesNotMatch(status,/Gastos|Neto/);
   assert.equal(lastRentalMessage(null),'');
+});
+
+test('El resumen distingue el neto del importe facturado y conserva los centavos del servidor',()=>{
+  const row={month:'2026-12',grossCents:50000001,expenseCents:10000000,amountCents:20000001,status:'authorized'};
+  const lines=lastRentalMessage(row).split('\n');
+  assert.equal(lines[0],'12/2026 · Factura autorizada');
+  assert.match(lines[1],/^Bruto .*500\.000,01$/);
+  assert.match(lines[2],/^Gastos .*100\.000,00$/);
+  assert.match(lines[3],/^Neto .*400\.000,01$/);
+  assert.match(lines[4],/^Alquiler .*200\.000,01$/);
+  assert.match(lastRentalMessage({...row,expenseCents:0,amountCents:25000001}),/Gastos .*0,00/);
+});
+
+test('Alquiler sin neto positivo se muestra sin factura ni importe pendiente',()=>{
+  for(const expenseCents of [5000000,8000000]){
+    const status=lastRentalMessage({month:'2026-12',grossCents:5000000,expenseCents,amountCents:0,status:'no_invoice'});
+    assert.match(status,/12\/2026 · Sin factura/);
+    assert.match(status,expenseCents===5000000?/Neto .*0,00$/:/Neto -.*30\.000,00$/);
+    assert.doesNotMatch(status,/Alquiler|Pendiente|Revisar/);
+  }
 });
 
 function fixture(t,call){
@@ -62,7 +83,11 @@ test('Consultar y revisar cambios nunca activa el alquiler. Solo confirmar escri
   ui.fill(fiscal);
   assert.equal(ui.get('.billing-recipient').disabled,false);
   ui.submit();
-  assert.match(ui.get('effect').textContent,/50% del bruto sin descontar gastos/);
+  for(const message of [ui.get('dialog').innerHTML,ui.get('effect').textContent]){
+    assert.match(message,/mes calendario.*descuenta los gastos.*CUIT del chofer.*50 % del neto positivo.*impuestos incluidos/);
+    assert.match(message,/cero o negativo, no se emite factura/);
+    assert.doesNotMatch(message,/sin descontar gastos/);
+  }
   assert.equal(calls.length,1);
   ui.get('[data-role="back"]').onclick();
   ui.submit();

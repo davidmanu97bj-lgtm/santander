@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const memoryFirestore=require('./memory-firestore');
 const {driverBillingMode,prepareRentalPayment,readDriverBillingMode,closeDriverRentalMonths}=require('../driver-billing-mode');
 const {enqueueRentalInvoice}=require('../arca-worker');
+const {driverCashbox,adminDriverCashbox}=require('../driver-cashbox');
 const {DOMESTIC_EXEMPT_POLICY}=require('../arca-policy');
 
 const DEC=Date.parse('2026-12-12T15:00:00Z'), JAN=Date.parse('2027-01-01T03:00:00Z');
@@ -45,6 +46,103 @@ function fixture() {
   const close=(now=JAN,enqueue)=>closeDriverRentalMonths({db,now,enqueue});
   return {db,config,invoke,add,rows,close};
 }
+
+function operation(db,key,amountCents,createdAtMs=DEC,extra={}) {
+  db.data.set('driver_cashbox_operations/'+key,{
+    driverUid:uid,action:'expense',settlementModel:'driver_net_half_v1',createdAtMs,amountCents,...extra
+  });
+}
+
+test('la factura descuenta gastos de las dos cajas del mes, sin duplicar una rendición ni gastos de Administración',async()=>{
+  const {db,invoke,rows,close}=fixture();
+  db.data.delete('driver_cashboxes/'+uid);
+  await invoke(rental);
+  const call=(data,now=DEC+1000)=>driverCashbox({db,now,isEligibleDriver:()=>true,request:{data,auth:{uid}},
+    getRemittanceProofs:async()=>({transfer:{path:'archive/transfer',generation:'2',contentType:'image/png',
+      size:100,md5Hash:Buffer.alloc(16).toString('base64')}})});
+  const admin=data=>adminDriverCashbox({db,now:DEC+2000,isEligibleDriver:()=>true,assertAdmin:async()=>'admin',
+    request:{data:{driverUid,method:'cash',holder:'explora',...data},auth:{uid:'admin'}}});
+  const next=(box,operationId,data)=>({cycleId:box.cycleId,revision:box.revision,operationId,...data});
+  const box=await call({action:'get'});
+  const gas=next(box,'nafta',{action:'expense',category:'combustible',amount:80000});
+  const afterGas=await call(gas);
+  await call(gas);
+  const paid=await call(next(afterGas,'viaje',{action:'service',amount:400000,billingMode:'rental',
+    billingModeVersion:1,earnedDay:'2026-12-12'}));
+  assert.equal(paid.toDavid,160000);
+  const reset=await call(next(paid,'rendir',{action:'remit',depositCents:0,transferCents:16000000}));
+  assert.equal(reset.revenue,0);
+  await admin(next(reset,'lavado',{action:'expense',category:'lavadero',amount:20000,detail:'Lavado',withoutReceipt:true}));
+  await admin(next(reset,'ingreso',{action:'income',amount:100000,detail:'Agencia'}));
+  assert.equal(rows('gastos').length,1);
+  await close(JAN-1);
+  assert.equal(rows('arca_invoices').length,0);
+  await Promise.all([close(),close()]);
+  const [source]=rows('driver_rental_invoices');
+  assert.equal(source.grossCents,50000000);
+  assert.equal(source.expenseCents,10000000);
+  assert.equal(source.netCents,40000000);
+  assert.equal(source.amountCents,20000000);
+  assert.equal(rows('arca_invoices').length,1);
+  assert.equal(rows('arca_invoices')[0].detail.ImpTotal,200000);
+  assert.equal((await invoke({action:'get'},JAN)).lastRental.expenseCents,10000000);
+});
+
+test('sin resultado positivo el mes termina sin crear facturas ni encolar reintentos',async()=>{
+  for (const expense of [10000,12000]) {
+    const {db,invoke,add,close,rows}=fixture();
+    await invoke(rental);await add(10000);
+    operation(db,'gasto',expense);
+    await close();await close();
+    const [month]=rows('driver_rental_months');
+    assert.equal(month.frozen,true);
+    assert.equal(month.pending,false);
+    assert.equal(month.netCents,10000-expense);
+    assert.equal(month.amountCents,0);
+    assert.equal(rows('driver_rental_invoices').length,0);
+    assert.equal(rows('arca_invoices').length,0);
+    assert.equal((await invoke({action:'get'},JAN)).lastRental.status,'no_invoice');
+    await add(4000,JAN);
+    await close(Date.parse('2027-02-01T03:00:00Z'));
+    assert.equal(rows('driver_rental_invoices')[0].amountCents,2000);
+  }
+});
+
+test('solo gastos vigentes del chofer durante los intervalos en alquiler, hasta las 23:59:59 de Argentina',async()=>{
+  const {db,invoke,add,close,rows}=fixture();
+  await invoke(rental); await add(30000);
+  await invoke({action:'set',mode:'service',version:1},DEC+1000);
+  await invoke({...rental,version:2},DEC+3000);
+  operation(db,'antes',2000,DEC-1);
+  operation(db,'activo',2001,DEC+10);
+  operation(db,'no-alquiler',2000,DEC+2000);
+  operation(db,'seguro',3000,JAN-1,{expenseMonth:'2026-12'});
+  operation(db,'enero',5000,JAN);
+  operation(db,'otro',9000,DEC,{driverUid:'auth-02'});
+  operation(db,'rechazado',2000,DEC,{status:'rejected'});
+  operation(db,'anulado',2000,DEC,{deleted:true});
+  operation(db,'simulado',2000,DEC,{isSimulated:true});
+  operation(db,'corregir',2000,DEC,{action:'correctProof'});
+  operation(db,'cerrar',2000,DEC,{action:'close'});
+  await close();
+  assert.equal(rows('driver_rental_invoices')[0].expenseCents,5001);
+  assert.equal(rows('driver_rental_invoices')[0].amountCents,12500);
+});
+
+test('una demora del emisor reutiliza el neto congelado y un gasto inválido nunca se factura por el bruto',async()=>{
+  const {db,invoke,add,close,rows}=fixture();
+  await invoke(rental); await add(30000);
+  operation(db,'gasto',-1);
+  await assert.rejects(close(),/reintentar/);
+  assert.equal(rows('driver_rental_invoices').length,0);
+  operation(db,'gasto',5000);
+  await assert.rejects(close(JAN,async()=>{throw Error('offline');}),/reintentar/);
+  assert.equal(rows('driver_rental_invoices')[0].amountCents,12500);
+  operation(db,'gasto',6000);
+  await close();
+  assert.equal(rows('arca_invoices')[0].detail.ImpTotal,125);
+  assert.equal(rows('driver_rental_invoices').length,1);
+});
 
 test('solo Administración configura el perfil correcto, con versión, CUIT válido y emisor listo',async()=>{
   const {db,config,invoke,rows}=fixture();
@@ -123,7 +221,7 @@ test('mes argentino vencido, bruto en centavos, factura automática única inclu
   assert.equal(job.detail.DocNro,'20123456786');
   assert.equal(job.driverUid,uid);
   assert.deepEqual((await invoke({action:'get'},JAN)).lastRental,
-    {month:'2026-12',grossCents:2800001,amountCents:1400001,status:'queued'});
+    {month:'2026-12',grossCents:2800001,expenseCents:0,amountCents:1400001,status:'queued'});
   assert.equal(db.data.get('driver_cashboxes/'+uid).revenueCents,9000);
   await close(Date.parse('2027-02-01T03:00:00Z'));
   assert.equal(rows('arca_invoices').length,2);

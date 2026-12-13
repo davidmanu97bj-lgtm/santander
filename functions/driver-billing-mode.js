@@ -3,6 +3,8 @@ const {createHash} = require('node:crypto');
 const {Timestamp} = require('firebase-admin/firestore');
 const {HttpsError} = require('firebase-functions/v2/https');
 const {validCuit,validDate,localDate} = require('./arca-invoice');
+const {activeExpense,validMonth} = require('./monthly-expense-policy.mjs');
+const {rentalSettlement,rentalBasis} = require('./rental-settlement');
 
 // All fiscal details and monthly totals are server-only. The only fields
 // published to the driver's live cashbox are the mode and its version.
@@ -59,13 +61,58 @@ async function resolveDriver(db,tx,id,isEligibleDriver) {
   return uid;
 }
 
+// Receipts survive cashbox closures. A second copy may also exist in gastos
+// for an admin expense, so only count the immutable cashbox operation.
+async function monthSettlement(db,tx,data) {
+  const {month,driverUid:uid,startDate,endDate,grossCents}=data;
+  if (!validMonth(month) || !validDate(startDate) || !validDate(endDate) ||
+      startDate.slice(0,7)!==month || endDate.slice(0,7)!==month || startDate>endDate)
+    throw Error('Período de alquiler inválido.');
+  const midnight=date=>Date.parse(date+'T00:00:00-03:00');
+  const from=midnight(startDate), until=midnight(endDate)+86400000;
+  const [operations,audit]=await Promise.all([
+    tx.get(db.collection('driver_cashbox_operations').where('driverUid','==',uid)
+      .where('createdAtMs','>=',from).where('createdAtMs','<',until).orderBy('createdAtMs','desc')
+      .select('action','amountCents','createdAtMs','expenseMonth','settlementModel','billingMode',
+        'isSimulated','createdBySimulation','verificationMode','deleted','isDeleted','eliminado','deletedAt',
+        'deletedAtMs','active','activo','disabled','status','estado','state','reviewStatus','deletionStatus')),
+    tx.get(db.collection('admin_audit').where('targetUid','==',uid)
+      .select('action','createdAt','mode','previousMode','version'))
+  ]);
+  // Expenses from earlier builds have no mode. Replay the changes recorded
+  // in the same transaction as the mode, including switches within one day.
+  const changes=audit.docs.map(d=>d.data()).filter(r=>r.action==='driver_billing_mode')
+    .map(r=>({...r,at:r.createdAt?.toMillis?.()}));
+  if (changes.some(r=>!Number.isSafeInteger(r.at) || !['rental','service'].includes(r.mode)))
+    throw Error('Historial de modalidad inválido.');
+  changes.sort((a,b)=>a.at-b.at || a.version-b.version);
+  let expenseCents=0;
+  for (const doc of operations.docs) {
+    const row=doc.data();
+    if (row.action!=='expense' || !activeExpense(row)) continue;
+    const mode=row.billingMode ?? changes.findLast(c=>c.at<=row.createdAtMs)?.mode ??
+      changes[0]?.previousMode ?? 'rental';
+    if (mode==='service') continue;
+    if (mode!=='rental' || row.settlementModel!=='driver_net_half_v1' ||
+        !Number.isSafeInteger(row.amountCents) || row.amountCents<=0 ||
+        (row.expenseMonth && row.expenseMonth!==month)) throw Error('Gasto de alquiler inválido.');
+    expenseCents+=row.amountCents;
+  }
+  return rentalSettlement(grossCents,expenseCents);
+}
+
 async function lastRental(db,tx,uid,month) {
   const months=await tx.get(db.collection(MONTHS).where('driverUid','==',uid));
   const latest=months.docs.map(d=>d.data()).filter(r=>r.month<month).sort((a,b)=>b.month.localeCompare(a.month))[0];
   if (!latest) return null;
-  const job=await tx.get(db.collection('arca_invoices').doc(latest.invoiceId));
-  return {month:latest.month,grossCents:latest.grossCents,amountCents:Math.round(latest.grossCents/2),
-    status:job.data()?.status || 'pending'};
+  const [job,source]=await Promise.all([
+    tx.get(db.collection('arca_invoices').doc(latest.invoiceId)),
+    tx.get(db.collection(SOURCES).doc(latest.invoiceId))
+  ]);
+  const totals=source.data() ?? (latest.frozen ? latest : await monthSettlement(db,tx,latest));
+  return {month:latest.month,grossCents:latest.grossCents,amountCents:totals.amountCents,
+    ...(totals.expenseCents!=null?{expenseCents:totals.expenseCents}:{}),
+    status:job.data()?.status || (latest.frozen && totals.amountCents===0?'no_invoice':'pending')};
 }
 
 async function driverBillingMode({db,request,assertAdmin,isEligibleDriver,now=Date.now(),
@@ -175,10 +222,17 @@ async function freeze(db,ref,month,now) {
     if (source) {
       if (source.driverUid!==driverUid || source.month!==data.month || source.grossCents!==grossCents ||
           !sameCustomer(source.customer,customer)) throw Error('Origen de alquiler inconsistente.');
+      rentalBasis(source);
     } else {
+      if (data.frozen) throw Error('Falta el origen del alquiler ya cerrado.');
+      const totals=await monthSettlement(db,tx,data);
+      if (!totals.amountCents) {
+        tx.update(ref,{...totals,frozen:true,pending:false,closedAtMs:now});
+        return null;
+      }
       tx.create(invoice,{driverUid,month:data.month,startDate,endDate,customer,grossCents,
-        amountCents:Math.round(grossCents/2),createdAt:Timestamp.fromMillis(now)});
-      tx.update(ref,{frozen:true});
+        ...totals,createdAt:Timestamp.fromMillis(now)});
+      tx.update(ref,{...totals,frozen:true,closedAtMs:now});
     }
     return invoiceId;
   });
