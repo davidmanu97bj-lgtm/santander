@@ -37,7 +37,9 @@
 .admin-driver-card.balanced .admin-driver-card-balance>strong{color:#277957;}
 .admin-driver-summary{min-width:0;}
 .admin-cashbox-card{color:#24495c;background:#f5f8fa;border:1px solid #e0e7ed;border-radius:11px;padding:12px;margin:0 0 10px;}
-.admin-cashbox-card>strong{font-size:12px;}
+.admin-cashbox-heading,.admin-cashbox-heading span{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:12px;}
+.admin-cashbox-heading span{font-weight:600;color:#0d5746;background:#e1f3ec;border-radius:9px;padding:6px 10px;}
+.admin-cashbox-heading b{font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
 .admin-cashbox-card dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0 0;}
 .admin-cashbox-card dt{font-size:11px;color:#637e90;}
 .admin-cashbox-card dd{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin:3px 0 0;overflow-wrap:anywhere;}

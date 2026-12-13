@@ -26,7 +26,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261213-alquiler-neto" />
+  <link rel="modulepreload" href="./app.js?v=20261213-saldo" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -138,14 +138,14 @@
   <link rel="stylesheet" href="./movement-colors.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./explora-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./ops-salidas.css?v=20261002-retiro-disponibilidad" />
-  <link rel="stylesheet" href="./admin-workspace.css?v=20261212-rendiciones" />
+  <link rel="stylesheet" href="./admin-workspace.css?v=20261213-saldo" />
   <link rel="stylesheet" href="./uber-fleet-ui.css?v=20260929-fleet-shadow" />
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261212-ltz" />
   <link rel="stylesheet" href="./driver-remittance.css?v=20261212-integral" />
-  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261212-integral" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261213-saldo" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
 <body>
@@ -997,7 +997,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261212-liviana");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-saldo");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1008,10 +1008,10 @@
       document.body.replaceChildren(error, back);
     }
   } else if (isAdminPractice) {
-    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261212-integral");
+    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261213-saldo");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261213-alquiler-neto");
+    import("./app.js?v=20261213-saldo");
   }
 </script>
 </body>

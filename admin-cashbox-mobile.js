@@ -1,4 +1,5 @@
 import {escapeUi as esc} from './explora-ui.js?v=20261204-caja-chofer';
+import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 
 const price=new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
 const pesos=value=>'$'+price.format(value);
@@ -45,7 +46,7 @@ function closureMarkup(row){
   const count=Number(row.depositCents>0)+Number(row.transferCents>0);
   return `<div class="mc-closure">
     <div class="mc-meta"><span class="${esc(row.reviewStatus||'pending')}">${statusText(row)}</span><time>${when(row)}</time></div>
-    <div class="mc-total"><span>Total rendido</span><strong>${pesos(row.remitted)}</strong></div>
+    ${row.reviewStatus==='accepted'?'':`<div class="mc-total"><span>Total rendido</span><strong>${pesos(row.remitted)}</strong></div>`}
     <button type="button" class="mc-proofs" data-review-cycle="${id}" aria-haspopup="dialog">${paper}
       <span>${count===2?'2 comprobantes':count===1?'1 comprobante':'Ver comprobantes'}</span>${next}</button>
     ${canReview?actions(row):''}
@@ -63,12 +64,12 @@ export function renderMobileDrivers(state){
     const rows=(groups.get(driver.uid)||[]).sort((a,b)=>b.closedAtMs-a.closedAtMs);
     const active=rows.filter(row=>pending(row)||row.reviewStatus==='rejected');
     const latest=active.length?active:rows.slice(0,1);
-    const due=Math.max(0,Number(driver.cashbox?.toDavid)||0);
+    const {amountDue:due}=openCashboxBalance(driver.cashbox);
     return {driver,latest,due,priority:active.some(pending)?0:active.length?1:2};
   }).sort((a,b)=>a.priority-b.priority||a.driver.name.localeCompare(b.driver.name,'es')).map(({driver,latest,due})=>
     `<article class="mc-card" aria-label="Caja de ${esc(driver.name)}">
       ${identity(driver)}
-      ${due||!latest.length?`<div class="mc-total mc-open"><span>Total a rendir</span><strong>${pesos(due)}</strong></div>`:''}
+      <div class="mc-total mc-open"><span>Total a rendir</span><strong>${pesos(due)}</strong></div>
       ${latest.map(closureMarkup).join('')}
     </article>`).join('')||'<p class="admin-driver-empty">No hay choferes activos.</p>';
 }

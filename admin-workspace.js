@@ -1,5 +1,6 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
-import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261212-integral';
+import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
+import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261213-saldo';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
@@ -46,7 +47,12 @@ export function renderDriverCards(accounts,{ready=true}={}){
         </button></div>
         <div class="admin-driver-card-balance"><span>${d.cashbox?'Cuenta anterior · ':''}${label}</span><strong>${money(Math.abs(balance))}</strong></div></div>
       <div class="admin-driver-summary">
-      ${d.cashbox?`<div class="admin-cashbox-card" aria-label="Caja 50/50 abierta"><strong>Caja 50/50 abierta</strong><dl>${cashboxTotals.map(([title,key])=>`<div><dt>${title}</dt><dd data-admin-cashbox-total="${key}">${money(d.cashbox[key])}</dd></div>`).join('')}</dl></div>`:''}
+      <div class="admin-cashbox-card" aria-label="Caja 50/50 abierta">
+        <div class="admin-cashbox-heading"><strong>Caja 50/50 abierta</strong>
+          <span>Total a rendir <b data-admin-cashbox-total="toDavid">${money(openCashboxBalance(d.cashbox).amountDue)}</b></span>
+        </div>
+        ${d.cashbox?`<dl>${cashboxTotals.map(([title,key])=>`<div><dt>${title}</dt><dd data-admin-cashbox-total="${key}">${money(d.cashbox[key])}</dd></div>`).join('')}</dl>`:''}
+      </div>
       <div class="admin-driver-actions" role="group" aria-label="Acciones de ${esc(d.name)}">${actions.map(([action,label,icon])=>{
         const missing=action==='digital'?d.monthlyCharges?.missing:undefined;
         const note=missing?(missing.length?'Falta: '+missing.map(c=>c==='canon'?'Canon':'Patente').join(' + '):'Canon y patente cargados'):'';
