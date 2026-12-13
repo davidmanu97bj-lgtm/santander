@@ -1,7 +1,7 @@
 {
   "id": "./index.html?prueba=alquiler&perfil=david",
-  "name": "EXPLORA · Prueba de David",
-  "short_name": "EXPLORA Prueba",
+  "name": "EXPLORA · Práctica local sin avisos",
+  "short_name": "EXPLORA Local",
   "description": "Chofer de prueba de alquiler. Caja local sin facturas ni avisos.",
   "start_url": "./index.html?prueba=alquiler&perfil=david",
   "scope": "./",

@@ -14,6 +14,17 @@ const payment={
 };
 const state={authorized:true,ready:true,accounts:[driver],cashboxClosures:[closure]};
 
+test('El administrador móvil reconoce el chofer de prueba y puede revisar su propio cierre',()=>{
+  const uid='explora_trial_'+'0f'.repeat(16);
+  const trial={uid,name:'Prueba David'};
+  const pending={...closure,driverUid:uid,cycleId:'ciclo-prueba'};
+  const html=renderMobileDrivers({...state,accounts:[driver,trial],cashboxClosures:[pending]});
+  assert.equal(html.match(/Prueba · Sin facturas/g)?.length,1);
+  assert.match(html,/Prueba David<\/h2>.*Prueba · Sin facturas/);
+  assert.match(html,/data-review-cycle="ciclo-prueba" data-decision="accepted"/);
+  assert.match(html,/data-review-cycle="ciclo-prueba" data-decision="rejected"/);
+});
+
 test('Un aviso espera su cierre incluso cuando existe otro del mismo chofer y se abre una sola vez',async t=>{
   const previous=Object.getOwnPropertyDescriptor(globalThis,'window');
   Object.defineProperty(globalThis,'window',{value:{matchMedia:()=>({matches:false})},configurable:true});

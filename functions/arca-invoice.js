@@ -1,5 +1,6 @@
 "use strict";
 const {createHash} = require('node:crypto');
+const {isTrialDriver} = require('./trial-driver');
 const {CASHBOX_EXEMPT_TREATMENT,generalCashboxExemptionEnabled,configuredInvoiceType,generalPolicyReady,ivaExemptActive,internationalBEnabled,internationalExemptCEnabled,invoiceAEnabled}=require('./arca-policy');
 function validCuit(value) {
   const s=String(value||'').replace(/\D/g,'');
@@ -21,7 +22,7 @@ function isSimulatedFiscalSource(record = {}) {
     ['shadow','simulation'].includes(mode) || String(record.source||'').trim().toLowerCase()==='uber_fleet_shadow';
 }
 function buildInvoice(payment,config,now=new Date()) {
-  if(isSimulatedFiscalSource(payment))return null;
+  if(isTrialDriver(payment.driverUid) || isSimulatedFiscalSource(payment))return null;
   const req=payment.invoiceRequest;
   const driverCollected=payment.settlementModel==='driver_net_half_v1' && payment.type==='billing' && payment.method==='driver_collected';
   if(req?.version!=='arca_c_v1' || (!driverCollected && !['cash','digital'].includes(payment.method)) || !['billing','payment'].includes(payment.type)) return null;

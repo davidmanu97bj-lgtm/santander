@@ -5,13 +5,15 @@ const {randomInt} = require('node:crypto');
 const memoryDb = require('./memory-firestore');
 const {driverCashbox,adminDriverCashbox} = require('../driver-cashbox');
 const {driverBillingMode} = require('../driver-billing-mode');
-const {buildInvoice} = require('../arca-invoice');
-const {isCashboxService,isRentalCashboxService,serviceCaption} = require('../telegram-cashbox');
+const {buildInvoice,isSimulatedFiscalSource} = require('../arca-invoice');
+const {isCashboxService,isRentalCashboxService,isCashboxExpense,serviceCaption} = require('../telegram-cashbox');
 
 const uid='conductor';
 const now=Date.parse('2026-12-13T01:15:00Z'); // 12 de diciembre en Argentina.
 const customer={name:'Receptor de prueba',address:'Av. Argentina 123',documentNumber:'30500010912',vatCondition:'registered'};
 const rental={mode:'rental',version:1,updatedAtMs:Date.parse('2026-12-01T13:00:00Z'),customer};
+const trialUid='explora_trial_'+'a1'.repeat(16);
+const trial={...rental,nonFiscalTrial:true,customer:null,driverUid:trialUid,driverProfileId:trialUid};
 const trip={action:'service',billingMode:'rental',billingModeVersion:1,amount:25000.25,earnedDay:'2026-12-11'};
 const mapped={action:'service',amount:12000,origin:{source:'catalog',id:'place-0'},destination:{source:'catalog',id:'place-1'}};
 const next=(box,operationId,data)=>({cycleId:box.cycleId,revision:box.revision,operationId,...data});
@@ -33,6 +35,108 @@ function account(mode) {
   const rows=collection=>[...db.data].filter(([key])=>key.startsWith(collection+'/')).map(([,row])=>row);
   return {db,setup,call,admin,rows,closePin};
 }
+
+test('la prueba real permite ingresos, gastos y rendición con aviso sin facturas ni acumulación mensual',async()=>{
+  const {db,setup,call,admin,rows}=account();
+  setup(trialUid,trial);
+  const first=await call({action:'get'},trialUid);
+  assert.equal(first.nonFiscalTrial,true);
+  assert.equal(first.billingMode,'rental');
+  assert.equal(first.billingModeVersion,1);
+  assert.deepEqual(await admin({action:'load',driverUid:trialUid}),first);
+  const service=next(first,'servicio',{...trip,amount:40000,internalDestination:{source:'custom',id:'uber'}});
+  const adminData={driverUid:trialUid,method:'digital',holder:'explora',detail:'Prueba'};
+  const income=next(first,'ingreso',{...adminData,action:'income',amount:10000});
+  await Promise.all([call(service,trialUid),call(service,trialUid),admin(income),admin(income)]);
+  await admin(next(first,'gasto-admin',{...adminData,action:'expense',category:'lavadero',amount:1000,withoutReceipt:true}));
+  const paid=await call(next(first,'nafta',{action:'expense',category:'combustible',amount:3000}),trialUid);
+  assert.equal(paid.revenue,50000);
+  assert.equal(paid.expenses,4000);
+  assert.equal(paid.toDavid,14000);
+  assert.equal(paid.nonFiscalTrial,true);
+  assert.equal(rows('billing_records').length,2);
+  for (const row of rows('billing_records')) {
+    assert.equal(row.isTest,true);
+    assert.equal(row.nonFiscalTrial,true);
+    assert.equal(row.billingMode,'rental');
+    assert.equal(buildInvoice(row,{}),null);
+    for (const key of ['invoiceRequest','rentalMonth','customer']) assert.equal(key in row,false);
+  }
+  assert.equal(rows('billing_records').filter(isRentalCashboxService).length,1);
+  assert.equal(rows('driver_cashbox_operations').filter(isCashboxExpense).length,2);
+  assert.equal(rows('gastos')[0].nonFiscalTrial,true);
+  const remit=next(paid,'pago',{action:'remit',depositCents:0,transferCents:1400000});
+  await assert.rejects(call({...remit,transferCents:1300000},trialUid),errorCode('failed-precondition'));
+  const fresh=await call(remit,trialUid);
+  assert.deepEqual(await call(remit,trialUid),fresh);
+  assert.deepEqual(await call(service,trialUid),fresh);
+  assert.equal(fresh.nonFiscalTrial,true);
+  assert.equal(fresh.toDavid,0);
+  assert.equal(fresh.revenue,0);
+  assert.equal(db.data.get('driver_cashboxes/'+trialUid).nonFiscalTrial,true);
+  const [closure]=rows('driver_cashbox_closures');
+  assert.equal(closure.nonFiscalTrial,true);
+  assert.equal(closure.reviewStatus,'pending');
+  assert.equal(closure.remitted,14000);
+  assert.equal(isSimulatedFiscalSource(closure),false);
+  assert.equal(rows('driver_remittances')[0].proofs.transfer.path,'archive/transfer');
+  assert.equal(rows('driver_remittance_proofs').length,1);
+  const offline=next(fresh,'pendiente',{...trip,earnedDay:'2026-12-31'});
+  const january=Date.parse('2027-01-01T03:00:01Z');
+  const synced=await call(offline,trialUid,january);
+  assert.equal(synced.revenue,trip.amount);
+  assert.deepEqual(await call(offline,trialUid,january),synced);
+  for (const name of ['driver_billing_cuits','driver_rental_months','driver_rental_invoices','arca_invoices']) {
+    assert.equal(rows(name).length,0);
+  }
+});
+
+test('la prueba rechaza configuraciones incompletas, comandos fiscales y versiones viejas incluso con caja en caché',async()=>{
+  const {db,setup,call,admin,rows}=account();
+  setup(trialUid);
+  await assert.rejects(call({action:'get'},trialUid),errorCode('failed-precondition'));
+  setup(trialUid,trial);
+  const box=await call({action:'get'},trialUid);
+  const pay=next(box,'viaje',trip);
+  await assert.rejects(call(next(box,'fiscal',mapped),trialUid),errorCode('failed-precondition'));
+  await assert.rejects(call({...pay,invoiceRequest:{version:'arca_c_v1'}},trialUid),errorCode('invalid-argument'));
+  await assert.rejects(call({...pay,billingModeVersion:2},trialUid),errorCode('failed-precondition'));
+  await assert.rejects(call({...pay,earnedDay:'2026-12-13'},trialUid),errorCode('failed-precondition'));
+  await assert.rejects(call({...pay,earnedDay:'2026-11-30'},trialUid),errorCode('failed-precondition'));
+  for (const bad of [null,{nonFiscalTrial:false},{mode:'service'},{driverUid:uid},{driverProfileId:uid},{version:2},
+    {customer},{updatedAtMs:undefined}]) {
+    if (bad) db.data.set('driver_billing_modes/'+trialUid,{...trial,...bad});
+    else db.data.delete('driver_billing_modes/'+trialUid);
+    await assert.rejects(call({action:'get'},trialUid),errorCode('failed-precondition'));
+    await assert.rejects(call(pay,trialUid),errorCode('failed-precondition'));
+    await assert.rejects(admin(next(box,'ingreso',{action:'income',driverUid:trialUid,method:'cash',
+      holder:'driver',amount:100,detail:'Prueba'})),errorCode('failed-precondition'));
+  }
+  setup(trialUid,trial);
+  db.data.get('driver_cashboxes/'+trialUid).billingMode='service';
+  await assert.rejects(call(pay,trialUid),errorCode('permission-denied'));
+  assert.equal(rows('driver_cashbox_operations').length,0);
+  assert.equal(rows('billing_records').length,0);
+  assert.equal(rows('driver_rental_months').length,0);
+});
+
+test('el nombre, el perfil y los parámetros de cliente no convierten un chofer fiscal en cuenta de prueba',async()=>{
+  const {db,call,rows,setup}=account();
+  db.data.get('choferes/'+uid).nonFiscalTrial=true;
+  const box=await call({action:'get'});
+  assert.equal('nonFiscalTrial' in box,false);
+  await call(next(box,'fiscal',{...mapped,nonFiscalTrial:true,isTest:true,driverUid:trialUid}));
+  const [payment]=rows('billing_records');
+  assert.equal(payment.invoiceRequest.version,'arca_c_v1');
+  assert.equal('nonFiscalTrial' in payment,false);
+  assert.equal('isTest' in payment,false);
+  setup('normal',rental);
+  const fiscal=await call({action:'get'},'normal');
+  await call(next(fiscal,'renta',{...trip,nonFiscalTrial:true,isTest:true}),'normal');
+  assert.equal(rows('driver_rental_months')[0].grossCents,2500025);
+  setup('incorrecta',{...trial,driverUid:'incorrecta',driverProfileId:'incorrecta'});
+  await assert.rejects(call({action:'get'},'incorrecta'),errorCode('failed-precondition'));
+});
 
 test('la modalidad vigente impide omitir el mapa en un servicio y crear una factura individual en alquiler',async()=>{
   const {call,rows,setup}=account(rental);

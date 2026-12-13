@@ -97,6 +97,31 @@ function device(t) {
   return api;
 }
 
+test('la caja de prueba conserva la marca del servidor al reabrir sin red y nunca la manda en los cobros',async t=>{
+  const api=device(t);
+  Object.assign(api.snapshot,{billingMode:'rental',billingModeVersion:1,nonFiscalTrial:true});
+  const first=api.start();
+  await first.load();
+  first.outbox.dispose();
+  api.online=false;
+  const cache=api.start();
+  await cache.load();
+  assert.equal(cache.state.snapshot.nonFiscalTrial,true);
+  const fields=driverServiceFields(cache.state.snapshot,50000,null,null,null,{source:'custom',id:'uber',label:'Uber'});
+  await cache.submit('service',fields);
+  assert.equal(projectedCashbox(cache.state.snapshot,cache.state.queued).nonFiscalTrial,true);
+  assert.equal(cache.state.queued.length,1);
+  api.online=true;
+  await cache.outbox.flush();
+  assert.equal(api.calls.length,1);
+  assert.equal('nonFiscalTrial' in api.calls[0],false);
+  assert.equal(cache.state.snapshot.nonFiscalTrial,true);
+  const regular=api.start({uid:'otro'});
+  api.snapshot.nonFiscalTrial='true';
+  await regular.load();
+  assert.notEqual(regular.state.snapshot.nonFiscalTrial,true);
+});
+
 test('alquiler conserva modalidad y fecha sin Maps ni datos del pasajero al reabrir sin señal',async t=>{
   const api=device(t);
   Object.assign(api.snapshot,{billingMode:'rental',billingModeVersion:5});

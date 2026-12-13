@@ -26,11 +26,18 @@ export function assignedVehicle(profile,vehicles=[]){
   return {name:String(title||(/^AB\s*893\s*QO$/.test(tag)?'Cruze':'')).trim(),plate:tag};
 }
 
+// The server assigns this reserved UID when creating a trial account.
+// Display the distinction even before the driver's first cashbox exists.
+export function trialBadge(uid){
+  return /^explora_trial_[a-f0-9]{32}$/.test(uid)
+    ? '<small class="admin-trial-badge">Prueba · Sin facturas</small>' : '';
+}
+
 function identity(driver){
   const {name,plate}=driver.vehicle||{};
   return `<div class="mc-identity">
     <span class="mc-avatar" aria-hidden="true">${esc(initials(driver.name))}</span>
-    <div><h2>${esc(driver.name)}</h2><div class="mc-car">${esc(name||(!plate?'Sin vehículo asignado':''))}
+    <div><h2>${esc(driver.name)}</h2>${trialBadge(driver.uid)}<div class="mc-car">${esc(name||(!plate?'Sin vehículo asignado':''))}
       ${plate?`<b>${esc(plate)}</b>`:''}</div></div>
   </div>`;
 }

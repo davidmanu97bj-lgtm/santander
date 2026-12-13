@@ -32,11 +32,13 @@ test('el chofer de alquiler entra por la app sin ejecutar el login ni la sesión
       return {openRentalPractice(){modules.push('prueba');},openAdminPractice(){modules.push('admin');}};
     });
     if (trial==='alquiler&perfil=david') {
-      assert.equal(manifest.href,'./manifest-prueba.json?v=20261213-david-prueba');
+      assert.equal(manifest.href,'./manifest-prueba.json?v=20261213-chofer-real');
       const shortcut=JSON.parse(fs.readFileSync(path.join(ROOT,'manifest-prueba.json'),'utf8'));
       assert.equal(shortcut.start_url,'./index.html?prueba='+trial);
       assert.notEqual(shortcut.id,JSON.parse(fs.readFileSync(path.join(ROOT,'manifest.json'),'utf8')).id);
-      assert.equal(title.content,'EXPLORA Prueba');
+      assert.equal(title.content,'EXPLORA Local');
+      assert.equal(shortcut.short_name,title.content);
+      assert.match(html,/Práctica local · Sin avisos/);
     } else assert.equal(manifest.href,undefined);
     assert.deepEqual(modules,trial==='administracion'?['./admin-cashbox-practice.js','admin']:
       trial?['./driver-rental-entry.js','prueba']:['./auth-session.js','./login-entry.js','./app.js']);

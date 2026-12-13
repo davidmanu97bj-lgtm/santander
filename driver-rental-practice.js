@@ -1,7 +1,7 @@
 import {validDay} from './calendar-core.js';
 import {monthlyChargeMonth,selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {normalizeRentalDestination} from './functions/rental-destination-policy.mjs?v=20261213-destino';
-import {projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
+import {projectedCashbox} from './driver-cashbox-offline.js?v=20261213-chofer-real';
 
 // This adapter never accesses a Firebase account. Only persist practice totals,
 // movement labels and operation keys, never full requests, files or PINs.
