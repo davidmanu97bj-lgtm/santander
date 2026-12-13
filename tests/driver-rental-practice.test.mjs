@@ -7,7 +7,7 @@ function setup() {
   const saved=new Map([['other-account','untouched']]);
   const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
   let time=Date.parse('2026-12-31T20:00:00-03:00');
-  const open=()=>createRentalPractice({storage,now:()=>time});
+  const open=profile=>createRentalPractice({profile,storage,now:()=>time});
   return {saved,open,practice:open(),setTime:iso=>{time=Date.parse(iso);}};
 }
 const get={action:'get'};
@@ -15,6 +15,43 @@ const history={action:'history'};
 const file={size:200,name:'private.jpg',content:'private-bytes'};
 const command=({cycleId,revision},operationId,fields)=>({cycleId,revision,operationId,...fields});
 const uber={source:'custom',id:'uber',label:'Uber'};
+
+test('David tiene una caja local nueva, separada de la prueba general y sin facturas ni avisos',async()=>{
+  const {practice,open,saved}=setup();
+  const general=await seedBox(practice.call);
+  const david=open('david');
+  assert.equal(david.name,'David');
+  assert.match(david.uid,/^practice:/);
+  assert.notEqual(david.uid,practice.uid);
+  assert.equal(open('otro').uid,practice.uid);
+  const box=await david.call(get);
+  assert.equal(box.billingMode,'rental');
+  assert.equal(box.revenue,0);
+  assert.notEqual(box.cycleId,general.cycleId);
+  assert.deepEqual((await david.call(history)).items,[]);
+  const trip=command(box,'example-0',{action:'service',...driverServiceFields(box,40000,null,null,null,uber)});
+  await assert.rejects(david.call({...trip,invoiceRequest:{requested:true}}),{code:'invalid-argument'});
+  for (const action of ['invoice','notify']) {
+    await assert.rejects(david.call({...trip,action,internalDestination:null}),{code:'invalid-argument'});
+  }
+  const updated=await david.call(trip);
+  assert.equal(updated.toDavid,20000);
+  assert.deepEqual(await open().call(get),general);
+  practice.reset();
+  const reopened=open('david');
+  assert.equal(reopened.uid,david.uid);
+  assert.deepEqual(await reopened.call(get),updated);
+  assert.equal((await reopened.call(history)).items[0].destination,'Uber');
+  const freshGeneral=open();
+  david.reset();
+  await assert.rejects(reopened.call(get),{code:'aborted'});
+  const freshDavid=open('david');
+  assert.notEqual(freshDavid.uid,david.uid);
+  assert.equal((await freshDavid.call(get)).revenue,0);
+  assert.deepEqual((await freshDavid.call(history)).items,[]);
+  assert.equal(open().uid,freshGeneral.uid);
+  assert.equal(saved.get('other-account'),'untouched');
+});
 
 async function seedBox(call) {
   let box=await call(get);

@@ -21,14 +21,23 @@ test('el chofer de alquiler entra por la app sin ejecutar el login ni la sesión
   const scripts=[...html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)]
     .map(match=>match[1]).filter(code=>code.includes('isRentalPractice'));
   assert.equal(scripts.length,2);
-  for(const trial of ['alquiler','administracion','']){
+  for(const trial of ['alquiler','alquiler&perfil=david','administracion','']){
     const modules=[];
-    const run=new Function('location','URLSearchParams','load',
+    const manifest={},title={};
+    const document={querySelector:s=>s.startsWith('link') ? manifest : title};
+    const run=new Function('location','URLSearchParams','document','load',
       'return (async()=>{'+scripts.join('\n').replaceAll('import(','load(')+'})();');
-    await run({search:trial?'?prueba='+trial:''},URLSearchParams,url=>{
+    await run({search:trial?'?prueba='+trial:''},URLSearchParams,document,url=>{
       modules.push(url.split('?')[0]);
       return {openRentalPractice(){modules.push('prueba');},openAdminPractice(){modules.push('admin');}};
     });
+    if (trial==='alquiler&perfil=david') {
+      assert.equal(manifest.href,'./manifest-prueba.json?v=20261213-david-prueba');
+      const shortcut=JSON.parse(fs.readFileSync(path.join(ROOT,'manifest-prueba.json'),'utf8'));
+      assert.equal(shortcut.start_url,'./index.html?prueba='+trial);
+      assert.notEqual(shortcut.id,JSON.parse(fs.readFileSync(path.join(ROOT,'manifest.json'),'utf8')).id);
+      assert.equal(title.content,'EXPLORA Prueba');
+    } else assert.equal(manifest.href,undefined);
     assert.deepEqual(modules,trial==='administracion'?['./admin-cashbox-practice.js','admin']:
       trial?['./driver-rental-entry.js','prueba']:['./auth-session.js','./login-entry.js','./app.js']);
   }

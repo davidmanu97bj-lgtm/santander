@@ -5,7 +5,7 @@ import {projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
 
 // This adapter never accesses a Firebase account. Only persist practice totals,
 // movement labels and operation keys, never full requests, files or PINs.
-const key='explora:practice:rental:v1';
+const practiceKey='explora:practice:rental:v1';
 const monthly=new Map(selectableCashboxMonthlyExpenses.map(item=>[item.category,item.label]));
 const daily=new Map([['lavadero','Lavadero'],['combustible','Nafta'],['otro','Otro']]);
 const reject=(message,code='invalid-argument')=>{ throw Object.assign(Error(message),{code}); };
@@ -62,7 +62,10 @@ function remit(box,op) {
   return true;
 }
 
-export function createRentalPractice({storage=globalThis.localStorage,now=()=>Date.now()}={}) {
+export function createRentalPractice({profile,storage=globalThis.localStorage,now=()=>Date.now()}={}) {
+  // A URL can select an existing practice profile, never a Firebase UID.
+  const david=profile==='david';
+  const key=david ? practiceKey+':david' : practiceKey;
   const read=()=>JSON.parse(storage.getItem(key) ?? null);
   function save(data) {
     storage.setItem(key,JSON.stringify(data));
@@ -138,5 +141,5 @@ export function createRentalPractice({storage=globalThis.localStorage,now=()=>Da
     data.operations[receipt]=fingerprint;
     return save(data).box;
   }
-  return {call,reset,uid,name:'Prueba'};
+  return {call,reset,uid,name:david ? 'David' : 'Prueba'};
 }
