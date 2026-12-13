@@ -1,5 +1,5 @@
 import {createRentalPractice} from './driver-rental-practice.js?v=20261213-chofer-real';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-foto-primero';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261213-cierre-pasos';
 import {mountDriverService} from './driver-service.js?v=20261212-ltz';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261213-chofer-real';
 
@@ -51,5 +51,5 @@ export function openRentalPractice() {
       await drafts.update(box=>{box.entries=[];box.snapshot=null;box.monthly=null;});
     } finally { location.reload(); }
   };
-  navigator.serviceWorker?.register('./service-worker.js').catch(()=>{});
+  navigator.serviceWorker?.register('./service-worker.js?v=20261213-cierre-pasos').catch(()=>{});
 }

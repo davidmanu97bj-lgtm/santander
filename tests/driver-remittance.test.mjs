@@ -87,12 +87,12 @@ function popup(t,submit,toDavid=200000,sampleProof,correction) {
     const amount=field('.money-input');
     const picker=source=>field(`[data-picker="${source}"]`);
     return {
-      section,picker,entry:field('[data-amount]'),receipt:field('[data-receipt]'),
+      section,picker,entry:field('[data-amount]'),proof:field('.remit-proof'),receipt:field('[data-receipt]'),
       amount,fill:field('[data-fill]').onclick,
-      remove(){assert.ok(!this.receipt.hidden);field('[data-remove]').click();},
+      remove(){assert.ok(!section.hidden && !this.proof.hidden && !this.receipt.hidden);field('[data-remove]').click();},
       choose(){field('[data-attach]').click();},
-      change(){assert.ok(!this.receipt.hidden);field('[data-change]').click();},
-      open(source){field(`[data-source="${source}"]`).click();},
+      change(){assert.ok(!section.hidden && !this.proof.hidden && !this.receipt.hidden);field('[data-change]').click();},
+      open(source){assert.ok(!section.hidden && !this.proof.hidden);field(`[data-source="${source}"]`).click();},
       type(value){
         assert.ok(!section.hidden && !this.entry.hidden && !amount.disabled && !amount.readOnly);
         amount.value=value;
@@ -109,9 +109,40 @@ function popup(t,submit,toDavid=200000,sampleProof,correction) {
     };
   };
   return {deposit:row('deposit'),transfer:row('transfer'),get,handle,html:root.dialog.innerHTML,
-    aliasOnly:()=>get('[data-alias-only]').click(),useDeposit:()=>get('[data-use-deposit]').click(),
+    aliasOnly:()=>get('[data-alias-only]').click(),back:()=>get('[data-back]').click(),
+    escape(){
+      let prevented=false;
+      root.dialog.oncancel({preventDefault(){prevented=true;}});
+      if(!prevented)root.dialog.close();
+    },
+    next:()=>get('[data-next]').click(),review:get('[data-review]'),
     send:get('button[type="submit"]'),submit:()=>get('form').onsubmit({preventDefault(){}}),
     closed:()=>closures};
+}
+
+// A hidden step must not be able to submit a payment, even via the keyboard.
+function checkStep(ui,expected){
+  const depositVisible=!ui.deposit.section.hidden;
+  assert.deepEqual({
+    deposit:depositVisible && !ui.deposit.proof.hidden,
+    amount:depositVisible && !ui.deposit.entry.hidden,
+    transfer:!ui.transfer.section.hidden,
+    review:!ui.review.hidden
+  },{deposit:expected==='deposit',amount:expected==='amount',transfer:expected==='transfer',review:expected==='review'});
+  assert.ok(ui.get('[data-step]').textContent);
+  assert.equal(ui.send.hidden,expected!=='review');
+  assert.equal(ui.send.disabled,expected!=='review');
+  assert.equal(ui.get('[data-back]').hidden,expected==='deposit');
+}
+
+function checkReview(ui,deposit,transfer,total){
+  checkStep(ui,'review');
+  assert.match(ui.send.textContent,/Confirmar y cerrar caja/);
+  assert.equal(ui.get('[data-review-deposit]').hidden,deposit==='$0');
+  assert.equal(ui.get('[data-review-transfer]').hidden,transfer==='$0');
+  assert.equal(ui.get('[data-summary-deposit]').textContent,deposit);
+  assert.equal(ui.get('[data-summary-transfer]').textContent,transfer);
+  assert.equal(ui.get('[data-summary-total]').textContent,total);
 }
 
 test('en la práctica se adjunta primero el comprobante de ejemplo sin abrir fotos',async t=>{
@@ -124,18 +155,24 @@ test('en la práctica se adjunta primero el comprobante de ejemplo sin abrir fot
   assert.equal(ui.deposit.entry.hidden,false);
   assert.ok(ui.transfer.section.hidden);
   ui.deposit.type('150000');
+  checkStep(ui,'amount');
+  ui.next();
+  checkStep(ui,'transfer');
   assert.equal(ui.transfer.amount.value,'50.000');
   assert.ok(ui.send.disabled);
   await ui.submit();
   assert.equal(requests.length,0);
+  ui.back();
+  ui.back();
   ui.deposit.remove();
   assert.ok(ui.deposit.entry.hidden);
   assert.ok(ui.transfer.section.hidden);
   assert.ok(ui.send.disabled);
   await ui.deposit.choose();
   ui.deposit.fill();
-  assert.ok(ui.transfer.section.hidden);
-  assert.equal(ui.send.disabled,false);
+  checkStep(ui,'amount');
+  ui.next();
+  checkReview(ui,'$200.000','$0','$200.000');
   await ui.submit();
   assert.equal(requests[0].depositFile.name,'Comprobante de prueba');
   assert.equal(requests[0].depositCents,20000000);
@@ -164,52 +201,74 @@ test('ambos comprobantes ofrecen cámara trasera, galería sin captura y selecto
       await row.attach(file(),'camera');
       assert.equal(row.picker('camera').value,'');
       row.type('50000');
+      ui.next();
     }
   }
 });
 
-test('primero pide la foto, luego el importe y al final el comprobante del resto por alias',async t=>{
+test('el pago combinado muestra un paso por vez y solo permite cerrar después del resumen',async t=>{
   const requests=[];
   const ui=popup(t,data=>requests.push(data));
   const first=file(),second=file('transferencia.pdf','application/pdf');
-  assert.ok(ui.deposit.entry.hidden);
-  assert.ok(ui.transfer.section.hidden);
-  assert.ok(ui.send.disabled);
+  checkStep(ui,'deposit');
+  await ui.submit();
+  await ui.deposit.attach(file('pago.svg','image/svg+xml'));
+  checkStep(ui,'deposit');
+  await ui.deposit.attach(first,'camera');
+  checkStep(ui,'amount');
+  ui.deposit.type('130000');
+  assert.equal(ui.deposit.amount.value,'130.000');
+  checkStep(ui,'amount');
   await ui.submit();
   assert.equal(requests.length,0);
-  await ui.deposit.attach(file('pago.svg','image/svg+xml'));
-  assert.ok(ui.deposit.entry.hidden);
-  assert.ok(ui.transfer.section.hidden);
-  assert.ok(ui.send.disabled);
-  await ui.deposit.attach(first,'camera');
-  assert.equal(ui.deposit.entry.hidden,false);
-  assert.equal(ui.deposit.receipt.hidden,false);
-  assert.ok(ui.transfer.section.hidden);
-  assert.ok(ui.send.disabled);
-  ui.deposit.type('50000');
-  assert.equal(ui.transfer.section.hidden,false);
+  ui.next();
+  checkStep(ui,'transfer');
   assert.equal(ui.transfer.amount.readOnly,true);
   assert.equal(ui.transfer.fill,undefined);
-  assert.equal(ui.transfer.amount.value,'150.000');
+  assert.equal(ui.transfer.amount.value,'70.000');
   assert.ok(ui.transfer.receipt.hidden);
-  assert.equal(ui.send.disabled,true);
-  assert.equal(ui.deposit.amount.value,'50.000');
   await ui.submit();
   assert.equal(requests.length,0);
   await ui.transfer.attach(second);
+  checkReview(ui,'$130.000','$70.000','$200.000');
+  assert.equal(requests.length,0);
+  ui.back();
+  checkStep(ui,'transfer');
   assert.equal(ui.transfer.receipt.hidden,false);
-  assert.equal(ui.send.disabled,false);
   ui.transfer.remove();
   assert.ok(ui.transfer.receipt.hidden);
-  assert.equal(ui.send.disabled,true);
+  assert.ok(ui.send.disabled);
   await ui.transfer.attach(second);
-  assert.match(ui.send.textContent,/Enviar y cerrar caja/);
+  checkReview(ui,'$130.000','$70.000','$200.000');
   ui.transfer.amount.value='1.000';
   await Promise.all([ui.submit(),ui.submit()]);
   assert.equal(requests.length,1);
-  assert.deepEqual(requests[0],{depositCents:5000000,transferCents:15000000,depositFile:first,
+  assert.deepEqual(requests[0],{depositCents:13000000,transferCents:7000000,depositFile:first,
     transferFile:second,operationId:requests[0].operationId});
   ui.handle.close();
+  assert.equal(ui.closed(),1);
+});
+
+test('Enter avanza sin enviar y Escape retrocede sin cerrar ni perder el importe',async t=>{
+  const ui=popup(t,()=>assert.fail('No se debe enviar al usar el teclado'));
+  await ui.deposit.attach(file());
+  ui.deposit.type('130000');
+  let prevented=false;
+  ui.deposit.amount.onkeydown({key:'Enter',preventDefault(){prevented=true;}});
+  assert.ok(prevented);
+  checkStep(ui,'transfer');
+  await ui.transfer.attach(file('alias.png','image/png'));
+  checkStep(ui,'review');
+  ui.escape();
+  checkStep(ui,'transfer');
+  assert.equal(ui.transfer.receipt.hidden,false);
+  ui.escape();
+  checkStep(ui,'amount');
+  assert.equal(ui.deposit.amount.value,'130.000');
+  ui.escape();
+  checkStep(ui,'deposit');
+  assert.equal(ui.closed(),0);
+  ui.escape();
   assert.equal(ui.closed(),1);
 });
 
@@ -222,19 +281,30 @@ test('no muestra transferencia con importes inválidos ni cuando el depósito cu
     ui.deposit.type(amount);
     assert.ok(ui.transfer.section.hidden,amount);
     assert.ok(ui.send.disabled,amount);
+    assert.ok(ui.get('[data-next]').hidden || ui.get('[data-next]').disabled,amount);
     await ui.submit();
   }
   assert.equal(requests.length,0);
   ui.deposit.type('7500,08');
-  assert.equal(ui.transfer.section.hidden,false);
+  checkStep(ui,'amount');
+  ui.next();
+  checkStep(ui,'transfer');
   assert.equal(ui.transfer.amount.value,'0,01');
   assert.equal(ui.send.disabled,true);
   await ui.submit();
   assert.equal(requests.length,0);
   await ui.transfer.attach(file('alias.jpg'));
+  checkReview(ui,'$7.500,08','$0,01','$7.500,09');
+  ui.back();
+  ui.back();
+  checkStep(ui,'amount');
   ui.deposit.fill();
-  assert.ok(ui.transfer.section.hidden);
-  assert.equal(ui.send.disabled,false);
+  ui.next();
+  checkReview(ui,'$7.500,09','$0','$7.500,09');
+  ui.back();
+  checkStep(ui,'amount');
+  ui.next();
+  checkStep(ui,'review');
   await ui.submit();
   assert.equal(requests[0].depositFile,deposit);
   assert.equal(requests[0].depositCents,750009);
@@ -253,10 +323,12 @@ test('transferir todo exige elegir alias y adjuntar solo el comprobante de la tr
   await ui.submit();
   assert.equal(requests.length,0);
   await ui.transfer.attach(file());
-  assert.equal(ui.send.disabled,false);
-  assert.ok(ui.get('[data-use-deposit]').hidden);
+  checkReview(ui,'$0','$7.500,09','$7.500,09');
+  ui.back();
+  checkStep(ui,'transfer');
   ui.transfer.remove();
-  ui.useDeposit();
+  ui.back();
+  checkStep(ui,'deposit');
   assert.equal(ui.deposit.section.hidden,false);
   assert.ok(ui.deposit.entry.hidden);
   assert.ok(ui.transfer.section.hidden);
@@ -293,7 +365,12 @@ test('cancelar o seleccionar un archivo inválido al cambiar la foto conserva lo
   const first=file(),second=file('alias.jpg');
   await ui.deposit.attach(first);
   ui.deposit.type('130000');
+  ui.next();
   await ui.transfer.attach(second);
+  ui.back();
+  ui.back();
+  ui.back();
+  checkStep(ui,'deposit');
   ui.deposit.change();
   await ui.deposit.attach(null);
   assert.equal(ui.deposit.receipt.hidden,false);
@@ -307,7 +384,14 @@ test('cancelar o seleccionar un archivo inválido al cambiar la foto conserva lo
   await ui.submit();
   assert.equal(requests.length,0);
   ui.deposit.change(); // Cancelar el reemplazo y conservar la foto original.
-  assert.equal(ui.send.disabled,false);
+  ui.next();
+  checkStep(ui,'amount');
+  assert.equal(ui.deposit.amount.value,'130.000');
+  ui.next();
+  checkStep(ui,'transfer');
+  assert.equal(ui.transfer.receipt.hidden,false);
+  ui.next();
+  checkReview(ui,'$130.000','$70.000','$200.000');
   await ui.submit();
   assert.equal(requests[0].depositFile,first);
   assert.equal(requests[0].transferFile,second);
@@ -318,7 +402,12 @@ test('reemplazar o quitar el depósito descarta su importe y la prueba del saldo
   const ui=popup(t,data=>requests.push(data));
   await ui.deposit.attach(file());
   ui.deposit.type('130000');
+  ui.next();
   await ui.transfer.attach(file('alias.jpg'));
+  ui.back();
+  ui.back();
+  ui.back();
+  checkStep(ui,'deposit');
   ui.deposit.change();
   await ui.deposit.attach(file('nuevo.jpg'),'camera');
   assert.equal(ui.deposit.entry.hidden,false);
@@ -326,9 +415,13 @@ test('reemplazar o quitar el depósito descarta su importe y la prueba del saldo
   assert.ok(ui.transfer.section.hidden);
   assert.ok(ui.send.disabled);
   ui.deposit.type('130000');
+  ui.next();
   assert.ok(ui.transfer.receipt.hidden);
   assert.ok(ui.send.disabled);
   await ui.transfer.attach(file('alias-nuevo.jpg'));
+  ui.back();
+  ui.back();
+  ui.back();
   ui.deposit.remove();
   assert.ok(ui.deposit.entry.hidden);
   assert.equal(ui.deposit.amount.value,'');
@@ -338,14 +431,36 @@ test('reemplazar o quitar el depósito descarta su importe y la prueba del saldo
   assert.equal(requests.length,0);
 });
 
+test('volver durante la preparación cancela el archivo incluso si el saldo no cambia',async t=>{
+  const ui=popup(t,()=>assert.fail('No se debe enviar'));
+  await ui.deposit.attach(file());
+  ui.deposit.type('130000');
+  ui.next();
+  const pending=ui.transfer.attach(file('pendiente.jpg'));
+  ui.back();
+  await pending;
+  checkStep(ui,'amount');
+  assert.equal(ui.deposit.amount.value,'130.000');
+  ui.next();
+  checkStep(ui,'transfer');
+  assert.ok(ui.transfer.receipt.hidden);
+  assert.ok(ui.get('[data-next]').hidden || ui.get('[data-next]').disabled);
+  await ui.submit();
+});
+
 test('al editar el depósito no se acepta una foto todavía en preparación para el saldo anterior',async t=>{
   const requests=[];
   const ui=popup(t,data=>requests.push(data));
   await ui.deposit.attach(file());
   ui.deposit.type('130000');
+  ui.next();
   const pending=ui.transfer.attach(file('alias-70000.jpg'));
+  ui.back();
+  checkStep(ui,'amount');
   ui.deposit.type('140000');
+  ui.next();
   await pending;
+  checkStep(ui,'transfer');
   assert.equal(ui.transfer.amount.value,'60.000');
   assert.ok(ui.transfer.receipt.hidden);
   assert.ok(ui.send.disabled);
@@ -363,14 +478,20 @@ test('una rendición completa conserva su identificador al reintentar y lo renue
   const ui=popup(t,data=>{ids.push(data.operationId);throw Error('Sin conexión');},7500);
   await ui.deposit.attach(file());
   ui.deposit.type('5000');
+  ui.next();
   assert.equal(ui.transfer.amount.value,'2.500');
   await ui.transfer.attach(file('alias.jpg'));
   await ui.submit();
   assert.equal(ui.get('[data-status]').textContent,'Sin conexión');
+  ui.back();
+  ui.next();
   await ui.submit();
   assert.ok(ids[0]);
   assert.equal(ids[0],ids[1]);
+  ui.back();
+  ui.back();
   ui.deposit.type('4000');
+  ui.next();
   assert.equal(ui.transfer.amount.value,'3.500');
   assert.ok(ui.transfer.receipt.hidden);
   assert.ok(ui.send.disabled);

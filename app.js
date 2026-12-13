@@ -12,7 +12,7 @@ import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operacione
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261213-chofer-real";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261213-chofer-real";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261213-foto-primero";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261213-cierre-pasos";
 import { mountDriverService } from "./driver-service.js?v=20261212-ltz";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -1087,7 +1087,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js")
+    navigator.serviceWorker.register("./service-worker.js?v=20261213-cierre-pasos")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();
