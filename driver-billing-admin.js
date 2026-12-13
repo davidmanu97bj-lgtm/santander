@@ -65,7 +65,7 @@ export function openDriverBilling({driver,call,current,mount}){
           <span><strong>Servicio exento</strong>El chofer elige salida y llegada en Google Maps. EXPLORA factura cada viaje según las reglas fiscales vigentes.</span>
         </label>
         <label><input type="radio" name="mode" value="rental" required>
-          <span><strong>Alquiler mensual</strong>El chofer solo ingresa el importe. EXPLORA no emite una factura por cada viaje.</span>
+          <span><strong>Alquiler mensual</strong>El chofer ingresa el importe y puede registrar un destino o elegir Uber. El destino es de uso interno. EXPLORA no factura cada viaje.</span>
         </label>
         <p class="billing-requirement" hidden></p>
       </fieldset>

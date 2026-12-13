@@ -1,5 +1,6 @@
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
+import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261212-cruze';
 
@@ -274,11 +275,15 @@ function formatTypedPesos(input,event) {
   input.setSelectionRange(atEnd ? next.length : cursor,atEnd ? next.length : cursor);
 }
 
-export function driverServiceFields(snapshot, amount, selected, distanceKm, receiver) {
-  // An amount-only entry must never acquire passenger details, a trip request,
-  // or a route left in the UI by an earlier billing mode.
+export function driverServiceFields(snapshot, amount, selected, distanceKm, receiver, internalDestination) {
+  // A rental reference is separate from any fiscal route or passenger details.
   if (snapshot?.billingMode==='rental') {
-    return {billingMode:'rental',billingModeVersion:snapshot.billingModeVersion, amount, earnedDay:todayKey()};
+    const fields={billingMode:'rental',billingModeVersion:snapshot.billingModeVersion,amount,earnedDay:todayKey()};
+    if (internalDestination) {
+      const {source,id,label,country}=internalDestination;
+      fields.internalDestination={source,id,label,...(country?{country}:{})};
+    }
+    return fields;
   }
   return {...selected,distanceKm,amount,...(receiver ? {customer:receiver} : {})};
 }
@@ -286,7 +291,7 @@ export function driverServiceFields(snapshot, amount, selected, distanceKm, rece
 // The card can enter the viewport before the box loads, or after several
 // changes. Read only the latest confirmed cycle and keep the list across scrolls.
 export function createHistoryCard({refs,call,active,online,description,
-  loadModule=retry=>import('./driver-cashbox-history.js?v=20261212-liviana'+retry)}) {
+  loadModule=retry=>import('./driver-cashbox-history.js?v=20261213-destino'+retry)}) {
   let snapshot,view,modulePromise,offlineQueue,visible=false,phase='idle',epoch=0,failures=0;
   function status(message='',busy=false,failed=false) {
     refs.historyStatus.textContent=message;
@@ -377,6 +382,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   const active = () => !listeners.signal.aborted && isCurrent();
   const bind = (el,event,fn) => el.addEventListener(event,fn,{signal:listeners.signal});
   const selected = {origin:null,destination:null};
+  let internalDestination=null;
   const serviceButton = root.querySelector('#cbOpenService');
   const way = refs.originField.closest('.cb-way');
   const kmBox = refs.km.closest('.cb-km');
@@ -435,7 +441,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   const when=new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   function description({op,time}) {
     if (op.action==='remit') return when.format(time)+' · Rendición · '+formatAmount((op.depositCents+op.transferCents)/100);
-    const label=op.billingMode==='rental' ? 'Servicio · Alquiler mensual'
+    const label=op.billingMode==='rental' ? (op.internalDestination
+      ? shortDestination(op.internalDestination.label,op.internalDestination.country) : 'Servicio · Alquiler mensual')
       : op.action==='service' ? (op.origin.label || op.origin.name)+' → '+(op.destination.label || op.destination.name)
       : monthlyItems.get(op.category)?.label || regularExpenseLabels[op.category] || 'Gasto';
     return when.format(time)+' · '+label+' · '+signedAmount(op.action==='service' ? op.amount : -op.amount);
@@ -639,8 +646,37 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       }
     });
   }
+  const internalPicker=mountPicker('InternalDestination',{
+    input:refs.internal,field:refs.internalField,matches:refs.internalMatches,clear:refs.internalClear,
+    signal:listeners.signal,onChange:place=>{
+      internalDestination=place;
+      paint(session.state);
+    }
+  });
+  function selectInternal(place) {
+    internalDestination=place;
+    internalPicker.select(place);
+  }
+  bind(refs.uber,'click',()=>{
+    if (refs.uber.disabled || session.state.snapshot?.billingMode!=='rental') return;
+    selectInternal({source:'custom',id:'uber',label:'Uber'});
+    paint(session.state);
+  });
+  bind(refs.amount,'keydown',event=>{
+    if (event.key==='Enter' && session.state.snapshot?.billingMode==='rental') {
+      event.preventDefault();
+      refs.internal.focus();
+    }
+  });
+  bind(refs.internal,'keydown',event=>{
+    if (event.key==='Enter' && !internalDestination) {
+      event.preventDefault();
+      refs.internalMatches.querySelector('button')?.focus();
+    }
+  });
   function resetService() {
     refs.serviceForm.reset();
+    selectInternal(null);
     for (const part of ['origin','destination']) { selected[part]=null; pickers[part].select(null); }
     clearRoute();
   }
@@ -648,6 +684,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (expenseSelection) clearExpenseEntry();
     if (op.action==='service' && op.billingMode==='rental') {
       refs.amount.value = pesos.format(op.amount);
+      selectInternal(op.internalDestination || null);
       return;
     }
     if (op.action === 'service') {
@@ -782,9 +819,14 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.destinationField.hidden = rental || !selected.origin;
     refs.origin.disabled = rental || locked;
     refs.destination.disabled = rental || locked || !selected.origin;
+    refs.internalField.hidden = !rental;
+    refs.internal.disabled = refs.internalClear.disabled = refs.uber.disabled = !rental || locked;
+    refs.uber.hidden = Boolean(internalDestination);
+    refs.amount.enterKeyHint = rental ? 'next' : 'done';
     refs.serviceDetails.hidden = !rental && !(selected.origin && selected.destination);
     const routePending=!rental && statedRouteError && selected.origin && selected.destination;
-    refs.charge.disabled = locked || !snapshot || (!rental && !distance && !routePending) || !validServiceAmount || expenseSelection !== null || enteringPin || (!rental && !validCustomer(customer()));
+    const incompleteDestination=rental && Boolean(refs.internal.value.trim()) && !internalDestination;
+    refs.charge.disabled = locked || !snapshot || incompleteDestination || (!rental && !distance && !routePending) || !validServiceAmount || expenseSelection !== null || enteringPin || (!rental && !validCustomer(customer()));
     setText(refs.charge, !online() || routePending ? 'Guardar cobro pendiente' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
@@ -841,7 +883,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.serviceForm,'submit',e => {
     e.preventDefault();
     if (refs.charge.disabled) return;
-    const trip = driverServiceFields(session.state.snapshot,readPesos(refs.amount.value),selected,distance,customer());
+    const trip = driverServiceFields(session.state.snapshot,readPesos(refs.amount.value),selected,distance,customer(),internalDestination);
     session.submit('service',trip);
   });
   function clearExpenseEntry() {

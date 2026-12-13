@@ -121,8 +121,52 @@ test('alquiler conserva modalidad y fecha sin Maps ni datos del pasajero al reab
   assert.equal(api.calls[0].earnedDay,fields.earnedDay);
   assert.equal(cache.state.queued.length,0);
   assert.equal(cache.state.snapshot.revenue,120000);
-  const normal=driverServiceFields({billingMode:'service'},33000,{origin:trip.origin,destination:trip.destination},32,null);
+  const normal=driverServiceFields({billingMode:'service'},33000,{origin:trip.origin,destination:trip.destination},32,null,
+    {source:'custom',id:'uber',label:'Uber'});
   assert.deepEqual(normal,{amount:33000,origin:trip.origin,destination:trip.destination,distanceKm:32});
+});
+
+test('el destino interno de alquiler sobrevive a la recarga y a una respuesta perdida sin pedir rutas',async t=>{
+  const api=device(t);
+  Object.assign(api.snapshot,{billingMode:'rental',billingModeVersion:5});
+  let routes=0;
+  const maps=async()=>{routes++;throw unavailable();};
+  const initial=api.start({maps});
+  await initial.load();
+  api.online=false;
+  const destinations=[
+    {source:'google',id:'g1',label:'Hotel de prueba, Puerto Iguazú',country:'AR'},
+    {source:'custom',id:'uber',label:'Uber'}
+  ];
+  for(const place of destinations){
+    const selection=place.source==='google'?{...place,coordinates:[-25.6,-54.5]}:place;
+    const fields=driverServiceFields(initial.state.snapshot,25000,trip,31,{name:'Pasajero'},selection);
+    await initial.submit('service',fields);
+  }
+  assert.equal(initial.state.queued.length,2);
+  initial.outbox.dispose();
+  const resumed=api.start({maps,call:async op=>{
+    await api.server(op);
+    throw unavailable();
+  }});
+  await resumed.load();
+  assert.deepEqual(resumed.state.queued.map(e=>e.op.internalDestination),destinations);
+  api.online=true;
+  await resumed.outbox.flush();
+  assert.equal(api.accepted.size,1);
+  resumed.outbox.dispose();
+  const retry=api.start({maps});
+  await retry.load();
+  await retry.outbox.flush();
+  assert.deepEqual(api.calls[0],api.calls[1]);
+  assert.deepEqual([...api.accepted.values()].map(op=>op.internalDestination),destinations);
+  assert.equal(api.accepted.size,2);
+  assert.equal(retry.state.snapshot.revenue,50000);
+  assert.deepEqual(retry.state.queued,[]);
+  assert.equal(routes,0);
+  for(const op of api.calls){
+    for(const key of ['origin','destination','distanceKm','customer','invoiceRequest'])assert.equal(key in op,false);
+  }
 });
 
 test('cola por chofer sobrevive a recarga, muestra el 50% provisional y no permite cierres ni duplicados',async t=>{
