@@ -13,7 +13,12 @@ test('la entrada actual carga app.js, estilos, manifest y registra su service wo
   assert.match(html, /<script type="module">\s*if \(isRentalPractice\)[\s\S]*?else\s*\{\s*import\("\.\/app\.js(?:\?[^"]*)?"\)/);
   assert.match(html, /href="\.\/styles\.css(?:\?[^\"]*)?"/);
   assert.match(html, /rel="manifest" href="\.\/manifest\.json(?:\?[^\"]*)?"/);
-  assert.match(app, /serviceWorker\.register\("\.\/service-worker\.js"\)/);
+  const practice = fs.readFileSync(path.join(ROOT, 'driver-rental-entry.js'), 'utf8');
+  const release = html.match(/href="\.\/driver-remittance\.css\?v=([\w-]+)"/)?.[1];
+  assert.ok(release, 'La rendición necesita una versión para actualizar la copia sin conexión');
+  const worker = './service-worker.js?v=' + release;
+  assert.ok(app.includes('serviceWorker.register("' + worker + '")'));
+  assert.ok(practice.includes("serviceWorker?.register('" + worker + "')"));
 });
 
 test('el chofer de alquiler entra por la app sin ejecutar el login ni la sesión real', async () => {
