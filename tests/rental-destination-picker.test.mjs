@@ -29,10 +29,17 @@ function fixture(t,maps) {
     globalThis.window=win;
   });
   const input=new Field(),field=new Field(),clear=new Field(),matches=new Field(),changes=[];
+  input.placeholder='Buscar en Google Maps';
   field.append(input);
   mountRentalDestination({input,field,clear,matches,maps,signal:controller.signal,onChange:p=>changes.push(p)});
   const type=value=>{input.value=value;input.emit('input');};
   return {input,clear,matches,changes,type};
+}
+
+for (const [mode,maps] of [['prueba',undefined],['app real',async()=>({places:[]})]]) {
+  test('Se conserva Buscar en Google Maps en '+mode,t=>{
+    assert.equal(fixture(t,maps).input.placeholder,'Buscar en Google Maps');
+  });
 }
 
 test('Uber es una opción de la lista inicial y se puede buscar sin Google',()=>{

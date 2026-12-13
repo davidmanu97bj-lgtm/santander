@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "b9b3560e0fc12afb438db93be937692bbcb4003bd4b6186415fd0b02b8cb5918",
-      "reason": "Actualiza el selector táctil de destinos de alquiler y muestra Uber en la lista de sugerencias."
+      "hash": "b6924c56fd98a704d5c2ed3eaad86f5edb27aa9dece986a5753fceac8d8f9949",
+      "reason": "Renueva la caché para usar Buscar en Google Maps en el campo Destino tanto en la prueba como en la app real."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

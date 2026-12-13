@@ -26,7 +26,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261212-cruze-offline"></script>
-  <link rel="modulepreload" href="./app.js?v=20261213-destinos-tactiles" />
+  <link rel="modulepreload" href="./app.js?v=20261213-buscar-maps" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -1008,7 +1008,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-destinos-tactiles");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-buscar-maps");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1022,7 +1022,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261213-saldo");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261213-destinos-tactiles");
+    import("./app.js?v=20261213-buscar-maps");
   }
 </script>
 </body>
