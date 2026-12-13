@@ -102,6 +102,67 @@ test('alquiler acumula solo ingresos de chofer y administración, aunque se cier
   assert.equal(rows('driver_rental_months')[0].grossCents,4200025);
 });
 
+test('alquiler conserva el destino interno en movimientos sin cambiar las facturas ni Telegram',async()=>{
+  const {call,rows}=account(rental);
+  let box=await call({action:'get'});
+  const google={source:'google',id:'ChIJ-prueba',label:'Hotel del Río',country:'BR'};
+  const uber={source:'custom',id:'uber',label:'Uber'};
+  const catalog={source:'catalog',id:'place-0',label:'Aeropuerto Internacional de Puerto Iguazú · Iguazú',country:'AR'};
+  const destinations=[
+    [{...google,label:'  Hotel  del Río ',coordinates:[-54.5,-25.6],customer},google],
+    [{source:'catalog',id:'place-0',label:'Otro nombre',country:'PY'},catalog],
+    [{source:'custom',id:'uber',label:'Texto ajeno'},uber]
+  ];
+  for (const [input,expected] of destinations) {
+    const command=next(box,'destino-'+expected.id,{...trip,internalDestination:input});
+    box=await call(command,uid,now+box.serviceCount);
+    assert.deepEqual(await call({...command,internalDestination:expected}),box);
+    await assert.rejects(call({...command,internalDestination:undefined}),errorCode('already-exists'));
+    const payment=rows('billing_records').find(row=>row.clientOperationId===command.operationId);
+    assert.deepEqual(payment.internalDestination,expected);
+    assert.equal(payment.detail,'Servicio');
+    for (const key of ['invoiceRequest','origin','destination','distanceKm','customer']) assert.equal(key in payment,false);
+    assert.equal(buildInvoice(payment,{}),null);
+    assert.equal(serviceCaption(payment).includes(expected.label),false);
+    assert.equal(isRentalCashboxService(payment),true);
+  }
+  const history=await call({action:'history'});
+  assert.deepEqual(history.items.map(r=>[r.description,r.destination,r.destinationCountry,r.amount]),[
+    ['Uber','Uber',undefined,trip.amount],
+    [catalog.label,catalog.label,'AR',trip.amount],
+    [google.label,google.label,'BR',trip.amount]
+  ]);
+  assert.doesNotMatch(JSON.stringify(history),/ChIJ-prueba|coordinates|customer|internalDestination/);
+  assert.equal(box.revenue,75000.75);
+  assert.equal(rows('driver_rental_months')[0].grossCents,7500075);
+  assert.doesNotMatch(JSON.stringify(rows('driver_rental_months')),/internalDestination|ChIJ-prueba|Hotel del Río|Uber/);
+  assert.equal(rows('billing_records').length,3);
+  assert.equal(rows('driver_cashbox_operations').length,3);
+});
+
+test('destinos de alquiler inválidos no registran ingresos y los cobros pendientes anteriores siguen funcionando',async()=>{
+  const {call,rows}=account(rental);
+  const box=await call({action:'get'});
+  const google={source:'google',id:'ChIJ-prueba',label:'Hotel del Río',country:'AR'};
+  const command=next(box,'viaje-anterior',trip);
+  for (const internalDestination of ['Uber',{},false,{source:'custom',id:'otro'},{source:'catalog',id:'inexistente'},
+    {...google,label:' '},{...google,label:'x'.repeat(301)},{...google,id:'x'.repeat(257)},
+    {...google,id:22},{...google,country:'CA'}]){
+    await assert.rejects(call({...command,internalDestination}),errorCode('invalid-argument'));
+  }
+  await assert.rejects(call({...command,destination:google,internalDestination:google}),errorCode('invalid-argument'));
+  assert.equal(rows('billing_records').length,0);
+  assert.equal(rows('driver_rental_months').length,0);
+  const done=await call(command);
+  assert.deepEqual(await call({...command,internalDestination:null}),done);
+  await assert.rejects(call({...command,internalDestination:google}),errorCode('already-exists'));
+  assert.equal('internalDestination' in rows('billing_records')[0],false);
+  const [item]=(await call({action:'history'})).items;
+  assert.equal(item.description,'Viaje cobrado');
+  assert.equal('destination' in item,false);
+  assert.equal('destinationCountry' in item,false);
+});
+
 test('el cobro pendiente requiere la versión vigente aunque se haya vuelto a seleccionar alquiler',async()=>{
   const {db,call,rows}=account(rental);
   const original=await call({action:'get'});

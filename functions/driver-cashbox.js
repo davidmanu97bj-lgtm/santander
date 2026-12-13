@@ -7,6 +7,7 @@ const {readDriverBillingMode,prepareRentalPayment} = require('./driver-billing-m
 const expensePolicy = require('./expense-policy');
 const {withinArea} = require('./google-route-service');
 const {tourismCatalog,tourismRoute} = require('./tourism-catalog.mjs');
+const {normalizeRentalDestination} = require('./rental-destination-policy.mjs');
 const {isIgrDeparture,remisNumbers} = require('./driver-cashbox-airport');
 const {decodeHistoryCursor,driverCashboxHistory} = require('./driver-cashbox-history');
 const {checkedClosure,proofKinds} = require('./driver-remittance-proofs');
@@ -124,11 +125,15 @@ function normalize(data) {
   // commands retain the same fingerprint, including when replayed after a switch.
   if (data.billingMode === 'rental') {
     if (['origin','destination','distanceKm','customer','invoiceRequest','remisNumber','viajePrivado']
-        .some(key => data[key] != null)) invalid('El alquiler solo admite el importe del servicio.');
+        .some(key => data[key] != null)) invalid('El alquiler no admite un recorrido fiscal ni datos del pasajero.');
     if (typeof data.earnedDay !== 'string' || !validDate(data.earnedDay)) invalid('La fecha del servicio no es válida.');
     const {billingModeVersion,earnedDay} = data;
     if (!Number.isSafeInteger(billingModeVersion) || billingModeVersion < 1) invalid('Actualizá la modalidad de facturación de la caja.');
-    return {...command,amountCents,billingMode:'rental',billingModeVersion,earnedDay};
+    let internalDestination;
+    try { internalDestination=normalizeRentalDestination(data.internalDestination); }
+    catch (err) { invalid(err.message); }
+    return {...command,amountCents,billingMode:'rental',billingModeVersion,earnedDay,
+      ...(internalDestination ? {internalDestination} : {})};
   }
   if (data.billingMode != null && data.billingMode !== 'service') invalid('La modalidad de facturación no es válida.');
   const origin = servicePlace(data.origin), destination = servicePlace(data.destination);
@@ -347,6 +352,7 @@ function billingRecord({uid,name,command,now,businessId,before,after}) {
     type:'billing', method:'driver_collected', paymentMethod:'driver_collected', moneyHolder:'driver',
     amount, monto:amount, valor:amount, finalPrice:amount, grossAmount:amount, currency:'ARS',
     service, serviceDescription:service, detail:service, ...fiscal,
+    ...(rental && command.internalDestination ? {internalDestination:command.internalDestination} : {}),
     status:'completed', source:'driver_cashbox', settlementModel:MODEL, cashboxCycleId:before.cycleId,
     cashboxToDavidBefore:before.toDavid, cashboxToDavidAfter:after.toDavid,
     idempotencyKey:operationId, clientOperationId:operationId, dayKey:serviceDate, weeklyPeriodId:saturday.toISOString().slice(0,10),

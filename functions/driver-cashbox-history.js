@@ -61,9 +61,12 @@ function movementView(entry,source) {
     amount:(row.previousExpensesCents-row.amountCents)/100};
   if (row.action === 'service') {
     const origin = clean(source?.origin?.label);
-    const destination = clean(source?.destination?.label);
+    const place = source?.billingMode === 'rental' ? source.internalDestination : source?.destination;
+    const destination = clean(place?.label);
+    const destinationCountry = destination && clean(place?.country);
     const description = [origin,destination].filter(Boolean).join(' → ') || 'Viaje cobrado';
-    return {...item,description,amount:row.amountCents/100,...(destination ? {destination} : {})};
+    return {...item,description,amount:row.amountCents/100,...(destination ? {destination} : {}),
+      ...(destinationCountry ? {destinationCountry} : {})};
   }
   if (kind === 'income') return {...item,description:clean(source?.detail) || 'Ingreso de Caja',amount:row.amountCents/100};
   const category = typeof row.category === 'string' && documentId.test(row.category) ? row.category : '';
@@ -89,7 +92,8 @@ async function driverCashboxHistory(tx,db,uid,cycleId,cursor) {
   });
   const refs = [...new Map(entries.filter(entry=>entry.ref).map(({ref})=>[ref.path,ref])).values()];
   const sources = refs.length ? await tx.getAll(...refs,{fieldMask:[
-    'driverUid','settlementModel','cashboxCycleId','origin.label','destination.label','detail'
+    'driverUid','settlementModel','cashboxCycleId','origin.label','destination.label','destination.country','detail',
+    'billingMode','internalDestination.label','internalDestination.country'
   ]}) : [];
   const byPath = new Map(sources.map(source=>[source.ref.path,source.data()]));
   const items = entries.map(entry=>{
