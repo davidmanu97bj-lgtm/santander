@@ -1,4 +1,4 @@
-import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-buscar-maps';
+import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-teclado-destino';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
@@ -42,6 +42,13 @@ const successMessage = {
 
 const regularExpenseLabels = {lavadero:'Lavadero', combustible:'Nafta', otro:'Otro'};
 const monthlyItems = new Map(cashboxMonthlyExpenses.map(item => [item.category,item]));
+
+// Only an explicit selection represents a destination. A partially typed query
+// or a cleared field must never turn into an amount-only service.
+function hasDestination(place,value=place?.label) {
+  return typeof place?.id==='string' && Boolean(place.id.trim()) &&
+    typeof value==='string' && Boolean(value.trim()) && value===place.label;
+}
 
 const sameCorrection=(a,b)=>a.cycleId===b.cycleId && a.remittanceId===b.remittanceId &&
   a.reviewVersion===b.reviewVersion && a.depositCents===b.depositCents && a.transferCents===b.transferCents;
@@ -183,6 +190,12 @@ export function createCashboxSession({uid, call, maps, store=cashboxStore(uid), 
   async function run(action, fields, retrying, pin, expected) {
     if (!isCurrent() || state.busy || (!retrying && (!state.snapshot || state.pending))) return;
     if (outbox && (state.authError || (action==='close' && (!online() || state.queued.length || (!retrying && !state.connected))))) return;
+    // Already queued commands from older versions must remain replayable.
+    if (!retrying && action==='service' && state.snapshot.billingMode==='rental' && !hasDestination(fields?.internalDestination)) {
+      state.feedback={kind:'error',action,detail:'Elegí un destino para confirmar el cobro.'};
+      paint();
+      return;
+    }
     state.busy = true;
     state.feedback = null;
     paint();
@@ -647,7 +660,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       }
     });
   }
-  const internalPicker=mountRentalDestination({maps,
+  const internalPicker=mountRentalDestination({uid,maps,
     input:refs.internal,field:refs.internalField,matches:refs.internalMatches,clear:refs.internalClear,
     signal:listeners.signal,onChange:place=>{
       internalDestination=place;
@@ -661,7 +674,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.amount,'keydown',event=>{
     if (event.key==='Enter' && session.state.snapshot?.billingMode==='rental') {
       event.preventDefault();
-      refs.internal.focus();
+      refs.internal.focus({preventScroll:true});
     }
   });
   function resetService() {
@@ -811,10 +824,11 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.destination.disabled = rental || locked || !selected.origin;
     refs.internalField.hidden = !rental;
     refs.internal.disabled = refs.internalClear.disabled = !rental || locked;
-    refs.amount.enterKeyHint = rental ? 'next' : 'done';
+    const hint = rental ? 'next' : 'done';
+    if (refs.amount.enterKeyHint!==hint) refs.amount.enterKeyHint=hint;
     refs.serviceDetails.hidden = !rental && !(selected.origin && selected.destination);
     const routePending=!rental && statedRouteError && selected.origin && selected.destination;
-    const incompleteDestination=rental && Boolean(refs.internal.value.trim()) && !internalDestination;
+    const incompleteDestination=rental && !hasDestination(internalDestination,refs.internal.value);
     refs.charge.disabled = locked || !snapshot || incompleteDestination || (!rental && !distance && !routePending) || !validServiceAmount || expenseSelection !== null || enteringPin || (!rental && !validCustomer(customer()));
     setText(refs.charge, !online() || routePending ? 'Guardar cobro pendiente' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
@@ -872,6 +886,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(refs.serviceForm,'submit',e => {
     e.preventDefault();
     if (refs.charge.disabled) return;
+    if (session.state.snapshot?.billingMode==='rental' && !hasDestination(internalDestination,refs.internal.value)) {
+      paint(session.state);
+      return;
+    }
     const trip = driverServiceFields(session.state.snapshot,readPesos(refs.amount.value),selected,distance,customer(),internalDestination);
     session.submit('service',trip);
   });
@@ -950,7 +968,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const snapshot=session.state.snapshot;
     openingRemittance=true;
     try {
-      const {openRemittance}=await import('./driver-remittance.js?v=20261212-integral');
+      const {openRemittance}=await import('./driver-remittance.js?v=20261213-teclado-destino');
       if (!active() || session.state.authError || opener.disabled || !opener.isConnected) return;
       if (!correction && snapshot!==session.state.snapshot) return;
       remittance=openRemittance({root,name,snapshot,sampleProof,correction,onClose:()=>{
@@ -1036,7 +1054,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(window,'online',renderHistory);
   startWatch();
   session.load().then(watchConfirmed);
-  return {dispose() {
+  return {clearRecentDestinations:internalPicker.clearRecent,dispose() {
     remittance?.close();
     stopWatching?.();
     session.outbox.dispose();

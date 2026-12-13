@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "b6924c56fd98a704d5c2ed3eaad86f5edb27aa9dece986a5753fceac8d8f9949",
-      "reason": "Renueva la caché para usar Buscar en Google Maps en el campo Destino tanto en la prueba como en la app real."
+      "hash": "420fd80ef8b72974cb40930e44030d966d1e77a34eb8a04d3d26cdd9efdb4617",
+      "reason": "Renueva los archivos sin conexión para el teclado móvil estable, la prueba sin ejemplos y la selección obligatoria de un destino buscado con prioridad para lugares ya elegidos."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

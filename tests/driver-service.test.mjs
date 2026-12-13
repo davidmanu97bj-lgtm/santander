@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildCar} from '../driver-cruze.js';
@@ -107,4 +108,38 @@ test('el servicio funciona antes de descargar la animación y conserva el borrad
   tap(open);
   assert.equal(dialog.open,false);
   assert.equal(frameCanceled,true);
+});
+
+test('El teclado móvil se ajusta al terminar la animación y solo desplaza el diálogo del chofer',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const source=readFileSync(new URL('../mobile-viewport.js',import.meta.url),'utf8');
+  const styles={},scrolls=[];
+  const visualViewport=Object.assign(new EventTarget(),{height:812,offsetTop:0,scale:1});
+  const dialog={getBoundingClientRect:()=>({top:40,bottom:340}),scrollBy:(x,y)=>scrolls.push(y)};
+  const field={
+    closest:s=>s.includes('#driverCashbox') ? {} : null,
+    matches:s=>s.startsWith('input'),
+    getBoundingClientRect:()=>({top:330,bottom:375})
+  };
+  const document=Object.assign(new EventTarget(),{
+    activeElement:field,querySelector:()=>dialog,
+    documentElement:{clientHeight:812,style:{setProperty:(name,value)=>{styles[name]=value;}}}
+  });
+  const window={visualViewport,matchMedia:()=>({matches:true}),scrollBy(){assert.fail('Se desplazó el fondo');}};
+  runInNewContext(source,{document,window,setTimeout,clearTimeout,requestAnimationFrame:f=>setTimeout(f,16),cancelAnimationFrame:clearTimeout});
+  for (const height of [700,515,365,395,360]) {
+    visualViewport.height=height;
+    visualViewport.offsetTop=10;
+    visualViewport.dispatchEvent(new Event('resize'));
+    visualViewport.dispatchEvent(new Event('scroll'));
+    t.mock.timers.tick(24);
+  }
+  assert.deepEqual(scrolls,[]);
+  assert.deepEqual(styles,{});
+  t.mock.timers.tick(110);
+  t.mock.timers.tick(16);
+  assert.equal(styles['--explora-visible-height'],'360px');
+  assert.equal(styles['--explora-viewport-top'],'10px');
+  assert.equal(styles['--explora-keyboard-inset'],'0px');
+  assert.deepEqual(scrolls,[43]);
 });
