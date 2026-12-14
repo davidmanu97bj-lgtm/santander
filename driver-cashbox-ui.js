@@ -1,7 +1,7 @@
 import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-teclado-destino';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {driverIndicator,driverHelp,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-ayuda';
+import {driverIndicator,driverHelp,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-caja';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261214-tablero';
@@ -769,7 +769,8 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     const snapshot=projectedCashbox(openCosts.resolve(state),state.queued);
     const {canClose,amountDue}=openCashboxBalance(snapshot);
     const due=amountDue>0;
-    if (enteringPin && (!canClose || due || closeBase?.cycleId!==snapshot.cycleId)) {
+    const canCloseWithPin=canClose && !due && snapshot.net>0;
+    if (enteringPin && (!canCloseWithPin || closeBase?.cycleId!==snapshot.cycleId)) {
       enteringPin=false;
       refs.closeForm.reset();
     }
@@ -857,10 +858,10 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.balance.hidden = !due;
     refs.balance.disabled=locked || !due || Boolean(state.queued.length) || expenseSelection!==null || enteringPin;
     setText(refs.driverShare, due ? '$'+pesos.format(amountDue) : '');
-    refs.close.disabled = !canClose || due || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
+    refs.close.disabled = !canCloseWithPin || locked || !online() || !state.connected || Boolean(state.queued.length) || expenseSelection !== null;
     setText(refs.close, busy && pending?.action === 'close' ? 'Cerrando caja…' : 'Cerrar caja');
     refs.close.setAttribute('aria-expanded',String(enteringPin));
-    refs.close.hidden = !canClose || enteringPin || due;
+    refs.close.hidden = !canCloseWithPin || enteringPin;
     refs.closeForm.hidden = !enteringPin;
     refs.closePin.disabled = refs.cancelClose.disabled = locked;
     refs.confirmClose.disabled = refs.close.disabled || !/^\d{4}$/.test(refs.closePin.value);
