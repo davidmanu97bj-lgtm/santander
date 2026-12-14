@@ -1,0 +1,350 @@
+/* Administración · los estilos quedan dentro del panel, incluso en la práctica. */
+body:has(#app:not(.hidden) #adminDashboard:not(.hidden)){
+  background:#f2f5f4; color-scheme:light;
+}
+#app:not(.driver-view):has(#adminDashboard:not(.hidden)){max-width:none;width:100%;background:#f2f5f4}
+#app:has(#adminDashboard:not(.hidden))>.topbar{display:none}
+#app:not(.driver-view):has(#adminDashboard:not(.hidden))>.main{padding:0;margin:0 auto;max-width:1780px;width:100%;display:block}
+#adminDashboard:not(.hidden){padding:0;display:block;color:#162f2c}
+#adminHub{
+  --ink:#162f2c;--muted:#607571;--line:#dfe8e5;--pine:#0a5949;--well:#f3f7f5;
+  --lift:0 1px 0 #cfdcd7,0 4px 8px -3px #153a2d10,0 12px 25px -15px #183d321a;
+  --depth:inset 0 1px #fff7,inset 0 -2px #092d2021,0 2px 1px #143d311f,0 4px 8px -3px #1e493d25;
+  --rail:clamp(204px,17vw,250px);--gap:clamp(16px,1.45vw,26px);
+  display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:100vh;min-height:100dvh;
+  color:var(--ink);font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  text-align:left;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+#adminHub *,#adminHub *:before,#adminHub *:after{box-sizing:border-box}
+#adminHub button,#adminHub summary{font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#adminHub button:disabled{cursor:default}
+#adminHub summary{list-style:none}
+#adminHub summary::-webkit-details-marker{display:none}
+#adminHub summary:focus-visible{outline:3px solid #488c80;outline-offset:3px}
+#adminHub .ah-icon{display:block;flex:none;pointer-events:none;width:19px;height:19px;fill:none;stroke:currentColor}
+#adminHub [data-hub-icon]{display:inline-flex;flex:none}
+#adminHub :is(.ah-sidebar,.ah-dock,[data-admin-panel=overview]) button:enabled:active{transform:translateY(1px)}
+#adminHub .ah-line .ah-expand:enabled:active{transform:none}
+#adminHub :is(.ah-sidebar,.ah-dock,.ah-header-tools,.ah-preview,.ah-all,.ah-columns,.ah-car-strip) button,
+#adminHub :is(.ah-preview,.ah-all,.ah-expand,#hubStage),#adminHub #hubFilters button{
+  border:0;margin:0;padding:0;width:auto;height:auto;background:none;color:inherit;box-shadow:none;min-height:0;
+  font-size:inherit;font-weight:inherit;line-height:inherit;text-transform:none;letter-spacing:normal;
+}
+#adminHub .ah-sidebar{
+  position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;align-self:start;
+  border-right:1px solid #dbe4df;background:linear-gradient(175deg,#fff,#fcfdfc 60%,#f4f8f6);
+  padding:28px clamp(12px,1.4vw,22px);box-shadow:5px 0 22px -17px #173b282b;
+}
+#adminHub .ah-wordmark{margin:0 12px 27px;max-width:139px}
+#adminHub .ah-wordmark img{display:block;width:100%;height:auto;mix-blend-mode:multiply}
+#adminHub .admin-primary-actions{display:flex;flex-direction:column;gap:6px;margin:0}
+#adminHub .ah-group-name,#adminHub .admin-eyebrow{
+  display:block;text-transform:uppercase;font-size:10px;letter-spacing:.13em;font-weight:720;line-height:1.3;color:var(--muted)
+}
+#adminHub .ah-group-name{padding:0 14px;margin:12px 0 7px}
+#adminHub .ah-group-name:not(:first-child){margin-top:17px;padding-top:24px;border-top:1px solid var(--line)}
+#adminHub .ah-sidebar :is(button,summary){
+  display:flex;gap:12px;align-items:center;justify-content:flex-start;width:100%;min-height:46px;padding:10px 14px;
+  border-radius:12px;font-size:14px;line-height:1.3;text-align:left;font-weight:580;color:#48625c;transition:background-color .14s,box-shadow .14s
+}
+#adminHub .ah-sidebar :is(button,summary):hover,#adminHub .ah-sidebar details[open] summary{background:#eaf3ef;color:#10473e}
+#adminHub .ah-sidebar button[aria-current=page],#adminHub .ah-dock button[aria-current=page]{
+  background:linear-gradient(155deg,#1c6958,#0a4e43 70%,#064236);color:white;
+  box-shadow:inset 0 1px 0 #ffffff45,0 2px 0 #073c31,0 6px 12px -4px #0d574538;
+}
+#adminHub .ah-tools summary [data-hub-icon=down]{margin-left:auto}
+#adminHub .ah-tools summary [data-hub-icon=down] svg{width:14px}
+#adminHub .ah-tools[open] summary [data-hub-icon=down]{transform:rotate(180deg)}
+#adminHub .ah-tools button{margin-top:5px;font-size:13px;padding-left:30px;min-height:40px}
+#adminHub [data-hub-count],#adminHub .ah-counter{
+  display:inline-grid;place-items:center;background:#ffedc9;color:#8d540e;min-width:23px;height:23px;padding:0 6px;
+  margin-left:auto;border-radius:8px;font-size:12px;font-weight:740
+}
+#adminHub .ah-dock{display:none}
+#adminHub .admin-workspace{padding:clamp(20px,2vw,35px) clamp(18px,2.6vw,48px) 50px;min-width:0}
+#adminHub .admin-workspace-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 24px;padding:0}
+#adminHub .admin-workspace-heading h1{font-size:clamp(28px,2.3vw,36px);letter-spacing:-.04em;font-weight:690;margin:4px 0 0;color:var(--ink);line-height:1.15}
+#adminHub .admin-eyebrow{color:var(--pine);font-size:11px;letter-spacing:.12em}
+#adminHub #adminWorkspaceSubtitle{margin:5px 0 0;color:var(--muted);font-size:14px}
+#adminHub #adminWorkspaceSubtitle:empty,#adminHub #adminQuickStatus:empty,#hubAlerts:has(#closureAlerts[hidden]){display:none}
+#adminHub :is(.ah-header-tools,#hubDate,#hubAlerts summary){display:flex;align-items:center;gap:10px}
+#adminHub #hubDate{color:#546c65;font-size:13px;margin-right:12px;gap:8px}
+#adminHub #hubDate svg{width:16px}
+#adminHub #hubAlerts{position:relative}
+#adminHub #hubAlerts summary,#adminHub #adminLogoutBtn{
+  display:flex;align-items:center;justify-content:center;min-height:41px;padding:0 16px;
+  background:linear-gradient(#fff,#fafcfb);border:1px solid #d8e3de;color:#314e48;border-radius:12px;
+  box-shadow:var(--lift);font-size:13px;font-weight:600
+}
+#adminHub #hubAlerts summary{width:42px;padding:0}
+#adminHub #hubAlerts summary:hover,#adminHub #adminLogoutBtn:hover{color:#044d3f;border-color:#95b7ab}
+#adminHub #closureAlerts:not([hidden]){
+  position:absolute;z-index:14;right:0;top:calc(100% + 12px);background:white;border-radius:17px;
+  color:var(--ink);padding:14px;width:min(360px,90vw);box-shadow:0 10px 44px #052d2436;margin:0;border:1px solid var(--line)
+}
+#adminHub #closureAlerts button{font-size:13px;min-height:38px;padding:5px 10px;color:var(--pine);background:#edf6f2}
+#adminHub #adminQuickStatus{color:var(--muted);font-size:14px;margin:0 0 12px}
+#adminHub .admin-back{color:var(--pine);font-size:14px;margin-bottom:15px}
+#adminHub .ah-surface{min-width:0;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--lift)}
+#adminHub [data-admin-panel="overview"] h2{font-size:18px;line-height:1.3;letter-spacing:-.025em;font-weight:680;color:var(--ink);margin:0}
+#adminHub .ah-empty{color:var(--muted);font-size:14px;line-height:1.5;text-align:center;padding:32px 16px;grid-column:1/-1}
+#hubHome{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(320px,1fr);gap:var(--gap);margin-bottom:var(--gap)}
+#adminHub .ah-hero,#hubReviewSummary{
+  min-width:0;display:flex;align-items:center;justify-content:space-between;isolation:isolate;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse 52% 110% at 89% 23%,#4c9982a6,transparent),linear-gradient(114deg,#072f2c,#0c4f44 68%,#135d4b);
+  color:white;border:1px solid #0b4138;border-radius:21px;box-shadow:inset 0 1px 1px #ffffff40,0 2px #082f2a,0 9px 21px -10px #103f356b
+}
+#adminHub .ah-hero::before,#hubReviewSummary::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;opacity:.47;
+  background:repeating-radial-gradient(ellipse 45% 112% at 92% 126%,transparent 0 21px,#a5e8c52e 22px,transparent 23px);
+  mask-image:linear-gradient(100deg,transparent 35%,black)
+}
+#hubTotals{position:relative;z-index:1;width:49%;padding:27px 0 27px clamp(20px,2.1vw,36px);flex:none;min-width:0}
+#adminHub #hubAssign:not([hidden]){position:relative;display:grid;place-items:center;gap:7px;margin:auto;padding:14px 16px;border-radius:18px;background:linear-gradient(155deg,#ffffff23,#ffffff0d);color:#f0fff8;border:1px solid #cbffed54;box-shadow:inset 0 1px #ffffff30,0 3px #073a32,0 8px 14px #08252444;font-size:13px;font-weight:600}
+#adminHub #hubAssign .ah-icon{width:54px;height:54px;stroke-width:1.3}
+#adminHub #hubAssign:hover{background:#ffffff26}
+#adminHub .ah-hero-title{display:flex;gap:8px;align-items:center;font-size:15px;font-weight:550;letter-spacing:.01em;color:#d6eee6}
+#adminHub .ah-hero-title .ah-icon{width:20px;height:20px}
+#adminHub .ah-grand{font-size:clamp(32px,3.25vw,53px);font-weight:680;display:block;line-height:1.12;letter-spacing:-.048em;color:white;margin:9px 0 5px;overflow-wrap:anywhere}
+#adminHub .ah-count{font-size:13px;color:#b8dcd1}
+#adminHub .ah-split{display:flex;gap:clamp(12px,1.45vw,28px);margin-top:29px;font-size:12px;color:#b8dcd1}
+#adminHub .ah-split>div{min-width:0}
+#adminHub .ah-split>div+div{padding-left:clamp(12px,1.45vw,28px);border-left:1px solid #d7f5eb33}
+#adminHub .ah-split strong{display:block;margin-top:4px;color:#fff;font-size:clamp(15px,1.31vw,21px);letter-spacing:-.028em;line-height:1.18;overflow-wrap:anywhere}
+#hubGarage{position:absolute;inset:0 1% 0 auto;width:51%;display:flex;flex-direction:column;justify-content:center;align-items:stretch}
+#hubGarage::before{content:"";position:absolute;inset:60% 7% 24%;border-radius:50%;filter:blur(9px);background:#031d1b8c}
+#adminHub #hubStage{position:relative;overflow:hidden;touch-action:pan-y;cursor:grab;display:block;width:100%;height:76%;max-height:213px}
+#adminHub #hubStage:active{cursor:grabbing}
+#hubStage canvas{position:absolute;width:100%;height:112%;inset:-6% 0 auto;pointer-events:none}
+#hubStage[data-fleet-model=spin-lt] canvas{height:104%;top:0}
+#adminHub .ah-car-strip{display:flex;align-items:center;justify-content:center;gap:7px;position:relative;min-width:0;color:#fff;margin-top:-4px}
+#adminHub .ah-car-strip button{display:grid;place-items:center;min-height:36px;width:36px;flex:none;border-radius:50%;color:#fff}
+#adminHub .ah-car-strip button:hover{background:#ffffff1a}
+#adminHub .ah-car-strip svg{width:16px}
+#hubCarName{font-size:12px;font-weight:580;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#adminHub .ah-urgent{display:flex;flex-direction:column;padding:18px 21px 12px;min-width:0}
+#adminHub .ah-urgent-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+#adminHub .ah-counter{border-radius:9px;box-shadow:inset 0 0 0 1px #975c0010}
+#adminHub .ah-preview,#adminHub .ah-person,#adminHub .ah-clean{display:flex;align-items:center;gap:11px;min-width:0}
+#adminHub .ah-preview{padding:10px 0;text-align:left;width:100%;min-height:59px;flex:1}
+#adminHub .ah-preview+.ah-preview{border-top:1px solid #eaf0ee}
+#adminHub .ah-preview>strong{margin-left:auto;font-size:16px;font-weight:680;letter-spacing:-.02em}
+#adminHub .ah-preview .ah-icon{width:15px;color:#7b9289}
+#adminHub .ah-avatar{
+  display:inline-grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;font-size:13px;font-weight:690;letter-spacing:.01em;
+  color:#145446;background:linear-gradient(145deg,#e1f3ec,#c2e7da);box-shadow:inset 0 1px 1px #fffc,inset 0 -1px 2px #042e2121,0 1px 2px #001f0c0d
+}
+#adminHub .tone-1{background:linear-gradient(145deg,#edf0ff,#d9dcf8);color:#44497f}
+#adminHub .tone-2{background:linear-gradient(145deg,#fff0d7,#f9dfb8);color:#885229}
+#adminHub .tone-3{background:linear-gradient(145deg,#def1fb,#cce3f3);color:#2b6180}
+#adminHub .tone-4{background:linear-gradient(145deg,#f9e7e5,#f1d6d6);color:#8c4141}
+#adminHub .ah-who{display:grid;min-width:0;gap:3px}
+#adminHub .ah-who strong{font-weight:645;font-size:14px;letter-spacing:-.015em;overflow-wrap:anywhere}
+#adminHub .ah-who small{font-size:12px;color:var(--muted);line-height:1.25}
+#adminHub .ah-clean{margin:auto 0;justify-content:center;color:var(--pine);padding:24px 0}
+#adminHub .ah-all{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--pine);font-size:13px;font-weight:640;margin-top:auto;padding:10px 0 3px;border-top:1px solid var(--line)}
+#adminHub .ah-all svg{width:16px}
+#adminHub .ah-preview:hover,#adminHub .ah-all:hover{color:#128263}
+
+
+/* Team ledger */
+#hubBoxes{overflow:hidden}
+#adminHub .ah-list-head{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:17px 22px}
+#hubTeamCount{font-size:13px;padding:3px 8px;vertical-align:2px;margin-left:5px;font-weight:650;color:#50716a;background:#ecf2ef;border-radius:9px}
+#adminHub .ah-search{
+  display:flex;align-items:center;position:relative;gap:8px;height:39px;padding:0 12px;background:#f7faf8;min-width:0;width:min(100%,245px);
+  box-shadow:inset 0 2px 3px #12352e06,0 1px 0 white;border:1px solid #d9e4de;border-radius:11px;color:#709088
+}
+#adminHub .ah-search:focus-within{outline:2px solid #248d72;outline-offset:1px}
+#adminHub .ah-search input{width:100%;min-height:0;margin:0;height:100%;font-weight:500;line-height:1.3;font-family:inherit;font-size:13px;color:var(--ink);outline:none;background:none;border:none;box-shadow:none;padding:0;min-width:0}
+#adminHub .ah-search input::placeholder{color:#6c837c;opacity:1}
+#adminHub .ah-search svg{width:17px;height:17px}
+#adminHub #adminDriverList{display:block;gap:0;min-width:0;margin:0;width:100%;padding:0}
+#adminHub .ah-columns,#adminHub .ah-line{
+  position:relative;display:grid;align-items:center;gap:12px;padding:12px 22px;
+  grid-template-columns:minmax(140px,1.5fr) minmax(214px,1.9fr) repeat(2,minmax(83px,.92fr)) minmax(92px,1fr) 31px;
+}
+#adminHub .ah-columns{background:#f5f8f7;border-block:1px solid #e4ece8;color:#607770;min-height:40px;padding-block:5px;font-size:12px;font-weight:550}
+#adminHub .ah-columns button{display:flex;align-items:center;justify-content:end;gap:5px;min-height:30px;white-space:nowrap}
+#adminHub .ah-columns button:hover{color:var(--pine)}
+#adminHub .ah-columns button:first-child{justify-content:start}
+#adminHub .ah-columns .ah-icon{width:13px;height:13px;opacity:.66}
+#adminHub .ah-line{min-height:68px;font-size:14px}
+#adminHub .ah-account+.ah-account{border-top:1px solid #e8eeeb}
+#adminHub .ah-account.is-open,#adminHub .ah-line:hover{background:#f6faf8}
+#adminHub .ah-line .mc-car{margin:0;gap:6px;font-size:13px;color:#3e5953;min-width:0;overflow-wrap:anywhere}
+#adminHub .ah-line button.mc-efficiency{position:relative;z-index:2;display:grid;min-height:40px;place-items:center;width:auto;background:transparent;padding:0;border:0;box-shadow:none}
+#adminHub .ah-line .mc-efficiency>span{font-size:12px;line-height:16px;padding:3px 7px}
+#adminHub .ah-due,#adminHub .ah-finance{font-size:14px;color:#324943;text-align:right;letter-spacing:-.02em;overflow-wrap:anywhere}
+#adminHub .ah-due{font-weight:695;font-size:15px;color:#085a48}
+#adminHub .ah-expand{display:grid;place-items:center;position:static;border-radius:10px;min-height:30px;background:#f4f7f6;color:#3c6459;border:1px solid #e1e9e5;box-shadow:0 1px 0 #cddad4}
+#adminHub .ah-expand::before{content:"";position:absolute;inset:0;z-index:1}
+#adminHub .ah-expand svg{width:16px}
+#adminHub .is-open .ah-expand{background:#145848;color:white;border-color:transparent}
+#adminHub .is-open .ah-expand svg{transform:rotate(180deg)}
+#adminHub .ah-account .admin-driver-card{margin:0 16px 15px;padding:15px;gap:14px;border:1px solid var(--line);box-shadow:inset 0 1px 3px #07392609;border-radius:13px;grid-template-columns:160px minmax(0,1fr)}
+#adminHub .ah-account .admin-driver-identity{display:flex;flex-direction:column;gap:6px;padding:0 10px 0 0;border:0;border-right:1px solid var(--line)}
+#adminHub .ah-account .admin-driver-identity :is(h2,.mc-car,.admin-trial-badge),#adminHub .ah-account .admin-cashbox-heading{display:none}
+#adminHub .admin-driver-links{display:grid;gap:5px;margin:0}
+#adminHub .admin-driver-links button{display:flex;justify-content:space-between;color:var(--pine);font-weight:640;padding:8px 10px;background:#f2f7f5;border:1px solid var(--line);border-radius:8px;min-height:37px}
+#adminHub .admin-driver-card-balance{font-size:12px;margin:2px 0}
+#adminHub .admin-driver-card-balance>strong{font-size:15px}
+#adminHub .admin-cashbox-card{background:none;border:0;margin:0;padding:0 0 10px;color:var(--ink)}
+#adminHub .admin-cashbox-card dl{display:grid;gap:8px;margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+#adminHub .admin-cashbox-card dd{font-size:14px;margin-top:2px}
+#adminHub .admin-driver-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#adminHub .admin-driver-action{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;min-height:42px;padding:8px 5px;font-size:12px;color:#26483f;background:linear-gradient(white,#f4f8f6);border:1px solid var(--line);border-radius:10px;box-shadow:var(--lift);gap:5px;grid-column:auto}
+#adminHub .admin-driver-action-icon{border:0;background:none;color:var(--pine);box-shadow:none;width:18px;height:19px;padding:0}
+#adminHub .admin-driver-action-icon svg{width:17px;height:17px}
+#adminHub .admin-driver-action:hover,#adminHub .admin-driver-links button:hover{border-color:#90bbae;background:#e8f5ef}
+#adminHub .admin-driver-action small{font-size:10px;width:100%;margin:0}
+#adminHub .admin-driver-action.monthly-missing small{color:#a14125}
+#adminDashboard.hub-demo :is(.ah-tools,[data-admin-driver-action="income"],[data-admin-driver-action="digital"],[data-admin-driver-action="debt"],[data-admin-driver-action="invoices"],[data-admin-billing],#adminGroupDebtBtn,#adminOperationsBtn,#adminMovementsBtn,#adminManageClosuresBtn,#adminAdjustmentBtn,#adminHistoryBtn,[data-admin-report],.admin-toolbar){display:none!important}
+#adminDashboard.hub-demo .demo-driver-select{font-weight:570;display:grid;gap:6px}
+#adminDashboard.hub-demo .demo-driver-select select{font-size:16px;width:100%;height:44px;border-radius:10px;padding:0 9px;border:1px solid var(--line,#cedad6);color:#174139;background:white}
+#adminDashboard.hub-demo .demo-apply-car{background:#0a5949;border-radius:12px;color:white;font-size:15px;width:100%;font-weight:650}
+#adminDashboard.hub-demo .demo-car header button{width:auto;min-width:42px}
+/* Closure inbox */
+#hubReviewSummary{padding:23px 26px;min-height:157px}
+#hubReviewSummary .ah-grand{font-size:clamp(32px,3.1vw,44px)}
+#hubReviewSummary>div:first-child{min-width:0;z-index:1}
+#adminHub .ah-papers{position:relative;flex:none;width:145px;height:86px;margin:0 35px 0 10px;transform:rotate(-9deg) skew(6deg,-2deg)}
+#adminHub .ah-papers>div{position:absolute;inset:0;background:linear-gradient(160deg,#fff,#cee3de);border-radius:12px;box-shadow:0 3px #c3d4cd,0 6px #799a90,0 9px #bdd8cf,0 12px #72958b,0 17px #bad1ca,0 20px #70978a,0 27px 20px -3px #032c26a8,inset 0 2px white}
+#adminHub .ah-papers i{display:block;width:41%;height:5%;margin-left:13%;margin-top:6%;border-radius:5px;background:#adc7bf;box-shadow:0 1px white}
+#adminHub .ah-papers i:first-child{width:28%;height:9%;background:#287e66;margin-top:13%}
+#adminHub .ah-papers i:nth-child(3){width:34%}
+#adminHub .ah-papers b{position:absolute;right:13%;top:9%;font-size:30px;color:#61958a;text-shadow:0 1px white}
+#adminHub .ah-papers span{position:absolute;right:-12%;bottom:-23%;border-radius:50%;display:grid;place-items:center;width:42%;aspect-ratio:1;background:linear-gradient(135deg,#fbdf9a,#e4a44d);color:#794418;box-shadow:inset 0 3px #ffeac1,0 4px #a06f31,0 8px 10px #442d1273;transform:rotate(10deg) skew(-6deg,2deg)}
+#adminHub .ah-papers svg{width:55%;height:55%;stroke-width:2.5}
+#adminHub .ah-review-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:22px 0 18px}
+#hubFilters{display:flex;padding:4px;gap:3px;background:#e2eae6;border-radius:14px;box-shadow:inset 0 1px 2px #17332d12,0 1px white}
+#adminHub #hubFilters button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:37px;padding:6px 12px;color:#4a655b;border-radius:11px;font-size:13px;font-weight:585;white-space:nowrap}
+#adminHub #hubFilters b{font-size:12px;font-weight:650}
+#adminHub #hubFilters button[aria-pressed=true]{background:linear-gradient(#fff,#fafdfb);box-shadow:0 1px 2px #092f2130,0 3px 6px #0a382511;color:var(--pine)}
+#adminHub #hubReviews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:var(--gap)}
+#adminHub #hubReviews .ah-empty{background:white;border-radius:18px;border:1px solid var(--line);padding:40px 20px}
+#hubReviews .ah-all{grid-column:1/-1;margin:0 auto;padding:10px 14px}
+#adminHub .ah-review{padding:20px;display:flex;flex-direction:column;gap:15px}
+#adminHub .ah-review .ah-who strong{font-size:16px}
+#adminHub .ah-submitted{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#adminHub .ah-submitted small,#adminHub .ah-review-foot>span{font-size:13px;color:var(--muted)}
+#adminHub .ah-submitted strong{font-size:23px;letter-spacing:-.03em;overflow-wrap:anywhere}
+#adminHub .ah-methods{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:-6px 0 0;font-size:12px;color:#446659}
+#adminHub .ah-methods span{display:inline-flex;align-items:center;gap:5px;background:#f0f6f3;padding:6px 9px;border-radius:7px}
+#adminHub .ah-methods b{font-weight:645}
+#adminHub .ah-review-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:13px;border-top:1px solid var(--line);margin-top:auto}
+#adminHub .ah-review-foot>span{display:flex;align-items:center;gap:5px}
+#adminHub .ah-review-foot>span svg{width:16px}
+#adminHub .ah-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:none;border-radius:12px;background:linear-gradient(160deg,#15735e,#074938);color:#fff;padding:9px 14px;font-size:14px;font-weight:620;box-shadow:var(--depth);white-space:nowrap}
+#adminHub .ah-button:hover{background:linear-gradient(160deg,#188269,#075443)}
+#adminHub .ah-button .ah-icon{width:14px}
+
+
+@media(max-width:1160px){
+  #adminHub{--rail:195px;--gap:14px}
+  #adminHub .ah-sidebar{padding-inline:11px}
+  #adminHub .ah-sidebar :is(button,summary){padding-inline:11px;font-size:13px;gap:9px}
+  #adminHub .admin-workspace{padding-inline:18px}
+  #adminHub .ah-line,#adminHub .ah-columns{padding-inline:15px;gap:10px;grid-template-columns:minmax(125px,1.6fr) minmax(154px,1.8fr) repeat(3,minmax(77px,1fr)) 28px}
+  #adminHub .ah-line .ah-person{gap:8px}
+  #adminHub .ah-person .ah-avatar{width:33px;height:33px;font-size:12px}
+  #adminHub .ah-preview>strong{font-size:14px}
+  #adminHub .ah-preview{gap:8px}
+  #adminHub .ah-urgent{padding:15px 15px 11px}
+  #hubHome{grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr)}
+  #hubTotals{padding-left:20px;width:52%}
+  #adminHub .ah-split{gap:10px;font-size:11px}
+  #adminHub .ah-split>div+div{padding-left:10px}
+  #adminHub .ah-split strong{font-size:14px}
+  #adminHub .ah-grand{font-size:32px}
+  #adminHub .ah-car-strip{gap:0}
+  #adminHub .ah-car-strip button{width:29px}
+  #adminHub .ah-car-strip #hubCarName{font-size:11px}
+  #adminHub .admin-driver-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:741px) and (max-width:984px){
+  #adminDashboard:not(.compact-cashboxes) #adminHub{display:block}
+  #adminHub .ah-sidebar{position:static;display:flex;width:100%;height:auto;gap:10px;align-items:center;overflow:visible;padding:12px 14px;border-bottom:1px solid var(--line)}
+  #adminHub .ah-wordmark{width:86px;margin:0}
+  #adminHub .ah-group-name,#adminHub .admin-primary-actions [data-hub-icon]{display:none}
+  #adminHub .admin-primary-actions{flex-direction:row;align-items:center;flex:1;gap:4px;justify-content:flex-end}
+  #adminHub .ah-sidebar :is(button,summary){width:auto;font-size:12px;justify-content:center;padding:7px 10px;min-height:39px;white-space:nowrap}
+  #adminHub .ah-tools{position:relative}
+  #adminHub .ah-tools[open] button{position:absolute;right:0;width:152px;z-index:10;background:white;box-shadow:var(--lift)}
+  #adminHub .ah-tools[open] button+button{margin-top:46px}
+}
+@media(min-width:741px) and (max-width:1090px){
+  #adminHub .ah-review-bar{flex-wrap:wrap}
+  #adminHub .ah-line .mc-car{flex-direction:column;align-items:start;gap:0}
+  #adminHub .ah-line .mc-efficiency>span{font-size:11px;padding:2px 5px}
+  #adminHub .ah-line .mc-tags{gap:4px}
+  #adminHub .ah-line .mc-car b{font-size:10px}
+  #adminHub .ah-line{padding-block:7px}
+  #adminHub .ah-line button.mc-efficiency{min-height:32px}
+  #adminHub .ah-due,#adminHub .ah-finance{font-size:13px}
+}
+#adminDashboard.compact-cashboxes #adminHub{display:block;max-width:590px;margin:auto;min-height:100svh}
+#adminDashboard.compact-cashboxes #adminHub .ah-sidebar,#adminDashboard.compact-cashboxes #hubDate{display:none}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace{
+  padding:calc(17px + env(safe-area-inset-top,0px)) 15px calc(102px + env(safe-area-inset-bottom,0px))
+}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading{margin-bottom:15px}
+#adminDashboard.compact-cashboxes #adminHub .admin-eyebrow{font-size:10px;letter-spacing:.095em}
+#adminDashboard.compact-cashboxes #adminHub .admin-eyebrow::before{content:"EXPLORA  /  ";font-weight:830}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading h1{font-size:27px}
+#adminDashboard.compact-cashboxes #adminHub .ah-header-tools{gap:7px}
+#adminDashboard.compact-cashboxes #adminHub #hubAlerts summary,#adminDashboard.compact-cashboxes #adminHub #adminLogoutBtn{min-height:40px;padding-inline:11px;font-size:13px}
+#adminDashboard.compact-cashboxes #adminHub #closureAlerts:not([hidden]){right:-62px;width:min(350px,calc(100vw - 30px))}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock{
+  position:fixed;bottom:0;left:0;right:0;z-index:8;display:flex;align-items:center;
+  gap:8px;background:#fffffff7;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  padding:9px 15px calc(11px + env(safe-area-inset-bottom,0px));border-top:1px solid #d7e3dd;
+  box-shadow:0 -8px 25px -10px #0d372524;max-width:590px;margin:0 auto
+}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock button{
+  display:flex;align-items:center;justify-content:center;gap:9px;flex:1;min-height:46px;font-size:15px;font-weight:625;border-radius:14px
+}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock button:not([aria-current]){color:#57746b}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock b{margin:0}
+#adminDashboard.compact-cashboxes #hubReviewSummary{padding:16px 20px;min-height:120px}
+#adminDashboard.compact-cashboxes #adminHub .ah-grand{font-size:clamp(27px,8vw,35px);margin:5px 0 3px}
+#adminDashboard.compact-cashboxes #adminHub .ah-hero-title{font-size:13px}
+#adminDashboard.compact-cashboxes #adminHub .ah-papers{width:86px;height:57px;margin:0 12px 4px 5px}
+#adminDashboard.compact-cashboxes #adminHub .ah-papers>div{box-shadow:0 2px #d0dcd3,0 4px #77a093,0 6px #bed4cb,0 8px #75a093,0 16px 11px #062e228a}
+#adminDashboard.compact-cashboxes #adminHub .ah-papers b{font-size:22px}
+#adminDashboard.compact-cashboxes #adminHub .ah-review-bar{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;margin:15px 0 12px}
+#adminHub .ah-search[hidden]{display:none}
+#adminDashboard.compact-cashboxes #hubFilters{display:grid;grid-template-columns:1fr 1.1fr 1fr;padding:3px;gap:0}
+#adminDashboard.compact-cashboxes #adminHub #hubFilters button{font-size:clamp(11px,3.15vw,14px);gap:4px;min-height:40px;white-space:normal;padding:5px 1px;line-height:1.2}
+#adminDashboard.compact-cashboxes #adminHub #hubFilters b{font-size:inherit}
+#adminDashboard.compact-cashboxes #adminHub .ah-search{width:100%;height:42px;background:white}
+#adminDashboard.compact-cashboxes #adminHub .ah-search input{font-size:16px}
+#adminDashboard.compact-cashboxes #adminHub .ah-search input::placeholder{font-size:14px}
+#adminDashboard.compact-cashboxes #adminHub #hubReviews{grid-template-columns:1fr;gap:12px}
+#adminDashboard.compact-cashboxes #adminHub .ah-review{padding:15px 16px;gap:12px;border-radius:18px}
+#adminDashboard.compact-cashboxes #adminHub .ah-review .ah-methods{gap:5px}
+#adminDashboard.compact-cashboxes #adminHub .ah-methods span{font-size:12px;padding:5px 7px}
+#adminDashboard.compact-cashboxes #adminHub .ah-submitted strong{font-size:21px}
+#adminDashboard.compact-cashboxes #adminHub .ah-review-foot{padding-top:11px}
+#adminDashboard.compact-cashboxes #adminHub .ah-review-foot>span{font-size:12px}
+#adminDashboard.compact-cashboxes #adminHub .ah-list-head{padding:0 0 12px}
+#adminDashboard.compact-cashboxes #adminHub .ah-list-head h2,#adminDashboard.compact-cashboxes #adminHub .ah-finance{display:none}
+#adminDashboard.compact-cashboxes #hubBoxes{background:none;border:0;box-shadow:none;overflow:visible}
+#adminDashboard.compact-cashboxes #adminHub .ah-account{border:1px solid var(--line);background:white;border-radius:16px;box-shadow:var(--lift);margin-bottom:10px}
+#adminDashboard.compact-cashboxes #adminHub .ah-line{padding:14px;grid-template-columns:minmax(0,1fr) auto 27px;gap:6px 9px}
+#adminDashboard.compact-cashboxes #adminHub .ah-line .ah-person{grid-column:1/-1;gap:10px}
+#adminDashboard.compact-cashboxes #adminHub .ah-line .mc-car{flex-direction:column;align-items:start;gap:3px;font-size:12px}
+#adminDashboard.compact-cashboxes #adminHub .ah-line .mc-tags{gap:4px}
+#adminDashboard.compact-cashboxes #adminHub .ah-due{font-size:17px}
+#adminDashboard.compact-cashboxes #adminHub .ah-due small{display:block;color:var(--muted);font-weight:500;font-size:12px}
+#adminDashboard.compact-cashboxes #adminHub .ah-box-detail{margin:0;padding:10px 14px 15px;display:flex;gap:8px;justify-content:space-between;border-top:1px solid var(--line)}
+#adminDashboard.compact-cashboxes #adminHub .ah-box-detail dt{font-size:12px;color:var(--muted)}
+#adminDashboard.compact-cashboxes #adminHub .ah-box-detail dd{margin:4px 0 0;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+@media(max-width:364px){
+  #adminDashboard.compact-cashboxes #adminHub .admin-workspace{padding-inline:10px}
+  #adminDashboard.compact-cashboxes #adminHub .admin-eyebrow{font-size:9px}
+  #adminDashboard.compact-cashboxes #adminHub .ah-review{padding:13px}
+  #adminDashboard.compact-cashboxes #adminHub .ah-button{font-size:13px;padding-inline:10px}
+  #adminDashboard.compact-cashboxes #hubReviewSummary{padding:14px}
+}
+@media(prefers-reduced-motion:reduce){#adminHub *{transition:none!important}}

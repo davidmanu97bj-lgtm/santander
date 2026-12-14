@@ -1,5 +1,5 @@
 import {shortDestination} from './short-destination.js?v=20261213-destino';
-import {selectVehicle,assignVehicle,storedCar,displayCar,followCar,cacheCar} from './fleet.js?v=20261214-tablero';
+import {selectVehicle,assignVehicle,storedCar,displayCar,followCar,cacheCar,findVehicle} from './fleet.js?v=20261214-tablero';
 import {vehicleEditor} from './vehicle-editor.js?v=20261214-tablero';
 import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-tablero';
 import {
@@ -12,8 +12,8 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-tablero";
-import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-tablero";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-panel";
+import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-panel";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
 import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261214-caja";
 import { mountDriverService } from "./driver-service.js?v=20261214-ayuda";
@@ -1097,7 +1097,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261214-caja")
+    navigator.serviceWorker.register("./service-worker.js?v=20261214-panel")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();
@@ -3529,7 +3529,7 @@ function subscribeAdminDashboard() {
     }, err => {
       if (generation !== authGeneration || load !== dashboardLoad) return;
       load.update(collectionName, false, true);
-      if(load.compact)scheduleDashboardRender(renderAdminDashboardUpdates);
+      scheduleDashboardRender(renderAdminDashboardUpdates);
       console.error(`Admin snapshot ${collectionName}:`, err);
       const box = $("adminDriverList");
       if (box) box.innerHTML = `<div class="admin-driver-empty error">No se pudieron cargar los datos del administrador.</div>`;
@@ -7521,7 +7521,9 @@ function fleetWorkspaceState(){
   const profiles=new Map(adminDrivers.map(d=>[d.id,d]));
   const accounts=state.accounts.map(account=>{
     const profile=profiles.get(account.uid);
+    const vehicle=findVehicle(profile,adminAssignedVehicles);
     return {...account,authUid:profile.authUid||profile.uid||account.uid,
+      vehicle3d:displayCar(vehicle||profile,Boolean(vehicle)),
       vehicle:assignedVehicle(profile,adminAssignedVehicles)};
   });
   const view=Object.assign(Object.create(state),{accounts});

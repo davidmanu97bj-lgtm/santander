@@ -118,8 +118,8 @@
       "reason": "En teléfono muestra únicamente las cajas y las notificaciones. Conserva en notebook el panel de operaciones completo."
     },
     "subscribeAdminDashboard": {
-      "hash": "4f60190b4ad3e4ffdb6b0d41726d08bf6fa03ba3b99690810418a5c84102f869",
-      "reason": "En el móvil se suscribe solo a los perfiles, las cajas, sus cierres y los vehículos, sin esperar las colecciones de administración de notebook."
+      "hash": "baf506abf349cf42093ee51efd0c2a6fc45bee5cb7d66c14f309bb42d89acf08",
+      "reason": "El móvil conserva las suscripciones a perfiles, cajas, cierres y vehículos. Al fallar una suscripción del panel, tanto la notebook como el móvil actualizan la vista para ocultar saldos y cierres desactualizados."
     },
     "startSplash": {
       "hash": "32da713c180bf09a7e82c6119ce411ecbaec70a9c9a403d12dfd2174fcb6d4ef",
