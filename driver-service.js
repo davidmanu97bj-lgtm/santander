@@ -16,6 +16,7 @@ export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco
   const help = $('#cbEfficiencyHelp');
   listen(efficiency, 'click', () => {
     if (!help.open) help.showModal();
+    help.scrollTop = 0;
   });
   listen($('#cbEfficiencyDone'), 'click', () => help.close());
   const onBackdrop = (dialog, dismiss) => listen(dialog, 'click', event => {

@@ -1,7 +1,7 @@
 import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-teclado-destino';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {driverIndicator,driverMeaning,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-ayuda';
+import {driverIndicator,driverHelp,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-ayuda';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261214-tablero';
@@ -844,7 +844,14 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
       refs.efficiency.innerHTML=indicator;
       if(refs.efficiencyBadge)refs.efficiencyBadge.innerHTML=indicator;
     }
-    if(refs.efficiencyMeaning)setText(refs.efficiencyMeaning,driverMeaning(currentBox));
+    if(refs.efficiencyMeaning){
+      const {meaning,band}=driverHelp(currentBox);
+      setText(refs.efficiencyMeaning,meaning);
+      for(const item of refs.efficiencyScale?.children||[]){
+        if(item.dataset.band===band)item.setAttribute('aria-current','true');
+        else item.removeAttribute('aria-current');
+      }
+    }
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
     refs.balance.hidden = !due;
@@ -1088,6 +1095,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     refs.efficiency?.replaceChildren();
     refs.efficiencyBadge?.replaceChildren();
     if(refs.efficiencyMeaning)setText(refs.efficiencyMeaning,'');
+    for(const item of refs.efficiencyScale?.children||[])item.removeAttribute('aria-current');
     refs.name.textContent = '';
     refs.cashNotice.hidden = refs.serviceNotice.hidden = refs.newExpenseNotice.hidden = true;
   }};

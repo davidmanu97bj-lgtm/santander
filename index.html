@@ -274,12 +274,18 @@
           </span>
         </div>
       </section>
-      <dialog id="cbEfficiencyHelp" aria-labelledby="cbEfficiencyTitle" aria-describedby="cbEfficiencyMeaning cbEfficiencyAdvice">
+      <dialog id="cbEfficiencyHelp" aria-labelledby="cbEfficiencyTitle" aria-describedby="cbEfficiencyMeaning cbEfficiencyScope cbEfficiencyAdvice">
         <header>
           <h2 id="cbEfficiencyTitle">Rendimiento de tu caja</h2>
           <span data-cb="efficiencyBadge" aria-hidden="true"></span>
         </header>
-        <p id="cbEfficiencyMeaning" data-cb="efficiencyMeaning">Es lo que queda después de descontar nafta y lavados.</p>
+        <p id="cbEfficiencyMeaning" data-cb="efficiencyMeaning">Este porcentaje muestra cuánto queda de lo que cobraste.</p>
+        <p id="cbEfficiencyScope">De tus <strong>ingresos</strong> solo se descuentan <strong>combustible y lavados</strong>. Los demás gastos no cuentan.</p>
+        <ul class="cb-efficiency-scale" data-cb="efficiencyScale" aria-label="Rangos orientativos">
+          <li data-band="low"><strong>Malo</strong><span>Menos del 55%</span></li>
+          <li data-band="normal"><strong>Normal</strong><span>55% a 69,9%</span></li>
+          <li data-band="high"><strong>Muy bueno</strong><span>70% o más</span></li>
+        </ul>
         <p id="cbEfficiencyAdvice"><strong>¿Porcentaje bajo?</strong> Revisá si gastaste de más, repetiste un gasto o te olvidaste de registrar viajes.</p>
         <button type="button" class="cb-primary" id="cbEfficiencyDone">Entendido</button>
       </dialog>

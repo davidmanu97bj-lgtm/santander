@@ -25,14 +25,22 @@ export function driverIndicator(snapshot){
   return compactIndicator(reading.rate,reading);
 }
 
-export function driverMeaning(snapshot){
-  const {rate,loading,error}=driverReading(snapshot);
-  if(loading || error)return 'El porcentaje muestra cuánto queda después de descontar nafta y lavados.';
-  if(rate==null)return 'Registrá tu primer viaje para ver cuánto queda después de descontar nafta y lavados.';
+export function driverHelp(snapshot){
+  const reading=driverReading(snapshot);
+  const {rate}=reading;
+  // Match the badge's precision, including when a value rounds up to a limit.
+  const shown=Math.round(rate*10)/10;
+  const band=rate==null || rate===100 ? null : shown<55 ? 'low' : shown<70 ? 'normal' : 'high';
+  return {meaning:driverMeaning(reading),band};
+}
+
+function driverMeaning({rate,loading,error}){
+  if(loading || error)return 'Este porcentaje muestra cuánto queda de lo que cobraste.';
+  if(rate==null)return 'Registrá tu primer viaje para ver el rendimiento de tu caja.';
   if(rate<0)return 'Gastaste más en nafta y lavados de lo que recaudaste.';
   if(rate===0)return 'Gastaste toda la recaudación en nafta y lavados.';
-  if(rate===100)return 'Todavía no registraste gastos de nafta ni lavados. Por eso figura el 100% de lo recaudado.';
-  return 'De cada $100 que cobraste, quedan $'+decimal.format(rate)+' después de descontar nafta y lavados.';
+  if(rate===100)return 'El 100% indica que todavía no registraste gastos de nafta ni lavados.';
+  return 'De cada $100 que cobraste, quedan $'+decimal.format(rate)+'.';
 }
 
 // The driver endpoint returns only this account's current cycle. A device

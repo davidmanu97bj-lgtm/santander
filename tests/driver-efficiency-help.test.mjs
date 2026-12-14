@@ -2,7 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mountDriverService} from '../driver-service.js';
-import {driverIndicator,driverMeaning} from '../cashbox-efficiency.js';
+import {driverIndicator,driverHelp} from '../cashbox-efficiency.js';
+const driverMeaning=box=>driverHelp(box).meaning;
+
+test('Los rangos coinciden con el valor visible y esperan a que haya ingresos y gastos computables',()=>{
+  for(const [fuelCents,band] of [[11000,'low'],[4510,'low'],[4500,'normal'],[3010,'normal'],[3000,'high'],[0,null]]){
+    assert.equal(driverHelp({revenue:100,fuelCents,washCents:0,expenses:200}).band,band);
+  }
+  assert.equal(driverHelp({revenue:1000,fuelCents:30003,washCents:0}).band,'high');
+  assert.equal(driverHelp({revenue:1000,fuelCents:0,washCents:45004}).band,'normal');
+  assert.equal(driverHelp({revenue:0,fuelCents:200,washCents:0}).band,null);
+  assert.equal(driverHelp(null).band,null);
+  assert.equal(driverHelp({revenue:850}).band,null);
+});
 
 test('La ayuda explica el mismo rendimiento que la patente, aun sin ingresos o con gastos superiores',()=>{
   const box={revenue:25000,fuelCents:754880,washCents:100000};
@@ -28,6 +40,11 @@ test('El porcentaje abre su propia ayuda y no forma parte del botón para girar 
   assert.match(dialog,/id="cbEfficiencyDone"/);
   assert.match(dialog,/nafta|combustible/i);
   assert.match(dialog,/lavad/i);
+  assert.match(dialog,/Los demás gastos no cuentan/);
+  assert.match(dialog,/Malo.*Menos del 55%/);
+  assert.match(dialog,/Normal.*55% a 69,9%/);
+  assert.match(dialog,/Muy bueno.*70% o más/);
+  assert.doesNotMatch(dialog,/aeropuerto|40 km/i);
 });
 
 test('La ayuda cierra al confirmar o tocar el fondo y se desactiva al salir de la caja',t=>{
