@@ -1,7 +1,7 @@
 import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-teclado-destino';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {driverIndicator,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-tablero';
+import {driverIndicator,driverHelp,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-ayuda';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261214-tablero';
@@ -837,10 +837,20 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     setText(refs.charge, !online() || routePending ? 'Guardar cobro pendiente' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
-    const nextIndicator=driverIndicator(state.authError?null:snapshot);
+    const currentBox=state.authError?null:snapshot;
+    const nextIndicator=driverIndicator(currentBox);
     if(refs.efficiency && indicator!==nextIndicator){
       indicator=nextIndicator;
       refs.efficiency.innerHTML=indicator;
+      if(refs.efficiencyBadge)refs.efficiencyBadge.innerHTML=indicator;
+    }
+    if(refs.efficiencyMeaning){
+      const {meaning,band}=driverHelp(currentBox);
+      setText(refs.efficiencyMeaning,meaning);
+      for(const item of refs.efficiencyScale?.children||[]){
+        if(item.dataset.band===band)item.setAttribute('aria-current','true');
+        else item.removeAttribute('aria-current');
+      }
     }
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
@@ -1083,6 +1093,9 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     if (theme) theme.content = previousColor;
     refs.serviceForm.reset(); refs.closeForm.reset(); clearExpenseEntry();
     refs.efficiency?.replaceChildren();
+    refs.efficiencyBadge?.replaceChildren();
+    if(refs.efficiencyMeaning)setText(refs.efficiencyMeaning,'');
+    for(const item of refs.efficiencyScale?.children||[])item.removeAttribute('aria-current');
     refs.name.textContent = '';
     refs.cashNotice.hidden = refs.serviceNotice.hidden = refs.newExpenseNotice.hidden = true;
   }};

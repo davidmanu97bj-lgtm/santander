@@ -1,8 +1,9 @@
 import {models,paints,paintHex,modelOf,displayCar,cleanPlate,validPlate,validateCar,findVehicle} from './fleet.js?v=20261214-tablero';
 
 export function carStage(stage,reduced,onReady=()=>{}){
-  const caption=stage.querySelector?.('.cb-car-caption');
-  const plateTag=stage.querySelector?.('.cb-car-plate');
+  const labels=stage.closest?.('.cb-car-stage')||stage;
+  const caption=labels.querySelector?.('.cb-car-caption');
+  const plateTag=labels.querySelector?.('.cb-car-plate');
   let current,controller,car,frame;
   function release(){
     controller?.abort();

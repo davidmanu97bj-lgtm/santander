@@ -10,14 +10,37 @@ export function compactIndicator(rate,{loading,error}={}){
   return '<span class="mc-efficiency" role="img" title="'+label+'" aria-label="'+label+'"><span>'+gauge+percent(rate)+'</span></span>';
 }
 
-export function driverIndicator(snapshot){
-  if(!snapshot)return compactIndicator(null,{loading:true});
+function driverReading(snapshot){
+  if(!snapshot)return {rate:null,loading:true};
   const {revenue,fuelCents,washCents}=snapshot;
   const cents=Math.round(revenue*100);
-  if(!cents)return compactIndicator(null);
+  if(cents===0)return {rate:null};
   if(![cents,fuelCents,washCents].every(n=>Number.isSafeInteger(n)&&n>=0))
-    return compactIndicator(null,{error:true});
-  return compactIndicator(ratio(cents,fuelCents+washCents));
+    return {rate:null,error:true};
+  return {rate:ratio(cents,fuelCents+washCents)};
+}
+
+export function driverIndicator(snapshot){
+  const reading=driverReading(snapshot);
+  return compactIndicator(reading.rate,reading);
+}
+
+export function driverHelp(snapshot){
+  const reading=driverReading(snapshot);
+  const {rate}=reading;
+  // Match the badge's precision, including when a value rounds up to a limit.
+  const shown=Math.round(rate*10)/10;
+  const band=rate==null || rate===100 ? null : shown<55 ? 'low' : shown<70 ? 'normal' : 'high';
+  return {meaning:driverMeaning(reading),band};
+}
+
+function driverMeaning({rate,loading,error}){
+  if(loading || error)return 'Este porcentaje muestra cuánto queda de lo que cobraste.';
+  if(rate==null)return 'Registrá tu primer viaje para ver el rendimiento de tu caja.';
+  if(rate<0)return 'Gastaste más en nafta y lavados de lo que recaudaste.';
+  if(rate===0)return 'Gastaste toda la recaudación en nafta y lavados.';
+  if(rate===100)return 'El 100% indica que todavía no registraste gastos de nafta ni lavados.';
+  return 'De cada $100 que cobraste, quedan $'+decimal.format(rate)+'.';
 }
 
 // The driver endpoint returns only this account's current cycle. A device
