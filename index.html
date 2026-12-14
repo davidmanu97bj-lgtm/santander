@@ -30,7 +30,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
-  <link rel="modulepreload" href="./app.js?v=20261213-cierre-pasos" />
+  <link rel="modulepreload" href="./app.js?v=20261214-flota" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -147,9 +147,9 @@
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261213-teclado-destino" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261213-cierre-pasos" />
-  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261213-saldo" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261214-flota" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261214-flota" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261214-flota" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
 <body>
@@ -194,6 +194,7 @@
         <nav class="admin-primary-actions" aria-label="Herramientas generales">
           <button id="adminOperationsBtn" data-admin-view="operations" type="button"><span data-explora-icon="management"></span>Operaciones</button>
           <button id="adminDriversBtn" type="button"><span data-explora-icon="home"></span>Gestión de choferes</button>
+          <button id="adminEfficiencyBtn" data-admin-view="efficiency" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M7 17v-5m5 5V6m5 11V9"/></svg>Rendimiento</button>
           <button id="adminGroupDebtBtn" type="button" disabled><span data-explora-icon="debt"></span>Deuda grupal</button>
         </nav>
         <p id="adminQuickStatus" role="status">Sincronizando el equipo…</p>
@@ -201,6 +202,9 @@
         <section data-admin-panel="overview" aria-label="Cuentas de choferes">
           <div class="admin-driver-list-heading"><span>CUENTAS POR CHOFER</span><span class="admin-live">En tiempo real</span></div>
           <div id="adminDriverList" class="admin-driver-list" aria-live="polite"><div class="admin-driver-empty">Consultando saldos…</div></div>
+        </section>
+        <section data-admin-panel="efficiency" hidden aria-label="Rendimiento de cajas cerradas">
+          <div id="efficiencyHistory"></div>
         </section>
         <section data-admin-panel="operations" hidden aria-label="Operaciones">
           <div id="adminOverviewMetrics" class="admin-metrics" aria-live="polite"></div>
@@ -648,7 +652,25 @@
         </div>
       </div>
 
-      <div id="driverManagerStatus" class="status"></div>
+      <fieldset id="fleetEditor">
+        <legend>Auto del chofer</legend>
+        <div class="field"><label for="fleetModel">Modelo Chevrolet</label>
+          <select id="fleetModel" data-fleet="model"><option value="">Sin auto asignado</option></select>
+        </div>
+        <div data-fleet="details" hidden>
+          <div class="fleet-pair">
+            <div class="field"><label for="fleetPaint"><i data-fleet="swatch" aria-hidden="true"></i> Color</label>
+              <select id="fleetPaint" data-fleet="paint"></select></div>
+            <div class="field"><label for="fleetPlate">Patente</label>
+              <input id="fleetPlate" data-fleet="plate" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AB 123 CD"></div>
+          </div>
+          <button type="button" class="fleet-stage" data-fleet="stage" aria-label="Vista previa del auto">
+            <canvas aria-hidden="true"></canvas><span class="cb-car-caption"></span>
+          </button>
+          <small>Deslizá sobre el auto para girarlo.</small>
+        </div>
+      </fieldset>
+      <div id="driverManagerStatus" class="status" role="status"></div>
       <div class="modal-actions"><button type="button" class="secondary" data-close="driverManagerModal">Cancelar</button><button id="saveDriverManagerBtn" type="submit" class="save">Crear chofer</button></div>
     </form>
     <a class="rental-practice-link" href="?prueba=alquiler&amp;perfil=david" target="_blank" rel="noopener">Práctica local · Sin avisos</a>
@@ -1016,7 +1038,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261213-cierre-pasos");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261214-flota");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1027,10 +1049,10 @@
       document.body.replaceChildren(error, back);
     }
   } else if (isAdminPractice) {
-    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261213-chofer-real");
+    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-flota");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261213-cierre-pasos");
+    import("./app.js?v=20261214-flota");
   }
 </script>
 </body>

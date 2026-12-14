@@ -1,6 +1,8 @@
+import {carStage} from './vehicle-editor.js?v=20261214-flota';
+
 // The dialog hosts the same driver controls as before. Closing it keeps a draft
 // intact. Only a committed (or locally queued) trip clears it in cashbox-ui.
-export function mountDriverService(root) {
+export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco',plate:'AB893QO'}) {
   const $ = selector => root.querySelector(selector);
   const modal = $('#cbTripDialog');
   const open = $('#cbOpenService');
@@ -11,11 +13,11 @@ export function mountDriverService(root) {
   const listen = (el, type, fn) => el.addEventListener(type, fn, {signal});
   const stage = $('#cbCarSpin');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let car, frame;
   const update = () => {
     const hidden = document.hidden || Boolean(root.querySelector('dialog[open]'));
     car?.setSuspended(hidden);
   };
+  const car=carStage(stage,reduced,update);
   const observer = new MutationObserver(update);
   observer.observe(root, {subtree:true, attributes:true, attributeFilter:['open']});
   listen(document, 'visibilitychange', update);
@@ -43,30 +45,12 @@ export function mountDriverService(root) {
   });
   listen(root, 'cb-service-saved', close);
   listen(root, 'cb-mode-changed', close);
-  const placeholder = () => {
-    stage.disabled = true;
-    stage.setAttribute('aria-label', 'Cruze AB893QO');
-    stage.classList.add('cb-model-unavailable');
-  };
   // Rendering the car must never delay login or the first cashbox request.
-  stage.classList.remove('cb-model-unavailable');
-  stage.disabled = false;
-  stage.setAttribute('aria-label','Girar el Chevrolet Cruze AB893QO en 3D');
-  frame = requestAnimationFrame(async () => {
-    try {
-      const {mountCruze} = await import('./driver-cruze.js?v=20261212-ltz');
-      if (signal.aborted) return;
-      car = mountCruze(stage, reduced, signal);
-      update();
-    } catch {
-      if (!signal.aborted) placeholder();
-    }
-  });
-  return {dispose() {
+  car.show(vehicle);
+  return {setVehicle:car.show,dispose() {
     close();
     observer.disconnect();
     controller.abort();
-    cancelAnimationFrame(frame);
-    car?.dispose();
+    car.dispose();
   }};
 }

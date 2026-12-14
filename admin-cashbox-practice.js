@@ -1,20 +1,37 @@
-import {renderMobileDrivers,openClosureReview} from './admin-cashbox-mobile.js?v=20261213-chofer-real';
+import {renderMobileDrivers,openClosureReview,driverEfficiencies} from './admin-cashbox-mobile.js?v=20261214-flota';
+
+import {vehicleEditor} from './vehicle-editor.js?v=20261214-flota';
+import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-flota';
 
 // This page uses the real mobile views with only in-memory examples.
 function examples() {
   const accounts=[
-    {uid:'demo-1',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{revenue:0,expenses:0,toDavid:0}},
-    {uid:'demo-2',name:'Javier',vehicle:{name:'Auto de prueba',plate:''},cashbox:{revenue:0,expenses:0,toDavid:0}},
-    {uid:'demo-3',name:'Lucía',vehicle:{name:'',plate:''},cashbox:{revenue:190000,expenses:20000,toDavid:85000}}
+    {uid:'demo-1',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{cycleId:'open-1',revenue:100000,expenses:18000,toDavid:41000}},
+    {uid:'demo-2',name:'Javier',vehicle:{name:'Onix Plus LT 2026',plate:'AA123BB'},cashbox:{cycleId:'open-2',revenue:0,expenses:0,toDavid:0}},
+    {uid:'demo-3',name:'Lucía',vehicle:{name:'Spin LT',plate:'ABC123'},cashbox:{cycleId:'open-3',revenue:190000,expenses:20000,toDavid:85000}}
   ];
   const now=Date.now();
   const cashboxClosures=[[5000000,15000000],[0,15000000]].map(([depositCents,transferCents],index)=>{
     const driver=accounts[index], cycleId='00000000-0000-4000-8000-00000000000'+(index+1);
-    return {id:cycleId,cycleId,driverUid:driver.uid,driverName:driver.name,closedAtMs:now-index*3600000,
+    return {id:cycleId,cycleId,driverUid:driver.uid,driverName:driver.name,closedAtMs:now-(index+3)*3600000,
       remitted:(depositCents+transferCents)/100,depositCents,transferCents,
       status:'closed',reviewStatus:'pending',reviewVersion:0};
   });
-  return {authorized:true,ready:true,accounts,cashboxClosures};
+  const period=(income,fuel,wash)=>({revenueCents:income*100,fuelCents:fuel*100,washCents:wash*100});
+  const asOf=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'}).format(now);
+  const closed=[period(500000,85000,15000),period(400000,80000,20000)];
+  const rows=accounts.map(({uid,cashbox},index)=>{
+    const closure=cashboxClosures[index];
+    const wash=[3000,0,5000][index];
+    const current={cycleId:cashbox.cycleId,openedAtMs:closure?.closedAtMs??now-86400000,
+      ...period(cashbox.revenue,cashbox.expenses-wash,wash)};
+    const history=closure?[{cycleId:closure.cycleId,openedAtMs:closure.closedAtMs-86400000,
+      closedAtMs:closure.closedAtMs,...closed[index]}]:[];
+    return {uid,current,history};
+  });
+  rows[0].history.push({cycleId:'demo-anterior',openedAtMs:now-5*86400000,closedAtMs:now-3*86400000,...period(240000,40000,8000)});
+  const report=driverEfficiencies(accounts,{asOf,rows});
+  return {authorized:true,ready:true,accounts,cashboxClosures,report,raw:{asOf,rows}};
 }
 
 async function illustration(kind,closure) {
@@ -54,12 +71,46 @@ export function openAdminPractice() {
   document.getElementById('adminQuickStatus').textContent='';
   reset.textContent='Reiniciar prueba';
   let state=examples(),dialog;
+  const editorRoot=document.getElementById('fleetEditor');
+  const preview=document.createElement('dialog');
+  preview.className='mc-dialog demo-car';
+  preview.setAttribute('aria-label','Probar autos en 3D');
+  preview.innerHTML='<header><strong>Prueba de autos</strong><button type="button">Cerrar</button></header><div class="mc-scroll"></div>';
+  preview.querySelector('.mc-scroll').append(editorRoot);
+  mount.append(preview);
+  const editor=vehicleEditor(editorRoot);
+  preview.onclose=()=>editor.dispose();
+  preview.querySelector('header button').onclick=()=>preview.close();
+  const toolbar=document.createElement('div');
+  toolbar.className='demo-actions';
+  toolbar.innerHTML='<button id="demoFleet" type="button">Probar autos 3D</button><button type="button" class="admin-outline">Rendimiento</button>';
+  list.before(toolbar);
+  toolbar.firstElementChild.onclick=()=>{
+    preview.showModal();
+    editor.reset({vehicleModelKey:'cruze-ltz',patente:'AA123BB'});
+  };
+  const desktop=matchMedia('(min-width:741px) and (pointer:fine)');
+  const samples=document.createElement('div');
+  toolbar.after(samples);
+  const history=mountEfficiencyHistory(samples);
+  const showHistory=open=>{
+    samples.hidden=!open;
+    list.hidden=open;
+    toolbar.lastElementChild.hidden=!desktop.matches;
+    toolbar.lastElementChild.textContent=open?'Volver a cajas':'Rendimiento';
+    if(open){history.update(state.raw,state);history.render(state);}
+    else history.reset();
+  };
+  toolbar.lastElementChild.onclick=()=>showHistory(samples.hidden&&desktop.matches);
+  desktop.addEventListener('change',()=>showHistory(false));
+  showHistory(false);
   function render() {
-    list.innerHTML=renderMobileDrivers(state);
+    list.innerHTML=renderMobileDrivers(state,state.report);
   }
   reset.onclick=()=>{
     dialog?.close();
     state=examples();
+    showHistory(false);
     render();
   };
   list.onclick=event=>{

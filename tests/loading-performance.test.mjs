@@ -133,7 +133,7 @@ function authHarness(profile) {
     fallbackProfile:()=>({displayName:'A',role:'chofer'}),loadProfile:()=>profile,
     startDriverSession:(_user,_admin,load)=>load(),rememberDriverSession:noop,clearDriverSession:noop,
     createDashboardLoad:createLoad,
-    subscribeToday:()=>counts.driver++,subscribeClosures:()=>counts.closures++,subscribeAdminDashboard:()=>counts.admin++,
+    subscribeToday:()=>counts.driver++,subscribeClosures:()=>counts.closures++,subscribeFleetDashboard:()=>counts.admin++,
     signOut:async()=>counts.signOut++,finishSplash:async target=>counts.shown.push(target),
     adminSnapshotReady:new Set(),adminDismissedPendingActionIds:new Set(),console,
     onAuthStateChanged:(_auth,callback)=>{ctx.callback=callback;}});

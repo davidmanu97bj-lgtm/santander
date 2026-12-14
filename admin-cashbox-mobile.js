@@ -9,6 +9,7 @@ const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke
 const check=icon('M4 12l5 5L20 6'),cross=icon('M6 6l12 12M6 18L18 6');
 const paper=icon('M6 2h8l5 5v15H5V2h1m8 0v6h5M9 12h6m-6 4h4');
 const next=icon('M9 5l7 7-7 7');
+const gauge=icon('M3.6 18a10 10 0 1 1 16.8 0H3.6ZM12 14l5-5M6 13H5m14 0h-1M12 6V5');
 const pending=row=>!row.reviewStatus||row.reviewStatus==='pending';
 const cycle=row=>row.cycleId||row.id;
 const when=row=>Number.isFinite(row.closedAtMs)?dates.format(row.closedAtMs):'';
@@ -17,6 +18,7 @@ const initials=name=>String(name||'').trim().split(/\s+/).slice(0,2).map(part=>p
 
 export function assignedVehicle(profile,vehicles=[]){
   const id=profile.vehicleId||profile.vehiculoId||profile.assignedVehicleId;
+  if(!id&&profile.vehicleModelKey===null&&profile.patente===null)return {name:'',plate:''};
   const plate=String(profile.patente||profile.vehiclePlate||profile.plate||profile.dominio||profile.autoPatente||'').trim().toUpperCase();
   const record=(id?vehicles.find(v=>v.id===id):vehicles.find(v=>(profile.id && v.currentDriverDocumentId===profile.id) ||
     (v.currentDriverUid && [profile.id,profile.authUid,profile.uid].includes(v.currentDriverUid))))||{};
@@ -28,18 +30,129 @@ export function assignedVehicle(profile,vehicles=[]){
 
 // The server assigns this reserved UID when creating a trial account.
 // Display the distinction even before the driver's first cashbox exists.
+const trialUid=uid=>/^explora_trial_[a-f0-9]{32}$/.test(uid);
 export function trialBadge(uid){
-  return /^explora_trial_[a-f0-9]{32}$/.test(uid)
+  return trialUid(uid)
     ? '<small class="admin-trial-badge">Prueba · Sin facturas</small>' : '';
 }
 
-function identity(driver){
+const decimal=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1});
+const ratio=(income,cost)=>income>0?(income-cost)/income*100:null;
+const percent=value=>value==null?'—':decimal.format(value)+'%';
+function amounts(period){
+  const {revenueCents,fuelCents,washCents}=period||{};
+  if(![revenueCents,fuelCents,washCents].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
+  const cost=fuelCents+washCents;
+  return {cycleId:period.cycleId,openedAtMs:period.openedAtMs,closedAtMs:period.closedAtMs,
+    revenueCents,fuelCents,washCents,cost,rate:ratio(revenueCents,cost)};
+}
+
+// Only active accounts contribute. Pool their amounts, not their percentages.
+export function driverEfficiencies(accounts,{asOf,rows}){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(asOf)||!Number.isFinite(Date.parse(asOf))||!Array.isArray(rows))throw Error('Informe incompleto');
+  const reports=new Map(rows.map(row=>[row.uid,row]));
+  const byDriver=new Map(),seen=new Set();
+  const zero={revenueCents:0,fuelCents:0,washCents:0};
+  let income=0,cost=0,count=0;
+  for(const driver of accounts){
+    const uid=driver.authUid||driver.uid;
+    if(!driver.uid||seen.has(uid))continue;
+    const row=reports.get(uid)??{};
+    seen.add(uid);
+    const trial=Boolean(row.trial||trialUid(uid)||trialUid(driver.uid));
+    // A closure can arrive while the report is in flight. Never reuse that
+    // cycle's data on the new card or in the rest of the team's comparison.
+    const id=driver.cashbox?.cycleId;
+    const current=amounts(id&&row.current?.cycleId===id?row.current:{...zero,cycleId:id,openedAtMs:driver.cashbox?.openedAtMs});
+    const previous=amounts(row.history?.find(item=>item.cycleId&&item.cycleId!==id));
+    if(!trial&&current?.revenueCents){
+      income+=current.revenueCents;
+      cost+=current.cost;
+      count++;
+    }
+    byDriver.set(driver.uid,{trial,current,previous});
+  }
+  for(const entry of byDriver.values()){
+    if(entry.trial)continue;
+    const own=entry.current?.revenueCents?entry.current:null;
+    entry.peerCount=count-(own?1:0);
+    entry.peerRate=ratio(income-(own?.revenueCents||0),cost-(own?.cost||0));
+  }
+  return {asOf,byDriver};
+}
+
+function efficiencyIndicator(driver,report,compact){
+  const active=report.byDriver?.get(driver.uid)?.current;
+  const rate=active?.cycleId===driver.cashbox?.cycleId?active?.rate:null;
+  if(compact){
+    const label=report.error?'Rendimiento no disponible':report.loading?'Calculando rendimiento':
+      'Rendimiento de la caja abierta · '+(rate==null?'Sin ingresos':percent(rate));
+    return `<span class="mc-efficiency" role="img" title="${label}" aria-label="${label}"><span>${gauge}${percent(rate)}</span></span>`;
+  }
+  const value=report.error?'Reintentar':percent(rate);
+  const label=report.loading?'Calculando rendimiento':report.error?'Volver a consultar el rendimiento':'Ver rendimiento';
+  return `<button type="button" class="mc-efficiency" data-admin-efficiency="${esc(driver.uid)}"
+    ${report.loading?'disabled':report.error?'':'aria-haspopup="dialog"'} title="${label} · Caja abierta"
+    aria-label="${label} de ${esc(driver.name)}${rate==null?'':', '+value}, caja abierta">
+    <span>${gauge}${value}</span></button>`;
+}
+
+export function driverVehicle(driver,report,compact=false){
   const {name,plate}=driver.vehicle||{};
+  return `<div class="mc-car">${esc(name||(!plate?'Sin vehículo asignado':''))}
+    <span class="mc-tags">${plate?`<b>${esc(plate)}</b>`:''}${report?efficiencyIndicator(driver,report,compact):''}</span></div>`;
+}
+function identity(driver,report){
   return `<div class="mc-identity">
     <span class="mc-avatar" aria-hidden="true">${esc(initials(driver.name))}</span>
-    <div><h2>${esc(driver.name)}</h2>${trialBadge(driver.uid)}<div class="mc-car">${esc(name||(!plate?'Sin vehículo asignado':''))}
-      ${plate?`<b>${esc(plate)}</b>`:''}</div></div>
+    <div><h2>${esc(driver.name)}</h2>${trialBadge(driver.authUid||driver.uid)}${driverVehicle(driver,report,true)}</div>
   </div>`;
+}
+
+function efficiencyDetails(driver,report){
+  const entry=report.byDriver.get(driver.uid);
+  if(!entry?.current||entry.current.cycleId!==driver.cashbox?.cycleId)return '<p>Sin datos de rendimiento para esta caja.</p>';
+  const {trial,current,previous,peerCount,peerRate}=entry;
+  const {rate,revenueCents,fuelCents,washCents,cost}=current;
+  const row=(label,value,detail='')=>`<div><dt>${label}${detail?`<small>${detail}</small>`:''}</dt><dd>${value}</dd></div>`;
+  const money=cents=>pesos(cents/100);
+  return `<div class="mc-rate">
+    <div>Caja abierta${current.openedAtMs?`<small>Desde el ${dates.format(current.openedAtMs)}</small>`:''}</div>
+    <strong>${percent(rate)}</strong>
+  </div>
+  <p>${rate==null?'Sin ingresos en esta caja. El porcentaje se calcula desde el primer ingreso.':'Porcentaje de los ingresos de esta caja que queda después de pagar solo combustible y lavados.'}</p>
+  <dl class="mc-breakdown">
+    ${row('Ingresos',money(revenueCents))}
+    ${row('Combustible',money(fuelCents))}
+    ${row('Lavados',money(washCents))}
+    ${row('Después de esos gastos',money(revenueCents-cost))}
+  </dl>
+  <h3>Comparación</h3>
+  <dl class="mc-breakdown">
+    ${row('Último cierre',percent(previous?.rate),previous?when(previous):'Sin cierres anteriores')}
+    ${trial?'':row('Otros choferes',percent(peerRate),peerCount?
+      'Cajas abiertas · '+peerCount+(peerCount===1?' chofer':' choferes'):'Sin otros choferes con ingresos')}
+  </dl>
+  ${trial?'<p>Esta cuenta de prueba queda fuera de la comparación con el equipo.</p>':
+    peerCount?'<p>El porcentaje del resto se calcula sobre los ingresos, el combustible y los lavados de sus cajas abiertas.</p>':''}`;
+}
+
+export function openDriverEfficiency({driver,report,current,mount}){
+  if(!current()||!report?.byDriver)return null;
+  const modal=document.createElement('dialog');
+  modal.className='mc-dialog mc-performance';
+  modal.setAttribute('aria-label','Rendimiento de '+driver.name);
+  modal.innerHTML=`<header><strong>Rendimiento</strong><button type="button" aria-label="Cerrar rendimiento">${cross}</button></header>
+    <div class="mc-scroll">${identity(driver)}${efficiencyDetails(driver,report)}</div>`;
+  function close(){
+    if(modal.open)modal.close();
+    modal.remove();
+  }
+  modal.querySelector('button').onclick=close;
+  modal.onclose=close;
+  mount.append(modal);
+  modal.showModal();
+  return {close,current:()=>modal.open&&current()};
 }
 function actions(row,choice=''){
   const id=esc(cycle(row));
@@ -59,7 +172,7 @@ function closureMarkup(row){
     ${canReview?actions(row):''}
   </div>`;
 }
-export function renderMobileDrivers(state){
+export function renderMobileDrivers(state,report){
   if(!state.authorized||!state.ready)return '<div class="admin-driver-empty">Buscando cajas…</div>';
   const groups=new Map();
   for(const row of state.cashboxClosures||[]){
@@ -75,7 +188,7 @@ export function renderMobileDrivers(state){
     return {driver,latest,due,priority:active.some(pending)?0:active.length?1:2};
   }).sort((a,b)=>a.priority-b.priority||a.driver.name.localeCompare(b.driver.name,'es')).map(({driver,latest,due})=>
     `<article class="mc-card" aria-label="Caja de ${esc(driver.name)}">
-      ${identity(driver)}
+      ${identity(driver,report)}
       <div class="mc-total mc-open"><span>Total a rendir</span><strong>${pesos(due)}</strong></div>
       ${latest.map(closureMarkup).join('')}
     </article>`).join('')||'<p class="admin-driver-empty">No hay choferes activos.</p>';

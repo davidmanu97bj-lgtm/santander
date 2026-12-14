@@ -1,4 +1,7 @@
 import {shortDestination} from './short-destination.js?v=20261213-destino';
+import {selectVehicle,assignVehicle,storedCar,displayCar,followCar,cacheCar} from './fleet.js?v=20261214-flota';
+import {vehicleEditor} from './vehicle-editor.js?v=20261214-flota';
+import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-flota';
 import {
   REMIS_NUMBERS,
   classifyRecordedCharge,
@@ -9,11 +12,11 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261213-chofer-real";
-import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261213-chofer-real";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-flota";
+import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-flota";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261213-cierre-pasos";
-import { mountDriverService } from "./driver-service.js?v=20261212-ltz";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261214-flota";
+import { mountDriverService } from "./driver-service.js?v=20261214-flota";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261211-mensuales';
@@ -161,8 +164,15 @@ function openDriverCashbox(user, isCurrent) {
     maps:async input => (await exploraRouteCallable(input)).data,
     logout:() => $("logoutBtn").click()
   });
-  const service = mountDriverService($("driverCashbox"));
-  return {dispose() { service.dispose(); box.dispose(); }};
+  const service = mountDriverService($("driverCashbox"),storedCar(user.uid)||displayCar(currentProfile||{}));
+  const stopCar=followCar({
+    uid:user.uid,profileId:currentProfile?.driverDocumentId||user.uid,
+    watch:(name,id,receive)=>onSnapshot(doc(db,name,id),{includeMetadataChanges:true},snap=>{
+      if(isCurrent()&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites)receive(snap.data());
+    },()=>{}),
+    receive:service.setVehicle
+  });
+  return {dispose() { stopCar();cacheCar(user.uid,null);service.dispose();box.dispose(); }};
 }
 let uberFleetWorkspace = null;
 let adminUberLiquidationWorkspace = null;
@@ -1087,7 +1097,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261213-cierre-pasos")
+    navigator.serviceWorker.register("./service-worker.js?v=20261214-flota")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();
@@ -2810,6 +2820,7 @@ async function loadProfile(user) {
         const data = snap.data() || {};
         return {
           ...data,
+          driverDocumentId:user.uid,
           username: data.username || data.usuario || user.email?.split("@")[0] || "explora",
           displayName: data.displayName || data.nombre || data.nombreCompleto || user.displayName || user.email?.split("@")[0] || "Explora",
           role: profileRole(data, user),
@@ -2831,6 +2842,7 @@ async function loadProfile(user) {
       const data = byUid.docs[0].data() || {};
       return {
         ...data,
+        driverDocumentId:byUid.docs[0].id,
         username: data.username || data.usuario || user.email?.split("@")[0] || "explora",
         displayName: data.displayName || data.nombre || data.nombreCompleto || user.displayName || user.email?.split("@")[0] || "Explora",
         role: profileRole(data, user),
@@ -2846,6 +2858,7 @@ async function loadProfile(user) {
         const data = byEmail.docs[0].data() || {};
         return {
           ...data,
+          driverDocumentId:byEmail.docs[0].id,
           username: data.username || data.usuario || user.email.split("@")[0],
           displayName: data.displayName || data.nombre || data.nombreCompleto || user.displayName || user.email.split("@")[0],
           role: profileRole(data, user),
@@ -4366,6 +4379,42 @@ $("adminLogoutBtn")?.addEventListener("click", async () => {
 });
 
 
+const fleetEditor=vehicleEditor($('fleetEditor'));
+function syncVehicleFields(){
+  const mode=$('driverManagerMode').value;
+  const editing=mode==='edit';
+  const hide=mode==='delete';
+  $('fleetEditor').hidden=hide;
+  $('fleetEditor').disabled=hide;
+  if(hide)fleetEditor.dispose();
+  else fleetEditor.reset(editing?adminDriverById($('editDriverSelect').value):undefined,adminAssignedVehicles);
+}
+new MutationObserver(()=>{
+  if($('driverManagerModal').classList.contains('hidden'))fleetEditor.dispose();
+}).observe($('driverManagerModal'),{attributes:true,attributeFilter:['class']});
+
+async function prepareAssignment(id){
+  const change=fleetEditor.read(id);
+  if(!change)return null;
+  const {car,profile}=change;
+  const admin=auth.currentUser;
+  const fleet=car && await getDocs(collection(db,'vehiculos'));
+  if(fleet?.metadata.fromCache)throw Error('Necesitás conexión para verificar la patente.');
+  const vehicles=car?fleet.docs.map(d=>({...d.data(),id:d.id})):[];
+  const targetId=car && selectVehicle(car,profile,vehicles,adminDrivers);
+  const check=()=>{if(admin!==auth.currentUser||!isAdminProfile())throw Error('La sesión cambió.');};
+  check();
+  return async createdUid=>{
+    check();
+    const driver=profile||{id:createdUid,authUid:createdUid};
+    await runTransaction(db,tx=>{
+      check();
+      return assignVehicle({...change,targetId,tx,profile:driver,ref:(name,id)=>doc(db,name,id),
+        stamp:{updatedAt:serverTimestamp(),updatedByUid:admin.uid}});
+    });
+  };
+}
+
 $("adminDriversBtn")?.addEventListener("click", () => {
   if (!isAdminProfile()) return;
   $("driverManagerForm").reset();
@@ -4373,14 +4422,20 @@ $("adminDriversBtn")?.addEventListener("click", () => {
   $("driverManagerStatus").className = "status";
   renderAdminDriverOptions();
   setDriverManagerMode("create");
+  syncVehicleFields();
   $("driverManagerModal").classList.remove("hidden");
 });
 
 document.querySelectorAll("[data-driver-manager-mode]").forEach(button => {
-  button.addEventListener("click", () => setDriverManagerMode(button.dataset.driverManagerMode));
+  button.addEventListener("click", () => {
+    if($('saveDriverManagerBtn').disabled)return;
+    setDriverManagerMode(button.dataset.driverManagerMode);
+    syncVehicleFields();
+  });
 });
 
 $("editDriverSelect")?.addEventListener("change", syncDriverEditForm);
+$("editDriverSelect")?.addEventListener("change",syncVehicleFields);
 
 $("driverManagerForm")?.addEventListener("submit", async event => {
   event.preventDefault();
@@ -4389,9 +4444,12 @@ $("driverManagerForm")?.addEventListener("submit", async event => {
   const mode = $("driverManagerMode").value || "create";
   const status = $("driverManagerStatus");
   const button = $("saveDriverManagerBtn");
+  if(button.disabled)return;
   status.textContent = "";
   status.className = "status";
   button.disabled = true;
+  $('fleetEditor').disabled=true;
+  $('editDriverSelect').disabled=true;
 
   try {
     if (mode === "create") {
@@ -4401,7 +4459,15 @@ $("driverManagerForm")?.addEventListener("submit", async event => {
       if (!nombre || !username || password.length < 6) throw new Error("Completá nombre, ID de acceso y una clave de al menos 6 caracteres.");
 
       button.textContent = "Creando…";
-      await adminCreateDriverCallable({ nombre, username, password, role: "chofer" });
+      const applyCar=await prepareAssignment();
+      const {data}=await adminCreateDriverCallable({ nombre, username, password, role: "chofer" });
+      if(applyCar){
+        try{await applyCar(data.uid);}
+        catch{
+          $('newDriverPassword').value='';
+          throw Error('El chofer ya fue creado. No se pudo asignar el auto. Completalo desde Editar chofer.');
+        }
+      }
       status.textContent = `Chofer ${nombre} creado correctamente.`;
     } else if (mode === "edit") {
       const driverId = $("editDriverSelect").value;
@@ -4411,7 +4477,17 @@ $("driverManagerForm")?.addEventListener("submit", async event => {
       if (password && password.length < 6) throw new Error("La nueva clave debe tener al menos 6 caracteres.");
 
       button.textContent = "Guardando…";
-      await adminUpdateDriverCallable({ driverId, nombre, active:true, password });
+      const applyCar=await prepareAssignment(driverId);
+      const updateProfile=!applyCar||password||nombre!==adminDriverLabel(adminDriverById(driverId));
+      if(updateProfile)await adminUpdateDriverCallable({ driverId, nombre, active:true, password });
+      if(applyCar){
+        try{await applyCar();}
+        catch(error){
+          if(!updateProfile)throw error;
+          $('editDriverPassword').value='';
+          throw Error('El perfil se guardó, pero el auto no se pudo actualizar. Revisá la asignación.');
+        }
+      }
       status.textContent = `Datos de ${nombre} actualizados.`;
     } else {
       const driverId = $("deleteDriverSelect").value;
@@ -4438,6 +4514,8 @@ $("driverManagerForm")?.addEventListener("submit", async event => {
     status.className = "status error";
   } finally {
     button.disabled = false;
+    $('fleetEditor').disabled=mode==='delete';
+    $('editDriverSelect').disabled=false;
     button.textContent = mode === "create" ? "Crear chofer" : mode === "edit" ? "Guardar cambios" : "Borrar chofer";
   }
 });
@@ -4539,6 +4617,8 @@ onAuthStateChanged(auth, async user => {
   uberFleetWorkspace?.reset();
   $("adminDigitalExpenseModal")?.classList.add("hidden");
   $("adminDigitalExpenseForm")?.reset();
+  $("driverManagerModal")?.classList.add("hidden");
+  $("driverManagerForm")?.reset();
   adminClosureScopeUid = "";
   for (const id of ["adminExpenseDriver","adjustmentDriver","debtDriver","historyDriver","movementDriver"]) lockAdminDriverSelection(id);
   const generation = ++authGeneration;
@@ -4597,7 +4677,7 @@ onAuthStateChanged(auth, async user => {
     const compact=typeof phoneDashboard!=='undefined' && phoneDashboard.matches;
     dashboardLoad = createDashboardLoad(compact?phoneSources:[...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
     dashboardLoad.compact=compact;
-    subscribeAdminDashboard();
+    subscribeFleetDashboard();
   };
   $("operatorName").textContent = `Hola ${currentProfile.displayName || currentProfile.username || user.email?.split("@")[0] || "Chofer"}`;
   if ($("homeDriverGreeting")) $("homeDriverGreeting").textContent = `Hola, ${currentProfile.displayName || currentProfile.username || user.email?.split("@")[0] || "Chofer"}`;
@@ -4644,7 +4724,7 @@ if(typeof phoneDashboard!=='undefined')phoneDashboard.addEventListener('change',
   const compact=phoneDashboard.matches;
   dashboardLoad=createDashboardLoad(compact?phoneSources:[...ADMIN_REQUIRED_SNAPSHOT_KEYS]);
   dashboardLoad.compact=compact;
-  subscribeAdminDashboard();
+  subscribeFleetDashboard();
   if(compact){
     unsubscribeTeamRealtimeDashboard();
     dismissAdminPendingAction();
@@ -7351,6 +7431,19 @@ $("invoicesModal").addEventListener("keydown",event=>{
 });
 
 
+// Compact mode already watches the fleet. On desktop the same optional
+// feed refreshes the vehicle label without delaying balances or receipts.
+function subscribeFleetDashboard(){
+  subscribeAdminDashboard();
+  const load=dashboardLoad;
+  if(load.compact)return;
+  adminUnsubscribers.push(onSnapshot(collection(db,'vehiculos'),snap=>{
+    if(load!==dashboardLoad||!isAdminProfile())return;
+    adminAssignedVehicles=snap.docs.map(d=>({...d.data(),id:d.id}));
+    scheduleDashboardRender(renderAdminDashboardUpdates);
+  },()=>{}));
+}
+
 function adminWorkspaceState() {
   const authorized=Boolean(auth.currentUser&&isAdminProfile()),ready=authorized&&Boolean(dashboardLoad?.complete());
   const compact=Boolean(dashboardLoad?.compact);
@@ -7367,7 +7460,7 @@ function adminWorkspaceState() {
   const owner=r=>{if(!owners.has(r))owners.set(r,adminScopedRecordOwner(r,drivers));return owners.get(r);};
   if(compact){
     const boxes=new Map(adminDriverCashboxes.map(r=>[owner(r)?.id,r]));
-    const accounts=drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,name:adminDriverLabel(d),
+    const accounts=drivers.filter(adminDriverIsActive).map(d=>({uid:d.id,authUid:d.authUid||d.uid||d.id,name:adminDriverLabel(d),
       vehicle:assignedVehicle(d,adminAssignedVehicles),cashbox:boxes.get(d.id)}));
     const cashboxClosures=adminDriverCashboxClosures.map(r=>({...r,driverUid:owner(r)?.id||''}));
     const value={authorized,ready,compact,accounts,cashboxClosures};
@@ -7415,6 +7508,25 @@ function adminWorkspaceState() {
     closures:closureRows,cashboxClosures};
   adminWorkspaceState.cached={sources,value};
   return value;
+}
+
+// Keep the shared financial view independent of vehicle lookups, and add the
+// optional display metadata for desktop cards without materializing movements.
+const fleetViews=new WeakMap();
+function fleetWorkspaceState(){
+  const state=adminWorkspaceState();
+  if(!state.ready||state.compact)return state;
+  const cached=fleetViews.get(state);
+  if(cached?.fleet===adminAssignedVehicles)return cached.view;
+  const profiles=new Map(adminDrivers.map(d=>[d.id,d]));
+  const accounts=state.accounts.map(account=>{
+    const profile=profiles.get(account.uid);
+    return {...account,authUid:profile.authUid||profile.uid||account.uid,
+      vehicle:assignedVehicle(profile,adminAssignedVehicles)};
+  });
+  const view=Object.assign(Object.create(state),{accounts});
+  fleetViews.set(state,{fleet:adminAssignedVehicles,view});
+  return view;
 }
 function renderGroupDebtPreview(){
   const group=$('debtDriver').value==='__all__';
@@ -7630,7 +7742,15 @@ function ensureOpsSalidasBoard() {
   });
   return opsSalidasBoard;
 }
-adminWorkspace=mountAdminWorkspace({getState:adminWorkspaceState,remittances,driverBillingMode:async input=>(await driverBillingModeCallable(input)).data,loadDocuments:async input=>(await httpsCallable(functions,'adminMonthlyDocuments',{timeout:300000})(input)).data,openDebt:openAdminDebt,openDigital:()=>openAdminDigitalExpense(),onDriverAction:(action,uid)=>{
+adminWorkspace=mountAdminWorkspace({getState:fleetWorkspaceState,remittances,
+  historyView:mountEfficiencyHistory($('efficiencyHistory')),
+  loadEfficiency:async()=>{
+    const user=auth.currentUser;
+    if(!user||!isAdminProfile())throw Error('La sesión cambió.');
+    const {data}=await adminCashboxCall({action:'performance',...(dashboardLoad?.compact?{includeHistory:false}:{})});
+    if(user!==auth.currentUser||!isAdminProfile())throw Error('La sesión cambió.');
+    return data;
+  },driverBillingMode:async input=>(await driverBillingModeCallable(input)).data,loadDocuments:async input=>(await httpsCallable(functions,'adminMonthlyDocuments',{timeout:300000})(input)).data,openDebt:openAdminDebt,openDigital:()=>openAdminDigitalExpense(),onDriverAction:(action,uid)=>{
   if(!isAdminProfile()||!dashboardLoad?.complete()||!adminDriverById(uid))return;
   if(action==='income')openAdminCashboxIncome(uid);
   if(action==='invoices')showInvoices(false,uid);
@@ -7639,11 +7759,12 @@ adminWorkspace=mountAdminWorkspace({getState:adminWorkspaceState,remittances,dri
 }});
 // Monthly reminders are derived from saved expenses, never from a local dismissal.
 // Refresh a tab left open across midnight, and immediately when it resumes.
-let adminReminderMonth=monthlyChargeMonth();
+const reminderDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'});
+let adminReminderDay=reminderDay.format(Date.now());
 function refreshAdminMonthlyReminders(){
-  const month=monthlyChargeMonth();
-  if(month===adminReminderMonth)return;
-  adminReminderMonth=month;
+  const day=reminderDay.format(Date.now());
+  if(day===adminReminderDay)return;
+  adminReminderDay=day;
   if(isAdminProfile())adminWorkspace?.refresh();
 }
 setInterval(refreshAdminMonthlyReminders,30000);

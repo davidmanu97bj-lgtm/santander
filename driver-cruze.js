@@ -1,9 +1,55 @@
+import {cleanPlate,validPlate,modelOf} from './fleet.js?v=20261214-flota'
+
 const pi=Math.PI,tau=pi*2,cos=Math.cos,sin=Math.sin
-export function buildCar(){
+// The meshes share a floor, materials and panel tools, but the panels are built
+// from each body's dimensions, wheel centres and profile. X points to the rear,
+// Y up and Z across. Lengths in metres, excluding mirrors, rails and plates.
+const cruze={
+  name:'CRUZE',length:4.64,width:1.804,front:.9725,base:2.70,tire:.329,bumper:.312,
+  roof:[[-1.09,.896],[-.89,1.032],[-.57,1.242],[-.29,1.36],[-.02,1.413],[.33,1.433],[.65,1.406],[.92,1.341],[1.28,1.219],[1.64,1.102],[1.875,1.049]],
+  glass:[-.36,.817,1.491], rim:5
+}
+const bodies=new Map([
+  ['cruze-ltz',{...cruze,trim:'LTZ'}],
+  ['cruze-lt',{...cruze,trim:'LT'}],
+  ['onix-lt',{
+    name:'ONIX',trim:'LT',length:4.48,width:1.746,front:.888,base:2.6,tire:.303,bumper:.289,
+    roof:[[-1.074,.90],[-.67,1.19],[-.34,1.35],[.02,1.401],[.42,1.42],[.796,1.369],[1.18,1.235],[1.43,1.119],[1.631,1.042]],
+    glass:[-.353,.752,1.24],rim:6
+  }],
+  ['spin-lt',{
+    name:'SPIN',trim:'LT',length:4.36,width:1.735,front:.881,base:2.62,tire:.318,bumper:.206,
+    roof:[[-1.27,.946],[-.93,1.184],[-.465,1.49],[-.183,1.553],[.3,1.569],[1.106,1.56],[1.486,1.528],[1.592,1.479],[1.695,1.27],[1.812,1.042]],
+    glass:[-.461,1.58,1.595],rim:5
+  }],
+  ['prisma',{
+    name:'PRISMA',trim:'1.4',length:4.282,width:1.705,front:.825,base:2.528,tire:.307,bumper:.258,
+    roof:[[-1.126,.901],[-.79,1.151],[-.47,1.31],[-.22,1.361],[.147,1.377],[.578,1.342],[.854,1.253],[1.154,1.12],[1.367,1.024]],
+    glass:[-.459,.64,1.067],rim:8
+  }],
+  ['cruze-18',{
+    name:'CRUZE',trim:'1.8',length:4.597,width:1.788,front:.968,base:2.685,tire:.325,bumper:.31,
+    roof:[[-1.037,.89],[-.778,1.091],[-.442,1.317],[-.169,1.387],[.21,1.427],[.557,1.396],[.855,1.31],[1.187,1.157],[1.51,1.023]],
+    glass:[-.43,.705,1.246],rim:5
+  }]
+])
+const paints=new Map([
+  ['blanco',['e5ebee','dfe4e8','d9dfe4','c1cbd3','687780']],
+  ['gris',['989da2','90969b','888e93','737a81','393f47']],
+  ['azul-marino',['1a385f','122f56','102848','0a1e39','051729']]
+])
+export function buildCar(vehicle={}){
+  const spec=bodies.get(vehicle?.model)||bodies.get('cruze-ltz')
+  const onix=spec.name==='ONIX',spin=spec.name==='SPIN',prisma=spec.name==='PRISMA',old=spec.trim==='1.8'
+  const cruzeII=spec.name==='CRUZE'&&!old,ltz=spec.trim==='LTZ'
+  const [white,metal,pearl,accent,seam]=paints.get(vehicle?.color)||paints.get(modelOf(vehicle?.model)?.color)||paints.get('blanco')
+  const rawPlate=vehicle?.plate===undefined&&!vehicle?.model?'AB893QO':String(vehicle?.plate||'')
+  const plateText=cleanPlate(rawPlate)
+  const registration=validPlate(plateText)?plateText:''
   const verts=[],tris=[],rgb=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255)
   const unit=a=>{let n=Math.hypot(...a)||1;return a.map(v=>v/n)}
   const sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
-  const white='e5ebee',graphite='182830',glass='213d4c',dark='101b25',chrome='c2d1d9'
+  const graphite='182830',glass='213d4c',dark='101b25',chrome='c2d1d9'
   function vert(p,n,c,m){verts.push(...p,...n,...c,m);return verts.length/10-1}
   function face(points,c,m=0){
     let n=unit(cross(sub(points[1],points[0]),sub(points[2],points[0]))),cc=rgb(c)
@@ -54,8 +100,11 @@ export function buildCar(){
   lathe([[-.114,2.51],[-.108,2.57],[-.09,2.60],[-.023,2.60],[-.012,2.584]],'1b312f',3,undefined,112)
   lathe([[-.047,2.601],[-.03,2.602],[-.007,2.577]],'8da9a1',3,undefined,112)
   lathe([[-.012,2.587],[.001,2.568]],'3e7868',5,undefined,112)
-  // Cruze II, sedán argentino. Ejes X longitudinal, Y vertical, Z transversal. Metros.
-  const metal='dfe4e8', pearl='d9dfe4', black='09121b'
+  // Local origin of the common front clip. Centre each model on the stand
+  // after assembly, leaving the shadow disc in place.
+  const bodyStart=verts.length, nose=-2.328, rear=nose+spec.length-spec.bumper
+  const xEnd=sign=>sign<0?-2:rear
+  const black='09121b'
   const mix=(a,b,t)=>a+(b-a)*t, sq=x=>x*x, clamp=x=>Math.min(1,Math.max(0,x))
   const peak=(x,w)=>Math.exp(-sq(x/w)), blend=(u,v,t)=>u.map((x,i)=>mix(x,v[i],t))
   const curve=points=>x=>{
@@ -95,42 +144,49 @@ export function buildCar(){
   function oval(o,rx,ry,rz,c,t=0){
     panel((u,v)=>[o[0]+rx*cos(u*tau)*sin(v*pi),o[1]+ry*cos(v*pi),o[2]+rz*sin(u*tau)*sin(v*pi)],16,9,c,t)
   }
-  const axles=[-1.3555,1.3445],R=.329
+  const axles=[nose+spec.front,nose+spec.front+spec.base],R=spec.tire,arch=R+.045
+  const first=spec.roof[0][0],last=spec.roof.at(-1)[0], [windshield,rearGlass,quarter]=spec.glass
   const fender=x=>Math.min(Math.abs(x-axles[0]),Math.abs(x-axles[1]))
   const bottom=x=>{
     const dx=fender(x)
-    return dx>.374?.163:Math.max(.163,R+Math.sqrt(Math.max(0,.374*.374-dx*dx)))
+    return dx>arch?.163:Math.max(.163,R+Math.sqrt(Math.max(0,arch*arch-dx*dx)))
   }
-  const bw=curve([[-2,.831],[-1.74,.886],[-1.4,.897],[-.89,.881],[-.1,.877],[.62,.883],[1.31,.902],[1.76,.891],[2,.845]])
-  const shoulder=curve([[-2,.766],[-1.7,.829],[-1.28,.88],[-.8,.9],[.25,.943],[1.28,1.015],[1.72,1.046],[2,1.033]])
-  const crease=curve([[-2,.651],[-1.65,.732],[-1.2,.788],[.12,.866],[1.32,.949],[2,.934]])
+  const bw=curve([[-2,.831],[-1.74,.886],[axles[0],.897],[-.89,.881],[-.1,.877],[.62,.883],[axles[1],.902],[rear-.24,.891],[rear,.845]])
+  const shoulder=curve(spin?
+    [[-2,.85],[-1.64,.921],[-1.27,.946],[-.7,.969],[.4,.994],[1.3,1.01],[rear,1.031]]:
+    old?[[-2,.817],[-1.7,.856],[-1.28,.878],[-.8,.898],[.25,.928],[1.28,.991],[rear,.993]]:
+    prisma?[[-2,.78],[-1.7,.852],[-1.28,.893],[-.8,.912],[.25,.949],[1.28,1.011],[rear,1.001]]:
+    [[-2,.766],[-1.7,.829],[-1.28,.88],[-.8,.9],[.25,.943],[1.28,cruzeII?1.015:1.001],[rear,cruzeII?1.033:1.012]])
+  const crease=curve(spin?
+    [[-2,.74],[-1.59,.8],[-.85,.868],[.14,.897],[1.21,.91],[rear,.933]]:
+    [[-2,.651],[-1.65,.732],[-1.2,.788],[.12,.866],[1.32,.949],[rear,.934]])
   const width=(x,y)=>{
-    const rise=clamp((y-.16)/.16),b=shoulder(x)-y,at=crease(x)-y,arch=Math.hypot(fender(x),Math.max(0,y-R))
-    return bw(x)-.055*sq(1-rise)-.029*peak(y-.365-.113*x,.086)+.011*peak(at,.02)
-      -.019*peak(at-.074,.064)-.057*peak(b,.043)+.016*peak(arch-.389,.043)
+    const rise=clamp((y-.16)/.16),b=shoulder(x)-y,at=crease(x)-y,radial=Math.hypot(fender(x),Math.max(0,y-R))
+    return bw(x)+(spec.width-1.804)/2-.055*sq(1-rise)-.029*peak(y-.365-(spin?.026:.113)*x,.086)+.011*peak(at,.02)
+      -.019*peak(at-.074,.064)-.057*peak(b,.043)+.016*peak(radial-arch-.015,.043)
   }
   function side(s,x,y,lift=0){return [x,y,s*(width(x,y)+lift)]}
-  const roof=curve([[-1.09,.896],[-.89,1.032],[-.57,1.242],[-.29,1.36],[-.02,1.413],[.33,1.433],[.65,1.406],[.92,1.341],[1.28,1.219],[1.64,1.102],[1.875,1.049]])
-  function topWidth(x){return width(x,shoulder(x))-.247*(roof(x)-shoulder(x))-.051*peak(x-.45,1.06)}
+  const roof=curve(spec.roof)
+  function topWidth(x){return width(x,shoulder(x))-(spin?.133:.247)*(roof(x)-shoulder(x))-.051*peak(x-.45,1.06)}
   function pillar(s,x,y,push=0){
     let yy=shoulder(x),t=clamp((y-yy)/Math.max(.0001,roof(x)-yy))
     return [x,y,s*(mix(width(x,yy),topWidth(x),t)+.018*sin(t*pi)+push)]
   }
   const cab=(x,t,up=0)=>{
     const f=1-t*t
-    return [x-.106*f*(peak(x+1.09,.55)+peak(x-1.875,.62)),roof(x)+f*(.049+.004*peak(x-.05,.6))+up,topWidth(x)*t]
+    return [x-.106*f*(peak(x-first,.55)+(spin?-.66:1)*peak(x-last,.62)),roof(x)+f*(.049+.004*peak(x-.05,.6))+up,topWidth(x)*t]
   }
   function edge(end,z,y,over=0){
-    let v=Math.abs(z)/Math.max(.64,width(2*end,y)),b=clamp(v)
-    const deep=end<0?.328-.103*sq(clamp((y-.57)/.29))-.08*sq(clamp((.45-y)/.31)):.312-.055*sq(clamp((y-.64)/.39))-.105*sq(clamp((.49-y)/.32))
+    let v=Math.abs(z)/Math.max(.64,width(xEnd(end),y)),b=clamp(v)
+    const deep=end<0?.328-(old||spin?.063:.103)*sq(clamp((y-.57)/.29))-.08*sq(clamp((.45-y)/.31)):spec.bumper-.055*sq(clamp((y-.64)/.39))-.105*sq(clamp((.49-y)/.32))
     const indent=end===1?.033*peak(y-.65,.143)*peak(z,.4)
       :.032*peak(y-(.398+.45*(Math.abs(z)-.57)),.069)*peak(Math.abs(z)-.682,.134)
-    return [end*(2-indent+deep*(1-.27*sq(b)-.73*Math.pow(b,4))+over),y,z]
+    return [xEnd(end)+end*(-indent+deep*(1-.27*sq(b)-.73*Math.pow(b,4))+over),y,z]
   }
-  const onEnd=(sign,u,y)=>edge(sign,width(sign*2,y)*u,y)
-  function crossEdge(sign,t){return onEnd(sign,t,shoulder(2*sign))}
+  const onEnd=(sign,u,y)=>edge(sign,width(xEnd(sign),y)*u,y)
+  function crossEdge(sign,t){return onEnd(sign,t,shoulder(xEnd(sign)))}
   // Brightwork and sheet metal
-  block(0,.19,0,4.048,.098,1.469,.14,black)
+  block((rear-2)/2,.19,0,rear+2.048,.098,1.429,.14,black)
   for(const s of [-1,1]){
     // Align the edge of the panel with the wheel arches.
     let seg=-2
@@ -139,75 +195,92 @@ export function buildCar(){
       return side(s,x,mix(bottom(x),shoulder(x),v))
     },n,29,metal)
     for(const x of axles){
-      section(Math.ceil((x-.375-seg)*24),u=>mix(seg,x-.37401,u))
-      section(38,u=>x-.37399*cos(pi*u))
-      seg=x+.37401
+      section(Math.ceil((x-arch-seg)*24),u=>mix(seg,x-arch-.00001,u))
+      section(38,u=>x-(arch-.00001)*cos(pi*u))
+      seg=x+arch+.00001
       for(const q of [-1,1]){
-        const edge=x+q*.374
-        strip(t=>side(s,edge-.0001,.163+.17*t),t=>side(s,edge+.0001,.163+.17*t),5,1,metal)
+        const edge=x+q*arch
+        strip(t=>side(s,edge-.0001,mix(.163,R+.004,t)),t=>side(s,edge+.0001,mix(.163,R+.004,t)),5,1,metal)
       }
     }
-    section(9,u=>mix(seg,2,u))
+    section(9,u=>mix(seg,rear,u))
     for(const x of axles){
-      const arch=(t,r,p)=>{const a=pi*t,xx=x+r*cos(a),y=R+r*sin(a);return side(s,xx,y,p)}
-      strip(t=>arch(t,.369,.006),t=>arch(t,.396,.009),36,1,pearl)
-      strip(t=>arch(t,.365,.002),t=>[x+.365*cos(pi*t),R+.365*sin(pi*t),s*.708],36,2,'263036',0)
+      const flare=(t,r,p)=>{const a=pi*t,xx=x+r*cos(a),y=R+r*sin(a);return side(s,xx,y,p)}
+      strip(t=>flare(t,arch-.005,.006),t=>flare(t,arch+.022,.009),36,1,pearl)
+      strip(t=>flare(t,arch-.009,.002),t=>[x+(arch-.009)*cos(pi*t),R+(arch-.009)*sin(pi*t),s*.666],36,2,'263036',0)
       for(const q of [-1,1]){
-        const sx=x+.373*q
-        strip(t=>side(s,sx,.16+.176*t),t=>[sx,.16+.176*t,s*.691],6,1,dark,0)
+        const sx=x+(arch-.001)*q
+        strip(t=>side(s,sx,mix(.16,R,t)),t=>[sx,mix(.16,R,t),s*.671],6,1,dark,0)
       }
-      lathe([[-.02,.371],[.02,.371]],'060e15',0,(a,b,z)=>[x+a,R-z,s*(.657+b)],36)
+      lathe([[-.02,arch-.003],[.02,arch-.003]],'060e15',0,(a,b,z)=>[x+a,R-z,s*(.657+b)],36)
     }
-    panel((a,b)=>{const x=mix(-1.09,1.875,a);return pillar(s,x,mix(shoulder(x),roof(x),b))},53,8,metal)
-    line(t=>{let x=mix(-1.89,1.925,t);return side(s,x,crease(x)-.021,.001)},44,.0055,'c1cbd3')
-    line(t=>{let x=mix(-.948,.971,t);return side(s,x,.293+.106*x,.005)},23,.007,'ccd5d9',1)
-    strip(t=>side(s,mix(-.98,.969,t),.178,.008),t=>side(s,mix(-.98,.969,t),.16,.001),12,1,'566570')
-    const belt=x=>shoulder(x)+.018+.042*sq(clamp((x-.82)/.72))
+    panel((a,b)=>{const x=mix(first,last,a);return pillar(s,x,mix(shoulder(x),roof(x),b))},53,8,metal)
+    const sill=t=>mix(axles[0]+arch,axles[1]-arch,t)
+    line(t=>{let x=mix(-1.89,rear-.075,t);return side(s,x,crease(x)-.021,.001)},44,.0055,accent)
+    line(t=>{let x=sill(t);return side(s,x,.293+(spin?.019:.106)*x,.005)},23,.007,pearl,1)
+    strip(t=>side(s,sill(t),.178,.008),t=>side(s,sill(t),.16,.001),12,1,'566570')
+    const belt=x=>shoulder(x)+.018+(spin?.015:prisma?.081:.042)*sq(clamp((x-(prisma?.61:.82))/.72))
     const upper=x=>roof(x)-.036
     const sideGlass=(x,s,t,p=.008)=>pillar(s,x,mix(belt(x),Math.max(upper(x),belt(x)+.004),t),p)
     const glassBand=(lo,hi,paint,style=2,thick=.008)=>{
       panel((u,v)=>sideGlass(mix(lo(v),hi(v),u),s,v,thick),19,7,paint,style)
     }
-    const left=t=>-.963+.175*sq(t),right=t=>1.491-.286*t*t
+    const left=t=>first+.127+.175*sq(t),right=t=>quarter-(spin?.123:old?.211:prisma?.18:.286)*t*t
+    const divider=spin?.02:prisma?.049:onix?.09:.187
+    const rearPillar=spin?1.078:quarter-.368
     glassBand(left,right,black,0,.004)
-    glassBand(t=>left(t)+.024,t=>-.794+.077*t,glass)
-    glassBand(t=>-.771+.087*t,t=>.139+.051*t,glass)
-    glassBand(t=>.235+.054*t,t=>1.123-.207*t,glass)
-    glassBand(t=>1.17-.209*t,t=>right(t)-.017,glass)
+    if(cruzeII||spin){
+      glassBand(t=>left(t)+.024,t=>first+.296+.077*t,glass)
+      glassBand(t=>first+.319+.087*t,t=>divider-.048+.051*t,glass)
+    }else glassBand(t=>left(t)+.024,t=>divider-.048+.051*t,glass)
+    if(prisma||old){
+      glassBand(t=>divider+.048+.054*t,t=>right(t)-.022,glass)
+    }else{
+      glassBand(t=>divider+.048+.054*t,t=>rearPillar-(spin?.029:.207)*t,glass)
+      glassBand(t=>rearPillar+.049-(spin?.03:.209)*t,t=>right(t)-.017,glass)
+    }
+    const trim=ltz||old?chrome:'161f26'
     for(const h of [0,1]){
       const ledge=t=>sideGlass(mix(left(h),right(h),t),s,h,.013)
       line(ledge,37,.014,'273640')
-      line(t=>{let [a,b,c]=ledge(t);return [a,b+(h?.009:-.009),c+s*.007]},37,.008,'eef7fd',1)
+      line(t=>{let [a,b,c]=ledge(t);return [a,b+(h?.009:-.009),c+s*.007]},37,.008,trim,1)
     }
-    for(const end of [left,right])line(t=>sideGlass(end(t),s,t,.017),9,.009,chrome,1)
+    for(const end of [left,right])line(t=>sideGlass(end(t),s,t,.017),9,.009,trim,1)
+    const leading=first+.159,trailing=axles[1]-.07
     const seams=[
-      [[.17,-.924],[.47,-.94],[.68,-.91],[.88,-.958]],
-      [[.17,.167],[.54,.17],[.78,.177],[.944,.193]],
-      [[.51,1.014],[.705,1.125],[.87,1.25],[1.012,1.295]]
+      [[.17,axles[0]+arch+.046],[.47,leading],[.68,leading+.021],[shoulder(leading),leading-.03]],
+      [[.17,divider-.02],[.54,divider-.017],[.78,divider-.01],[shoulder(divider),divider+.006]],
+      [[.51,trailing-.26],[.705,trailing-.149],[.87,trailing-.024],[shoulder(trailing),trailing+.021]]
     ]
     for(const p of seams){
       let F=curve(p)
-      line(t=>{let y=mix(p[0][0],p.at(-1)[0],t),x=F(y);return side(s,x,y,.004)},19,.0058,'6b7b87')
+      line(t=>{let y=mix(p[0][0],p.at(-1)[0],t),x=F(y);return side(s,x,y,.004)},19,.0058,seam)
     }
-    for(let x of [-.057,1.044]){
+    for(let x of [divider-.244,trailing-.225]){
       let y=crease(x)-.039,z=s*(width(x,y)+.008)
       oval([x,y,z],.102,.028,.014,'687881',1)
-      oval([x,y+.006,z+s*.014],.092,.016,.016,'e4e9eb',1)
+      oval([x,y+.006,z+s*.014],.092,.016,.016,ltz?chrome:white,1)
     }
-    const mx=-.749,my=.982
-    beam([mx-.08,.955,.806*s],[mx,.97,.96*s],.03,dark)
-    oval([mx,my-.01,s*.94],.098,.049,.092,dark)
-    oval([mx-.017,my+.021,s*.943],.095,.048,.088,white,1)
-    oval([mx+.065,my+.004,s*.937],.018,.038,.079,glass,2)
-    line(t=>[mx-.108+.061*t,my-.001,s*(.924+.09*t)],5,.006,'dce9ec',4)
+    if(spin){
+      strip(t=>side(s,sill(t),.363+.015*t,.012),t=>side(s,sill(t),.421+.018*t,.011),26,3,'172730',0)
+      line(t=>side(s,sill(t),.417+.018*t,.018),26,.006,accent,1)
+    }
+    const mx=first+.341,my=shoulder(mx)+.08,mz=spin?.884:prisma?.889:.94
+    beam([mx-.08,my-.027,(mz-.16)*s],[mx,my-.012,mz*s],.03,dark)
+    oval([mx,my-.01,s*mz],.098,.049,.092,dark)
+    oval([mx-.017,my+.021,s*(mz+.003)],.095,.048,.088,white,1)
+    oval([mx+.065,my+.004,s*(mz-.003)],.018,.038,.079,glass,2)
+    line(t=>[mx-.108+.061*t,my-.001,s*(mz-.016+.09*t)],5,.006,'dce9ec',4)
   }
-  panel((u,v)=>cab(mix(-1.09,1.875,u),v*2-1),55,16,white)
+  panel((u,v)=>cab(mix(first,last,u),v*2-1),55,16,white)
   for(const isRear of [false,true]){
     const windowCurve=(q,w,height)=>{
       const t=(q*2-1)*(.948-.013*w)
-      const lo=isRear?.817+.049*t*t:-1.07+.029*t*t
-      const hi=isRear?1.817-.055*t*t:-.36-.026*t*t
-      return cab(mix(lo,hi,w),t,height)
+      const lo=isRear?rearGlass+(spin?.012:.049)*t*t:first+.02+.029*t*t
+      const hi=isRear?last-(spin?.019:.058)-.035*t*t:windshield-.026*t*t
+      const p=cab(mix(lo,hi,w),t,height)
+      if(isRear&&spin)p[0]+=height
+      return p
     }
     panel((q,w)=>windowCurve(q,w,.009),18,15,glass,2)
     for(let a of [0,1]){
@@ -215,11 +288,19 @@ export function buildCar(){
       line(t=>windowCurve(a,t,.012),18,.013,graphite)
     }
   }
-  for(const s of [-1,1])line(t=>cab(mix(-.308,.788,t),s*.90,.006),20,.006,'8b989e')
+  for(const s of [-1,1]){
+    line(t=>cab(mix(windshield+.052,rearGlass-.029,t),s*.90,.006),20,.006,seam)
+    if(spin){
+      const rail=t=>cab(mix(-.344,1.497,t),s*.811,.037+.045*sin(pi*t))
+      line(rail,25,.023,'222c35')
+      line(t=>{const p=rail(t);p[1]+=.018;return p},25,.009,chrome,1)
+      for(const t of [0,.51,1]){const [x,y,z]=rail(t);beam([x,y-.083,z],[x,y,z],.029,dark)}
+    }
+  }
   for(const end of [-1,1]){
-    panel((a,b)=>onEnd(end,2*a-1,mix(.163,shoulder(2*end),b)),36,20,pearl)
+    panel((a,b)=>onEnd(end,2*a-1,mix(.163,shoulder(xEnd(end)),b)),36,20,pearl)
     const lid=(s,t)=>{
-      const p=blend(crossEdge(end,s),cab(end<0?-1.09:1.875,s),t)
+      const p=blend(crossEdge(end,s),cab(end<0?first:last,s),t)
       p[1]+=sin(t*pi)*(end<0?.032:.022)+(1-s*s)*(1-t)*.016*t
       if(end<0)p[1]+=.024*peak(Math.abs(s)-(.615+.175*t),.065)*sin(pi*t)
       else p[1]+=.023*sin(t*pi*1.3)*(1-t)
@@ -229,9 +310,9 @@ export function buildCar(){
     for(let sign of [-1,1]){
       // Bridge the edge of the hood and the tops of both front fenders.
       strip(t=>lid(sign,t),t=>{let x=lid(sign,t)[0];return side(sign,x,shoulder(x))},28,4,metal)
-      line(t=>lid(sign*(end<0?.77+.18*t:.683),t),20,.0046,'6b7882')
+      line(t=>lid(sign*(end<0?.77+.18*t:.683),t),20,.0046,seam)
     }
-    line(t=>{const k=2*t-1;return crossEdge(end,k*.9)},24,.006,'7b8489')
+    line(t=>{const k=2*t-1;return crossEdge(end,k*.9)},24,.006,seam)
   }
   // Curved front and rear inserts follow the sheet metal.
   function fascia(sign,rows,c,mat=0,push=.007){
@@ -241,25 +322,43 @@ export function buildCar(){
     panel(surface,30,Math.max(rows.length*2,9),c,mat)
     return surface
   }
-  // The 2017 LTZ has two separate grilles above the low bumper slot.
-  const mouth=fascia(-1,[[.292,.415],[.305,.47],[.478,.59],[.505,.58],[.545,.487],[.557,.425]],'080f16')
-  const topGrill=fascia(-1,[[.595,.356],[.613,.394],[.696,.465],[.716,.49]],'111922',0,.01)
+  // Distinct bumper openings: tall crossbar on Cruze I, broad lower intake
+  // and dark upper bar on Onix Plus, upright two-piece grille on Spin.
+  const lower=old?[[.264,.282],[.278,.349],[.51,.458],[.556,.466],[.571,.445]]:
+    onix?[[.209,.536],[.252,.599],[.445,.64],[.533,.596],[.586,.427]]:
+    spin?[[.251,.349],[.304,.433],[.525,.533],[.602,.491],[.633,.442]]:
+    prisma?[[.214,.371],[.237,.419],[.468,.561],[.531,.52],[.578,.401]]:
+    [[.292,.415],[.305,.47],[.478,.59],[.505,.58],[.545,.487],[.557,.425]]
+  const upper=old?[[.644,.443],[.655,.458],[.722,.466],[.741,.435]]:
+    onix?[[.587,.423],[.599,.474],[.693,.51],[.717,.548]]:
+    spin?[[.666,.429],[.681,.462],[.732,.505],[.766,.522]]:
+    prisma?[[.619,.384],[.644,.422],[.68,.491],[.699,.516]]:
+    [[.595,.356],[.613,.394],[.696,.465],[.716,.49]]
+  const mouth=fascia(-1,lower,'080f16')
+  const topGrill=fascia(-1,upper,'111922',0,.01)
   for(const f of [mouth,topGrill])for(const s of [0,1]){
-    line(t=>f(s,t),16,.012,chrome,1);line(t=>f(t,s),22,.011,chrome,1)
+    const outline=onix?'242d34':prisma&&f===mouth?'35404a':chrome
+    line(t=>f(s,t),16,.012,outline,1);line(t=>f(t,s),22,.011,outline,1)
   }
-  for(const [y,half] of [[.326,.468],[.383,.51],[.441,.549],[.496,.559],[.636,.405],[.68,.435]]){
-    line(t=>edge(-1,(2*t-1)*half,y,.016),27,.008,'54606a',1)
-    for(let i=-5;i<5;i++){
-      const start=i*half/5
-      line(t=>edge(-1,start+t*.051,y-.025+.023*t,.015),2,.0036,'293540')
+  for(const rows of [lower,upper]){
+    const lip=curve(rows)
+    const step=onix?.052:.058
+    for(let y=rows[0][0]+.029;y<rows.at(-1)[0]-.014;y+=step){
+      const half=lip(y)-.018
+      line(t=>edge(-1,(2*t-1)*half,y,.019),27,onix?.013:.008,onix?'44505a':'54606a',1)
+      if(cruzeII||old)for(let i=-5;i<5;i++){
+        const start=i*half/5
+        line(t=>edge(-1,start+t*.051,y-.025+.023*t,.015),2,.0036,'293540')
+      }
     }
   }
-  fascia(-1,[[.191,.598],[.226,.559],[.244,.456]],'0b141c',0,.011)
+  if(onix)line(t=>edge(-1,(t*2-1)*.56,.594+.048*sq(t*2-1),.034),29,.017,chrome,1)
+  if(cruzeII||old||spin)fascia(-1,[[.191,.598],[.226,.559],[.244,.456]],'0b141c',0,.011)
   line(t=>edge(-1,(2*t-1)*.612,.171,.016),28,.012,pearl,1)
   // The rear recess and chrome strip run between the inboard lamps.
-  fascia(1,[[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]],'afbbc4',1,.006)
+  fascia(1,[[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]],accent,1,.006)
   line(t=>edge(1,(t*2-1)*.434,.807+.01*sq(2*t-1),.026),26,.019,'43525c')
-  line(t=>edge(1,(t*2-1)*.434,.813+.01*sq(2*t-1),.041),26,.012,'e2edf3',4)
+  line(t=>edge(1,(t*2-1)*.434,.813+.01*sq(2*t-1),.041),26,.012,old||ltz?'e2edf3':pearl,1)
   for(const sign of [-1,1]){
     const slot=curve([[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]])
     line(t=>{const y=.522+t*.28;return edge(1,sign*slot(y),y,.015)},14,.007,'84909a')
@@ -271,7 +370,7 @@ export function buildCar(){
       face([pt(-.345,.309),pt(.345,.309),pt(.345,-.309),pt(-.345,-.309)],c,m)
     }
   }
-  bow(-1,.626,.112,.036);bow(1,.876,.112,.029)
+  bow(-1,spin?.651:onix?.608:prisma?.598:old?.609:.626,onix?.128:.112,.048);bow(1,.876,.112,.029)
   // Flat, double-sided lettering follows the model through a full turn. The
   // local horizontal axis reverses with the car so both plates read left to right.
   const strokes={
@@ -280,7 +379,12 @@ export function buildCar(){
     N:'09005950', O:'104051584919080110', P:'09004051544404', R:'09004051544404 2459',
     T:'0050 2029', U:'000819495850', Z:'00500959',
     '8':'104051534414030110 144455584919080514',
-    '9':'5444140301104051584909', '3':'005024445558491908', Q:'104051584919080110 3659'
+    '9':'5444140301104051584909', '3':'005024445558491908', Q:'104051584919080110 3659',
+    D:'09003051573909', F:'090050 0444', H:'0009 5059 0454', J:'5058190807',
+    K:'0009 500559', M:'0900245059', S:'514010010314445558491908', V:'002950',
+    W:'0019253950', X:'0059 5009', Y:'002450 2429', '.':'2829',
+    '0':'104051584919080110', '1':'022029 0949', '2':'0110405153080959',
+    '4':'39300656', '5':'500004445558491908', '6':'5140100108194958554404', '7':'005019'
   }
   // Paths are pairs of single-digit x,y coordinates on a 5 x 9 grid.
   function lettering(at,text,advance,height,weight,paint,kind=4,centers){
@@ -304,15 +408,21 @@ export function buildCar(){
     })
   }
   function plate(sign,y){
-    const x=sign*(sign<0?2.377:2.327)
+    const x=sign<0?nose-.049:rear+spec.bumper+.015
     block(x-sign*.024,y,0,.049,.155,.479,.011,'0c151d')
     const pos=(a,b,d=.004)=>[x+sign*d,y+b,-sign*a]
     function rect(l,b,r,t,d,color){
       face([pos(l,b,d),pos(r,b,d),pos(r,t,d),pos(l,t,d)],color,4)
     }
+    if(registration.length===6){
+      rect(-.233,-.071,.233,.071,.001,'e0e4e5')
+      rect(-.189,-.071,.189,.071,.002,'0a1117')
+      lettering((u,v)=>pos(u,v),registration,0,.085,.012,'f8faf9',4,[-.149,-.095,-.041,.041,.095,.149])
+      return
+    }
     rect(-.233,-.071,.233,.071,.001,'f8faf9')
     rect(-.233,.036,.233,.071,.002,'0756a6')
-    lettering((u,v)=>pos(u,v-.017),'AB893QO',0,.069,.0105,'0a1117',4,[-.189,-.135,-.055,0,.055,.135,.189])
+    lettering((u,v)=>pos(u,v-.017),registration,0,.069,.0105,'0a1117',4,[-.189,-.135,-.055,0,.055,.135,.189])
     lettering((u,v)=>pos(u,v+.053),'REPUBLICA ARGENTINA',.012,.016,.0026,'ffffff')
     rect(.189,.043,.222,.065,.004,'89ceff')
     rect(.189,.050,.222,.058,.005,'ffffff')
@@ -321,50 +431,73 @@ export function buildCar(){
       rect(a-.002,b-.002,a+.002,b+.002,.004,'ffffff')
     rect(-.219,.04,-.184,.042,.004,'ffffff')
   }
-  plate(-1,.419);plate(1,.686)
+  plate(-1,onix?.38:spin?.451:.419);plate(1,.686)
   const lightStrip='f2fbff'
   for(const s of [-1,1]){
     // A single swept lens from the grille to the front quarter panel.
-    const top=curve([[0,.708],[.36,.721],[.76,.764],[1,.826]])
-    const base=curve([[0,.617],[.24,.572],[.62,.597],[.79,.643],[1,.826]])
+    const top=curve(old?[[0,.729],[.4,.745],[.78,.808],[1,.846]]:
+      spin?[[0,.747],[.38,.779],[.769,.84],[1,.909]]:
+      onix?[[0,.677],[.41,.714],[.78,.753],[1,.821]]:
+      prisma?[[0,.694],[.41,.713],[.78,.762],[1,.837]]:
+      [[0,.708],[.36,.721],[.76,.764],[1,.826]])
+    const base=curve(old?[[0,.557],[.29,.532],[.58,.543],[.78,.638],[1,.846]]:
+      spin?[[0,.676],[.31,.632],[.64,.648],[.78,.683],[1,.909]]:
+      onix?[[0,.63],[.28,.606],[.62,.628],[.78,.671],[1,.821]]:
+      prisma?[[0,.619],[.29,.583],[.59,.596],[.78,.629],[1,.837]]:
+      [[0,.617],[.24,.572],[.62,.597],[.79,.643],[1,.826]])
     const head=(u,v,d=.014)=>{
       const y=mix(base(u),top(u),v)
-      if (u<=.78) return onLamp(.372+.092*v,u/.78)
-      const x=-2+.34*(u-.78)/.22
+      if (u<=.78) return onLamp(old?.461+.013*v:cruzeII?.372+.092*v:.416+.084*v,u/.78)
+      const x=-2+(old?.456:spin?.382:.34)*(u-.78)/.22
       return side(s,x,y,d)
       function onLamp(lo,t) {
         return edge(-1,s*mix(lo,width(-2,y),t),y,d*(1-t**6)).map((n,i)=>i===2?n+s*d*t**6:n)
       }
     }
     panel((u,v)=>head(u,v),32,6,'151e29',0)
-    panel((u,v)=>head(.034+.914*u,.12+.76*v,.022),24,4,'677681',1)
+    panel((u,v)=>head(.034+.914*u,.12+.76*v,.022),24,4,old||spin||prisma?'adb9c3':'7e8c98',1)
     line(t=>head(t,.94,.027),32,.008,'152332')
     line(t=>head(.032+.85*t,.82,.028),24,.0075,'eef6ff',1)
-    for(const [u,r] of [[.173,.046],[.475,.059]]){
+    for(const [u,r] of [[.173,onix?.029:.046],[.475,old?.079:onix?.041:.059]]){
       const cp=head(u,.54,.027)
-      oval(cp,.023,r,r,'19212d')
-      oval([cp[0]-.015,cp[1],cp[2]],.017,r*.70,r*.72,u<.2?'dae3e5':'728294',1)
-      oval([cp[0]-.029,cp[1]+.002,cp[2]],.012,r*.49,r*.49,u<.2?'b7c1cb':'192836')
+      oval(cp,.023,r,r,ltz||onix?'19212d':'697887')
+      oval([cp[0]-.015,cp[1],cp[2]],.017,r*.84,r*.83,u<.2||!ltz?'dae3e5':'728294',1)
+      oval([cp[0]-.029,cp[1]+.002,cp[2]],.012,r*.49,r*.49,u<.2?'b7c1cb':'34414e')
       oval([cp[0]-.04,cp[1]+.013,cp[2]],.006,.009,.013,lightStrip,4)
     }
-    line(t=>head(.331+.391*t,.153+.33*sq(Math.max(0,1-5*t))+.25*Math.pow(t,6),.062),21,.011,lightStrip,4)
-    line(t=>head(.69+.251*t,.42,.026),12,.006,'dce6f3',4)
+    if(ltz||onix)line(t=>head(.331+.391*t,.153+.33*sq(Math.max(0,1-5*t))+.25*Math.pow(t,6),.062),21,.011,lightStrip,4)
+    line(t=>head(.69+.251*t,.42,.026),12,.006,old?'ffba65':'dce6f3',4)
     // Deep fog-light pockets, bright horizontal lip and lower air dam.
-    const fog=(u,v,d=.014)=>edge(-1,s*mix(.492+.052*v,.81-.039*v,u),
-      .201+.031*u+.165*v-.06*v*sq(1-u),d)
+    const fog=(u,v,d=.014)=>edge(-1,s*mix(onix?.643+.01*v:old?.537-.023*v:.492+.052*v,.793-.032*v,u),
+      .201+.031*u+(onix?.294:old?.213:.165)*v-.06*v*sq(1-u),d)
     panel((u,v)=>fog(u,v),13,5,'101921',0)
-    panel((u,v)=>fog(u*.62,.18+.63*(1-u)*v,.022),10,3,'d9e2e9',1)
-    line(t=>fog(.84*t,.155+.045*t,.031),14,.011,chrome,1)
-    const cp=fog(.706,.616,.015)
-    oval(cp,.016,.042,.036,'b7c5cd',1)
-    oval([cp[0]-.008,cp[1],cp[2]],.015,.036,.032,'111c25')
-    strip(t=>edge(-1,s*(.533+.23*t),.381+.119*t,.005),t=>edge(-1,s*(.544+.223*t),.393+.113*t,.008),14,2,'bbc4cb',1)
+    if(onix){
+      line(t=>fog(.74-.18*t,.135+.726*t,.023),15,.009,'65757f',1)
+      for(const h of [.22,.33,.44])line(t=>fog(.36*t+.085,h,.021),5,.006,'3e4a54')
+    }else{
+      if(ltz)panel((u,v)=>fog(u*.62,.18+.63*(1-u)*v,.022),10,3,'d9e2e9',1)
+      line(t=>fog(.84*t,.155+.045*t,.031),14,.011,old||ltz?chrome:accent,1)
+      if(!spin&&!prisma){
+        const cp=fog(.706,.616,.015)
+        oval(cp,.016,.042,.036,'b7c5cd',1)
+        oval([cp[0]-.008,cp[1],cp[2]],.015,.036,.032,'111c25')
+      }
+      if(!old)strip(t=>edge(-1,s*(.533+.23*t),.381+.119*t,.005),t=>edge(-1,s*(.544+.223*t),.393+.113*t,.008),14,2,accent,1)
+    }
     // Trapezoidal split tail lamps, with white insets on both sides of the lid seam.
-    const tailTop=curve([[0,.817],[.30,.86],[.67,.934],[1,.905]])
-    const tailBase=curve([[0,.817],[.21,.695],[.37,.681],[.68,.693],[1,.741]])
+    const tailTop=curve(old?[[0,.773],[.38,.868],[.69,.884],[1,.888]]:
+      spin?[[0,.825],[.44,.92],[.72,.978],[1,.951]]:
+      onix?[[0,.82],[.42,.898],[.73,.934],[1,.94]]:
+      prisma?[[0,.842],[.44,.92],[.76,.949],[1,.942]]:
+      [[0,.817],[.30,.86],[.67,.934],[1,.905]])
+    const tailBase=curve(old?[[0,.773],[.23,.708],[.39,.61],[.65,.625],[1,.72]]:
+      spin?[[0,.825],[.235,.744],[.55,.73],[.78,.665],[1,.698]]:
+      onix?[[0,.82],[.37,.756],[.66,.693],[1,.799]]:
+      prisma?[[0,.842],[.38,.734],[.68,.673],[1,.726]]:
+      [[0,.817],[.21,.695],[.37,.681],[.68,.693],[1,.741]])
     const tail=(u,v,d=.015)=>{
       const y=mix(tailBase(u),tailTop(u),v)
-      const z=mix(.406,width(2,y),u)
+      const z=mix(onix?.302:spin?.326:.406,width(rear,y),u)
       const p=edge(1,s*z,y,d*(1-u**6))
       p[2]+=s*d*u**6
       return p
@@ -373,51 +506,73 @@ export function buildCar(){
     panel((u,v)=>tail(.03+.961*u,.09+.85*v,.022),23,4,'c61827',0)
     line(t=>tail(.024+.939*t,.85,.036),21,.012,'ff4e44',4)
     line(t=>tail(.093+.79*t,.129,.033),18,.011,'ef3530',4)
-    for(const [start,end] of [[.125,.454],[.578,.867]]){
+    for(const [start,end] of old?[[.26,.53]]:onix?[[.21,.78]]:[[.125,.454],[.578,.867]]){
       const inset=(u,v)=>tail(mix(start+.074*(1-v),end-.048*(1-v),u),.29+v*(.36-.116*u),.035)
       panel(inset,13,3,'efe8db',1)
       line(t=>inset(t,.05),9,.006,'fbe5db',4)
     }
+    if(old)for(const pos of [.418,.705]){
+      const ring=(t,r)=>tail(pos+.111*cos(t*tau)*r,.503+.316*sin(t*tau)*r,.044)
+      panel((t,r)=>ring(t,r),20,3,'ce2830')
+      line(t=>ring(t,1),23,.009,'ff4234',4)
+    }
     line(t=>tail(.49+.057*t,t,.045),8,.006,'43121d')
     const wrap=(t,v,offset=.006)=>{
-      const x=1.703+.297*t
-      return side(s,x,.906+.026*t*(1-t)-(1-v)*.164*t,offset)
+      const x=rear-(spin?.398:prisma?.23:.297)*(1-t)
+      return side(s,x,tailTop(1)+.026*t*(1-t)-(1-v)*(tailTop(1)-tailBase(1))*t,offset)
     }
     panel((u,v)=>wrap(u,v,.006),14,5,'ad1524',0)
     line(t=>wrap(t,.79,.012),14,.009,'fc383b',4)
     panel((u,v)=>wrap(.65+.35*u,.33+.25*v,.013),6,2,'eaebde',1)
     line(t=>edge(1,s*(.603+.209*t),.349+.03*t,.015),14,.016,'b01421',4)
     line(t=>edge(1,s*(.578+.228*t),.326+.03*t,.016),12,.005,chrome,1)
-    const trunk=curve([[.454,.352],[.47,.493],[.531,.603],[.693,.635]])
-    line(t=>{const y=.454+.239*t;return edge(1,s*trunk(y),y,.015)},15,.006,'33424d')
+    const trunk=curve(spin?[[.454,.352],[.47,.572],[.531,.664],[.693,.666]]:[[.454,.352],[.47,.493],[.531,.603],[.693,.635]])
+    line(t=>{const y=.454+.239*t;return edge(1,s*trunk(y),y,.015)},15,.006,seam)
     line(t=>edge(1,s*.352*t,.454,.015),11,.006,'33424d')
-    for(const z of [.35,.734])oval(edge(1,s*z,.389,.007),.006,.011,.01,'71808a')
+    if(ltz)for(const z of [.35,.734])oval(edge(1,s*z,.389,.007),.006,.011,.01,'71808a')
   }
-  lettering((u,v)=>edge(1,.367-u,.893+v,.028),'CRUZE',.035,.031,.0051,'5b6974',4)
-  lettering((u,v)=>edge(1,-.368-u,.893+v,.028),'LTZ',.032,.031,.0051,'5b6974',4)
+  const badge=spin||onix?.277:.367
+  lettering((u,v)=>edge(1,badge-u,.893+v,.028),spec.name,.035,.031,.0051,chrome,1)
+  lettering((u,v)=>edge(1,-badge-u,.893+v,.028),spec.trim,.032,.031,.0051,chrome,1)
   // Whip antenna and the high brake light at the top of the rear window.
-  oval([.682,1.453,0],.068,.024,.044,'121d24')
-  beam([.689,1.46,0],[.802,1.68,0],.006,'111920')
-  line(t=>cab(.858,(t-.5)*.6,.019),12,.009,'982227')
-  line(t=>side(1,1.48+.096*cos(t*tau),.855+.087*sin(t*tau),.005),20,.004,'8a959c')
+  const [ax,ay]=cab(rearGlass-.135,0,.005)
+  oval([ax,ay,0],.068,.024,.044,'121d24')
+  beam([ax,ay,0],[ax+.113,ay+.196,0],.006,'111920')
+  if(spin){
+    // Full-height tailgate, spoiler and rear wiper.
+    block(1.628,1.546,0,.195,.039,1.238,.025,white,1)
+    beam([1.72,1.541,-.194],[1.72,1.541,.194],.016,'cc1e22',4)
+    beam([1.887,1.142,.184],[1.87,1.179,-.365],.011,black)
+    oval([1.885,1.14,.177],.027,.022,.027,dark)
+  }else line(t=>cab(rearGlass+.041,(t-.5)*.6,.019),12,.009,'982227')
+  line(t=>side(1,axles[1]+.135+.096*cos(t*tau),.855+.087*sin(t*tau),.005),20,.004,seam)
   fascia(1,[[.167,.683],[.197,.644],[.227,.56]],'465159')
   for(const x of axles)for(let s of [-1,1]){
-    let z=x<0?.766:.775
-    const W=(a,b,c)=>[x+a,R-c,s*(z+b)]
+    const z=(x<0?.766:.775)+(spec.width-1.804)/2
+    const W=(a,b,c)=>[x+a*R/.329,R-c*R/.329,s*(z+b)]
     lathe([[-.109,.229],[-.105,.288],[-.082,.32],[-.067,.327],[.062,.328],[.093,.317],[.113,.29],[.118,.249],[.115,.222]],'191f27',0,W,50)
     lathe([[.113,.226],[.121,.224],[.123,.207]],'848f96',1,W,42)
     lathe([[.123,.208],[.125,.204]],'151c25',0,W,42)
     lathe([[.126,.163],[.128,.161]],'686f74',0,W,36)
     lathe([[.129,.111],[.131,.109]],'343e42',0,W,32)
-    for(let k=0;k<5;k++){
-      let A=tau*k/5+.23
+    for(let k=0;k<spec.rim;k++){
+      let A=tau*k/spec.rim+.23
       function radial(a,r,d=.143){return W(r*cos(a),d,r*sin(a))}
-      for(const q of [-1,1]){
+      if(ltz)for(const q of [-1,1]){
         let pts=[radial(A+q*.07,.05),radial(A+q*.094,.214),radial(A+q*.36,.214),radial(A+q*.49,.058)]
         face(pts,'707982',1)
         face([pts[1],pts[2],radial(A+q*.246,.197,.154),radial(A+q*.103,.128,.149)],'b1babe',1)
         face([pts[0],pts[1],radial(A+q*.103,.129,.151)],'d5d9dc',1)
         face([pts[1],pts[0],radial(A+q*.06,.049,.135),radial(A+q*.244,.212,.135)],'869497',1)
+      }else{
+        const tip=old?.17:spin?.227:prisma?.142:.116
+        const sweep=onix?.144:prisma?.086:0
+        const lo=radial(A-.31,.052),hi=radial(A+.31,.052)
+        const l=radial(A+sweep-tip,.212),h=radial(A+sweep+tip,.212)
+        const mid=radial(A,.049,.158),end=radial(A+sweep,.211,.155)
+        face([lo,l,end,mid],'f2f5f8',1)
+        face([mid,end,h,hi],spin?'bdc8d0':'a3aeb7',1)
+        if(!old)face([lo,l,radial(A+sweep-tip-.06,.206,.127),radial(A-.37,.06,.13)],'525a60',1)
       }
       let v=radial(A,.054,.158);oval(v,.009,.009,.006,graphite)
     }
@@ -426,16 +581,21 @@ export function buildCar(){
     face([W(-.024,.162,.008),W(.022,.162,.008),W(.024,.162,-.008),W(-.024,.162,-.008)],'edba45',4)
   }
   if(verts.length/10>65535)throw Error('La malla excede el límite del índice de 16 bits')
+  for(let j=bodyStart;j<verts.length;j+=10)verts[j]-=nose+spec.length/2
   return {vertices:new Float32Array(verts),indices:new Uint16Array(tris)}
 }
 
 // Mount after the first paint. Geometry and shaders stay local to the device.
-export function mountCruze(stage, reduce, signal) {
+export function mountCruze(stage, reduce, signal, vehicle={}) {
   let screen = stage.querySelector('canvas')
   const listen = (target, name, handler) => target.addEventListener(name, handler, {signal})
   let running = !reduce.matches, suspended = false, visible = true
   let angle = 0, clock = 0, drag = null, spin = null, moved = false
-  let frame = 0, previous = 0, draw, observer
+  let frame = 0, previous = 0, draw, observer, context
+  function release(){
+    context?.getExtension?.('WEBGL_lose_context')?.loseContext()
+    context=null
+  }
   function redraw() {
     if (!draw || signal.aborted || suspended || !visible || !stage.clientWidth) return
     draw(angle-.872+.145*sin(clock*.51), .215+.02*sin(clock*.45), 0)
@@ -480,7 +640,8 @@ export function mountCruze(stage, reduce, signal) {
       const other=screen.cloneNode()
       screen.replaceWith(other)
       screen=other
-      draw=simple(buildCar())
+      release()
+      draw=simple(buildCar(vehicle))
     }
   }
   start()
@@ -490,7 +651,7 @@ export function mountCruze(stage, reduce, signal) {
     observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake()})
     observer.observe(stage)
   }
-  listen(screen,'webglcontextlost',event=>{event.preventDefault();draw=null})
+  listen(screen,'webglcontextlost',event=>{event.preventDefault();draw=null;context=null})
   listen(screen,'webglcontextrestored',()=>{start();fit();wake()})
   listen(stage,'pointerdown',e=>{
     if(!e.isPrimary)return
@@ -523,13 +684,15 @@ export function mountCruze(stage, reduce, signal) {
       size.disconnect()
       observer?.disconnect()
       screen.replaceWith(screen.cloneNode())
+      release()
       draw=null
     }
   }
 
 function driver(){
-  let geo=buildCar(),gl=screen.getContext('webgl',{alpha:true,antialias:true,powerPreference:'low-power',preserveDrawingBuffer:false})
+  const geo=buildCar(vehicle),gl=screen.getContext('webgl',{alpha:true,antialias:true,powerPreference:'low-power',preserveDrawingBuffer:false})
   if(!gl)return simple(geo)
+  context=gl
   const pg=gl.createProgram()
   function compile(type,src){
     const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh)
