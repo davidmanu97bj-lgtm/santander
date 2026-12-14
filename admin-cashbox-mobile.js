@@ -224,20 +224,30 @@ export function reviewFiles(closure,items){
 export function openClosureReview({driver,closure,decision,call,current,mount}){
   if(!current()||driver.uid!==closure.driverUid||!cycle(closure))return null;
   const cycleId=cycle(closure),reviewVersion=closure.reviewVersion||0;
+  const canReview=pending(closure)&&closure.remitted>0;
   const modal=document.createElement('dialog');
-  modal.className='mc-dialog';
+  modal.className='mc-dialog mc-review';
+  modal.setAttribute('data-multiple',String(closure.depositCents>0&&closure.transferCents>0));
   modal.setAttribute('aria-label','Cierre de '+driver.name);
-  modal.innerHTML=`<header><strong>Cierre de caja</strong><button type="button" data-dismiss aria-label="Cerrar revisión">${cross}</button></header>
-    <div class="mc-scroll">
-      ${identity(driver)}
-      <div class="mc-meta"><span class="${esc(closure.reviewStatus||'pending')}">${statusText(closure)}</span><time>${when(closure)}</time></div>
-      <div class="mc-total"><span>Total rendido</span><strong>${pesos(closure.remitted)}</strong></div>
-      <div class="mc-files"></div>
+  modal.innerHTML=`<header>${identity(driver)}<button type="button" data-dismiss aria-label="Cerrar revisión">${cross}</button></header>
+    <div class="mc-scroll" tabindex="0" role="region" aria-label="Detalle del cierre">
+      <div class="mc-review-total">
+        <div><strong>Cierre de caja</strong><time>${when(closure)}</time></div>
+        <div class="mc-review-sum"><span>Total rendido</span><b>${pesos(closure.remitted)}</b></div>
+        <div class="mc-review-state">
+          <span class="${esc(closure.reviewStatus||'pending')}">${statusText(closure)}</span>
+          <span data-file-count></span>
+        </div>
+      </div>
+      <div class="mc-files" role="group" aria-label="Comprobantes"></div>
+    </div>
+    <footer>
       <p role="status"></p>
       <button data-retry type="button" hidden>Volver a intentar</button>
-    </div>
-    ${pending(closure)&&closure.remitted>0?actions(closure,decision):''}`;
+      ${canReview?actions(closure,decision):''}
+    </footer>`;
   const find=selector=>modal.querySelector(selector),note=find('[role=status]'),host=find('.mc-files'),retry=find('[data-retry]');
+  const count=find('[data-file-count]'),footer=find('footer');
   let disposed=false,sending=false,ready=false,generation=0;
   const urls=new Set();
   const active=()=>!disposed&&current();
@@ -260,14 +270,18 @@ export function openClosureReview({driver,closure,decision,call,current,mount}){
   }
   function error(message){
     enable(false);
+    host.setAttribute('aria-busy','false');
+    footer.hidden=false;
     note.textContent=message;
     retry.hidden=false;
   }
   async function load(){
     if(!active())return close();
     release();enable(false);
+    count.textContent='';
     retry.hidden=true;
     if(!closure.remitted){note.textContent='Cierre sin saldo para rendir.';return;}
+    host.setAttribute('aria-busy','true');
     note.textContent='Buscando comprobantes…';
     const ticket=generation;
     const live=()=>ticket===generation&&active();
@@ -275,7 +289,9 @@ export function openClosureReview({driver,closure,decision,call,current,mount}){
       const data=await call({action:'list',driverUid:driver.uid,cycleId});
       if(!live())return;
       const files=reviewFiles(closure,data.items);
-      host.innerHTML=files.map(file=>`<section><div><strong>${file.label}</strong><b>${pesos(file.amount/100)}</b></div>
+      modal.setAttribute('data-multiple',String(files.length>1));
+      count.textContent=files.length+(files.length===1?' comprobante':' comprobantes');
+      host.innerHTML=files.map(file=>`<section><div><strong>${paper}${file.label}</strong><b>${pesos(file.amount/100)}</b></div>
         <div class="mc-media"></div></section>`).join('');
       const places=host.querySelectorAll('.mc-media');
       let failed=false;
@@ -290,15 +306,23 @@ export function openClosureReview({driver,closure,decision,call,current,mount}){
         const link=document.createElement('a');
         link.href=url;link.target='_blank';link.rel='noopener noreferrer';
         link.textContent=pdf?'Abrir PDF completo ↗':'Ampliar foto ↗';
+        link.setAttribute('aria-label',(pdf?'Abrir PDF':'Ampliar foto')+' de '+file.label+' por '+pesos(file.amount/100)+' en otra pestaña');
         const media=document.createElement(pdf?'iframe':'img');
         media.setAttribute(pdf?'title':'alt','Comprobante de '+file.label);
         media.onerror=()=>{if(live()){failed=true;error('No se pudo mostrar un comprobante.');}};
         media.src=url;
         if(pdf)places[index].append(media,link);
-        else{link.prepend(media);places[index].append(link);}
+        else{
+          link.prepend(media);
+          places[index].append(link);
+          // The blob may have arrived even if the photo is corrupt.
+          if(media.decode)await media.decode();
+        }
       }));
       if(!live()||failed)return;
-      note.textContent=pending(closure)?'Al rechazar, el chofer podrá corregir los comprobantes sin volver a pagar.':'';
+      host.setAttribute('aria-busy','false');
+      footer.hidden=!canReview;
+      note.textContent=canReview?'Si rechazás el cierre, el chofer puede corregir los comprobantes sin volver a pagar.':'';
       enable(true);
     }catch{if(live())error('No se pudo verificar el cierre. Revisá la conexión o volvé a abrirlo.');}
   }

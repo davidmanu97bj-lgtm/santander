@@ -1,6 +1,7 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {renderMobileDrivers,openClosureReview,trialBadge,driverVehicle,driverEfficiencies,openDriverEfficiency} from './admin-cashbox-mobile.js?v=20261214-tablero';
+import {renderMobileDrivers,openClosureReview,trialBadge,driverVehicle,driverEfficiencies,openDriverEfficiency} from './admin-cashbox-mobile.js?v=20261214-panel';
+import {mountAdminHub} from './admin-hub.js?v=20261214-panel';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
@@ -15,10 +16,10 @@ const empty=message=>`<div class="admin-empty-state">${esc(message)}</div>`;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const actions=[
   ['income','Cargar ingreso','cash'],['digital','Cargar gasto','expense'],
-  ['movements','Movimientos','management'],['closures','Cierre / achique','wallet'],
+  ['movements','Movimientos','management'],['closures','Historial de caja','wallet'],
   ['receipts','Comprobantes','upload'],['accountant','Contadora','expense'],
   ['invoices','Facturas ARCA','expense'],
-  ['debt','100% chofer deuda','debt']
+  ['debt','Registrar deuda','debt']
 ];
 const scopedViews=new Set(['movements','closures','receipts','accountant']);
 const cashboxTotals=[
@@ -47,7 +48,7 @@ export function renderDriverCards(accounts,{ready=true,report}={}){
         <button type="button" class="admin-remittances-open" data-admin-remittances="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Ver rendiciones de ${esc(d.name)}">
           Rendiciones<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
         </button></div>
-        <div class="admin-driver-card-balance"><span>${d.cashbox?'Cuenta anterior · ':''}${label}</span><strong>${money(Math.abs(balance))}</strong></div></div>
+        ${d.cashbox&&state==='balanced'?'':`<div class="admin-driver-card-balance"><span>${d.cashbox?'Cuenta anterior · ':''}${label}</span><strong>${money(Math.abs(balance))}</strong></div>`}</div>
       <div class="admin-driver-summary">
       <div class="admin-cashbox-card" aria-label="Caja 50/50 abierta">
         <div class="admin-cashbox-heading"><strong>Caja 50/50 abierta</strong>
@@ -78,7 +79,7 @@ export function adminProofMarkup(row){
 export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,historyView,openDebt,openDigital,driverBillingMode,remittances,onDriverAction=()=>{}}){
   const $=id=>document.getElementById(id);
   let view='overview',selectedDriverUid=null,count=50,documentSequence=0,loadedDocumentKey='',documents=null,refreshTimer=null,renderedDriverMarkup='',renderedDriverDOM='';
-  const titles={overview:['Tu equipo','Cada acción se aplica al chofer de su tarjeta.'],operations:['Operaciones','Salidas del aeropuerto, control de Uber y calendario.'],movements:['Movimientos','Cobros, gastos, deudas y pagos del chofer seleccionado.'],closures:['Cierre / achique','Cierres, pagos y ajustes del chofer seleccionado.'],receipts:['Comprobantes','Los respaldos de los movimientos y cierres del chofer seleccionado.'],accountant:['Contadora','Resumen mensual y factura del chofer seleccionado.']};
+  const titles={overview:['Tu equipo','Cada acción se aplica al chofer de su tarjeta.'],operations:['Operaciones','Salidas del aeropuerto, control de Uber y calendario.'],movements:['Movimientos','Cobros, gastos, deudas y pagos del chofer seleccionado.'],closures:['Historial de caja','Cierres, pagos y ajustes del chofer seleccionado.'],receipts:['Comprobantes','Los respaldos de los movimientos y cierres del chofer seleccionado.'],accountant:['Contadora','Resumen mensual y factura del chofer seleccionado.']};
   titles.efficiency=['Rendimiento','Ingresos, combustible y lavados de cada caja cerrada.'];
   const now=new Date();
   const months=Array.from({length:36},(_,i)=>{const d=new Date(now.getFullYear(),now.getMonth()-i,15);return {value:monthOf(d.getTime()),label:new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric'}).format(d)};});
@@ -260,6 +261,9 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
     return true;
   }
   document.querySelectorAll('[data-admin-view]').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.adminView)));
+  const hubRoot=document.querySelector?.('#adminHub');
+  const hub=hubRoot?mountAdminHub({root:hubRoot,getState,openReview,renderDriverCards,
+    overview:()=>setView('overview')}):null;
   $('adminBackToDrivers').onclick=()=>setView('overview');
   $('adminDriverList').addEventListener('click',event=>{
     const button=event.target.closest('[data-admin-driver-action],[data-admin-billing],[data-admin-remittances],[data-review-cycle],[data-admin-efficiency]');
@@ -318,10 +322,10 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
       cashboxHistory=`<h3>Caja 50/50</h3><table class="admin-table"><thead><tr><th>Período</th>${cashboxTotals.map(([title])=>`<th class="number">${title}</th>`).join('')}</tr></thead><tbody>
         ${cashbox?`<tr><td><strong>Caja abierta</strong></td>${summary(cashbox)}</tr>`:''}
         ${history.slice(0,count).map(r=>`<tr><td>Cerrada · ${date(r.time)}</td>${summary(r)}</tr>`).join('')}
-        </tbody></table>${moreRecords(history,'cierres de caja')}<h3>Cierres de la cuenta anterior</h3>`;
+        </tbody></table>${moreRecords(history,'cierres de caja')}${rows.length?'<h3>Cierres de la cuenta anterior</h3>':''}`;
     }
     const legacy=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Estado</th><th>Quién paga</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td><span class="admin-badge ${r.completed?'done':'pending'}">${esc(r.status)}</span></td><td>${esc(r.direction)}</td><td class="number">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>${moreRecords(rows,'cierres')}`:empty('Este chofer todavía no tiene cierres en esta cuenta.');
-    $('adminClosuresTable').innerHTML=cashboxHistory+legacy;
+    $('adminClosuresTable').innerHTML=cashboxHistory+(cashboxHistory&&!rows.length?'':legacy);
   }
   function renderReceipts(state){
     if(!state.authorized)return;
@@ -334,6 +338,7 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
   }
   function renderCards(state){
     const report=efficiency?.report;
+    if(hub)return hub.update(state,report,view);
     const host=$('adminDriverList'),markup=state.compact?renderMobileDrivers(state,report):renderDriverCards(state.accounts,{ready:state.ready,report});
     if(renderedDriverMarkup===markup&&host.innerHTML===renderedDriverDOM)return;
     const active=document.activeElement,focused=host.contains(active)?{uid:active.dataset.driverUid,action:active.dataset.adminDriverAction}:null;
@@ -342,11 +347,12 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
   }
   function refresh(){
     const state=getState();
-    if(state.authorized&&state.compact&&view==='efficiency')return setView('overview');
+    if(state.authorized&&state.compact&&view!=='overview')return setView('overview');
     updateEfficiency(state);
     if(driverDialog && !driverDialog.current())dismissDialog();
-    if(!state.authorized)return;
+    if(!state.authorized){hub?.reset();return;}
     $('adminDashboard').classList.toggle('compact-cashboxes',Boolean(state.compact));
+    if(view!=='overview')hub?.update(state,efficiency?.report,view);
     if(state.compact){
       $('adminWorkspaceTitle').textContent='Caja por chofer';
       $('adminQuickStatus').textContent=state.error?'No pudimos actualizar las cajas. Revisá la conexión y volvé a abrir la app.':'';
@@ -361,11 +367,11 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
     $('adminWorkspaceSubtitle').classList.toggle('is-driver-name',scopedViews.has(view));
     document.querySelectorAll('[data-admin-scoped-name]').forEach(el=>el.textContent=driver?.name||'Chofer seleccionado');
     for(const id of ['adminMovementsBtn','adminManageClosuresBtn','adminAdjustmentBtn','adminHistoryBtn'])$(id).disabled=!state.ready||!driver;
-    if(view==='overview'){
+    if(view==='overview'||view==='operations'){
       const owed=state.accounts.reduce((n,d)=>n+Math.max(0,d.balance),0),pay=state.accounts.reduce((n,d)=>n+Math.max(0,-d.balance),0);
       const mixed=state.accounts.some(d=>d.cashbox);
       $('adminOverviewMetrics').innerHTML=[['Choferes activos',state.accounts.length],[mixed?'Cuenta anterior · por cobrar':'Por cobrar a choferes',money(owed)],[mixed?'Cuenta anterior · por pagar':'Por pagar a choferes',money(pay)]].map(([label,value])=>`<article><span>${label}</span><strong>${state.ready?value:'—'}</strong></article>`).join('');
-      renderCards(state);
+      if(view==='overview')renderCards(state);
     }
     if(view==='efficiency')historyView?.render(state);
     if(view==='movements')renderActivity(state);if(view==='closures')renderClosures(state);if(view==='receipts')renderReceipts(state);
@@ -395,6 +401,6 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
   });
   return {refresh,openDriverView:setView,openRemittances,openReview,getSelectedDriverUid:()=>selectedDriverUid,
     invalidateDocuments(){loadedDocumentKey='';clearTimeout(refreshTimer);if(view==='accountant'&&getState().authorized)refreshTimer=setTimeout(refreshDocuments,700);},
-    reset(){resetEfficiency();dismissDialog();clearTimeout(refreshTimer);documentSequence++;documents=null;loadedDocumentKey='';renderedDriverMarkup='';renderedDriverDOM='';view='overview';selectedDriverUid=null;document.querySelectorAll('[data-admin-panel]').forEach(p=>p.hidden=p.dataset.adminPanel!=='overview');document.querySelectorAll('[data-admin-view]').forEach(b=>b.removeAttribute('aria-current'));$('adminBackToDrivers').hidden=true;for(const id of ['adminDocumentsTable','adminDocumentsStatus','adminActivityTable','adminClosuresTable','adminReceiptsTable','adminOverviewMetrics','adminDriverList'])$(id).innerHTML='';$('adminRefreshDocuments').disabled=false;}
+    reset(){hub?.reset();resetEfficiency();dismissDialog();clearTimeout(refreshTimer);documentSequence++;documents=null;loadedDocumentKey='';renderedDriverMarkup='';renderedDriverDOM='';view='overview';selectedDriverUid=null;document.querySelectorAll('[data-admin-panel]').forEach(p=>p.hidden=p.dataset.adminPanel!=='overview');document.querySelectorAll('[data-admin-view]').forEach(b=>b.removeAttribute('aria-current'));$('adminBackToDrivers').hidden=true;for(const id of ['adminDocumentsTable','adminDocumentsStatus','adminActivityTable','adminClosuresTable','adminReceiptsTable','adminOverviewMetrics','adminDriverList'])$(id).innerHTML='';$('adminRefreshDocuments').disabled=false;}
   };
 }

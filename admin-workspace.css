@@ -198,3 +198,190 @@
 .admin-remittances .remittance-toolbar a{display:flex;align-items:center;min-height:44px;color:#205b7b;font-weight:600}
 .admin-remittances .remittance-preview :is(img,iframe){display:block;width:100%;border:none;margin-top:10px;object-fit:contain;max-height:60vh;max-height:60dvh}
 .admin-remittances .remittance-preview iframe{height:60vh;height:60dvh}
+
+/* Admin reports, operations and the fleet editor. Keep these styles local to
+   the secondary screens so the driver view and the review flow stay independent. */
+#adminDashboard [data-admin-panel]:not([data-admin-panel="overview"]), #driverManagerModal {
+  --aw-ink:#162f2c;
+  --aw-deep:#0b403a;
+  --aw-note:#566e68;
+  --aw-edge:#dfe8e5;
+  --aw-raise:inset 0 1px 0 #fff, 0 2px 0 #dce5e2, 0 5px 10px -4px #113f3417;
+  --aw-shadow:0 2px 0 #e1e9e6, 0 8px 25px -8px #0f3f3214;
+  color:var(--aw-ink);
+  min-width:0;
+}
+#adminDashboard :is([data-admin-panel].admin-surface,#efficiencyHistory .admin-surface,.ops-salidas-panel) {
+  border:1px solid var(--aw-edge);
+  border-radius:20px;
+  background:#fff;
+  box-shadow:var(--aw-shadow);
+}
+#adminDashboard .admin-surface[data-admin-panel], #efficiencyHistory .admin-surface {
+  --aw-pad:clamp(16px,2vw,26px);
+  padding:var(--aw-pad);
+}
+#adminDashboard .admin-surface .admin-section-label {align-items:center; flex-wrap:wrap; margin-bottom:18px}
+#adminDashboard .admin-surface .admin-section-label h2, #adminDashboard .ops-salidas-head h2 {
+  margin:0; color:var(--aw-deep); font-size:19px; letter-spacing:-.035em; font-weight:690; overflow-wrap:anywhere;
+}
+#adminDashboard .admin-surface .admin-section-label p, #adminDashboard .ops-salidas-head p,
+#adminDashboard #adminDocumentsStatus, #adminDashboard #efficiencyHistory>[role="status"] {
+  font-size:14px; color:var(--aw-note); line-height:1.5; letter-spacing:0;
+}
+#adminDashboard #adminDocumentsStatus:empty {display:none}
+#efficiencyHistory .admin-section-label>span {
+  margin:0; border-radius:18px; padding:5px 12px; background:#e5f5ed; color:#166550; font-size:13px; font-weight:660;
+}
+#adminDashboard .admin-surface .admin-filters {display:flex; align-items:end; gap:12px; margin:16px 0 20px}
+#adminDashboard .admin-filters label, #driverManagerModal .field label, #adminDashboard .ops-salidas-date label {
+  display:grid; gap:6px; margin:0; color:#38524d; font-size:13px; font-weight:620; letter-spacing:0;
+}
+#adminDashboard .admin-filters label {min-width:0; max-width:100%}
+#adminDashboard .admin-filters .admin-search {flex:1 1 185px}
+#adminDashboard .admin-filters p {margin:0; align-self:center; color:var(--aw-note); font-size:13px; max-width:48ch}
+#adminDashboard .admin-filters :is(select,input), #adminDashboard .ops-salidas-date input,
+#driverManagerModal .field :is(select,input):not([type="color"]) {
+  width:100%; max-width:100%; min-width:0; height:44px; min-height:44px; padding:9px 12px;
+  border:1px solid #cfddd8; border-radius:11px; color:var(--aw-ink); background:#f8faf9;
+  font-size:14px; font-weight:520; box-shadow:inset 0 2px 3px #123e3308,0 1px 0 #fff;
+}
+#adminDashboard .admin-filters select {padding-right:26px; cursor:pointer}
+#adminDashboard .admin-filters :is(input,select):focus, #adminDashboard .ops-salidas-date input:focus,
+#driverManagerModal .field :is(input,select):focus {
+  background:#fff; border-color:#20745f; outline:3px solid #47b89235; outline-offset:1px;
+}
+#adminDashboard :is(.admin-surface,[data-admin-panel="operations"],[data-admin-panel="efficiency"]) :is(.admin-outline,.admin-table-button,.uber-fleet-entry,.ops-salidas-date button),
+#driverManagerModal .modal-actions .secondary {
+  background:linear-gradient(180deg,#fff,#f7faf9); border:1px solid #d1dfda; border-radius:11px; color:var(--aw-deep);
+  box-shadow:var(--aw-raise); padding:10px 14px; min-height:42px; font-size:13px; font-weight:640; line-height:1.35;
+}
+#adminDashboard .admin-surface :is(.admin-table-button,.admin-outline):enabled:hover,
+#adminDashboard .admin-operations-tools button:enabled:hover, #driverManagerModal .modal-actions .secondary:hover {
+  background:#eff9f5; border-color:#90bcaf;
+}
+#adminDashboard .admin-surface button:enabled:active, #adminDashboard .admin-operations-tools button:enabled:active,
+#driverManagerModal .modal-actions button:enabled:active {
+  transform:translateY(1px); box-shadow:inset 0 2px 4px #0b403a15;
+}
+#adminDashboard .admin-surface :is([data-more],[data-admin-more-records],#adminMoreActivity) {
+  display:block; margin:16px auto 3px;
+}
+
+/* Keep money and the driver's name legible when the comparison extends beyond the viewport. */
+#adminDashboard .admin-surface .admin-table-scroll {scrollbar-color:#b5cbc4 #f5f8f7; padding:1px 1px 4px}
+#adminDashboard .admin-table-scroll h3 {font-size:15px; margin:22px 0 10px; color:var(--aw-deep)}
+#adminDashboard .admin-table-scroll h3:first-child {margin-top:2px}
+#adminDashboard .admin-table-scroll .admin-table {
+  font-size:14px; letter-spacing:-.01em; color:var(--aw-ink); border-spacing:0; border-collapse:separate;
+  border:1px solid var(--aw-edge); border-radius:13px;
+}
+#adminDashboard :is(.admin-table,.ops-salidas-table) th {
+  background:#f1f6f4; border-color:var(--aw-edge); color:#47645c; padding:12px;
+  font-size:12px; font-weight:670; text-transform:none; letter-spacing:.005em; line-height:1.35;
+}
+#adminDashboard .admin-surface .admin-table td {padding:14px 12px; border-color:#e9efed; background:#fff}
+#adminDashboard .admin-surface .admin-table tr:last-child td {border-bottom:0}
+#adminDashboard .admin-surface .admin-table tbody tr:hover td {background:#f5faf8}
+#adminDashboard .admin-table th:first-child {border-top-left-radius:12px}
+#adminDashboard .admin-table th:last-child {border-top-right-radius:12px}
+#adminDashboard .admin-table tr:last-child td:first-child {border-bottom-left-radius:12px}
+#adminDashboard .admin-table tr:last-child td:last-child {border-bottom-right-radius:12px}
+#adminDashboard .admin-table td.number {font-weight:600}
+#adminDashboard .admin-table .income {color:#0b7354}
+#adminDashboard .admin-table .outgoing {color:#ad413f}
+#adminDashboard .admin-table :is(.admin-muted,small) {font-size:12px}
+#adminDashboard .admin-table :is(.admin-muted,small):not(.outgoing) {color:var(--aw-note)}
+#adminDashboard .admin-table .admin-badge {font-size:12px; font-weight:600; white-space:normal}
+#adminDashboard .admin-table a {color:#05664e; font-size:13px; font-weight:620; text-underline-offset:3px}
+#adminDashboard .admin-surface .admin-empty-state {padding:48px 20px; font-size:14px; color:var(--aw-note); background:#f7faf8; border-radius:12px}
+#adminDashboard #efficiencyHistory .admin-filters label {flex:0 1 230px}
+#adminDashboard #efficiencyHistory .admin-filters select {min-width:0}
+#adminDashboard #efficiencyHistory .admin-table :is(th,td):first-child {
+  position:sticky; left:0; z-index:1; max-width:196px; min-width:112px; overflow-wrap:anywhere;
+  box-shadow:1px 0 0 #dfe8e5;
+}
+#adminDashboard #efficiencyHistory .admin-table th {white-space:normal}
+#adminDashboard #efficiencyHistory .admin-table td:nth-child(2) {color:var(--aw-note); font-size:13px}
+#adminDashboard #efficiencyHistory .eh-rate {
+  display:inline-block; min-width:66px; padding:6px 8px; text-align:center; font-variant-numeric:tabular-nums;
+  background:#dcf5ea; color:#085c48; border-radius:9px; box-shadow:inset 0 0 0 1px #147b5510,0 1px 0 #10684415;
+}
+#adminDashboard #efficiencyHistory .eh-note {font-size:13px; max-width:94ch; color:var(--aw-note); margin:15px 0 0; line-height:1.5}
+@media(max-width:1260px) {
+  #adminDashboard #efficiencyHistory .admin-table :is(td,th) {padding:12px 8px}
+  #adminDashboard #efficiencyHistory .admin-table td {font-size:13px}
+}
+
+/* Less frequent operational tools. */
+#adminDashboard [data-admin-panel="operations"] .admin-metrics {gap:14px; margin-bottom:18px}
+#adminDashboard .admin-metrics article {
+  padding:18px 20px; border:1px solid var(--aw-edge); border-radius:17px;
+  background:linear-gradient(130deg,#fff 50%,#f3f9f6); box-shadow:var(--aw-shadow);
+}
+#adminDashboard .admin-metrics article span {font-size:13px; color:var(--aw-note); font-weight:600}
+#adminDashboard .admin-metrics article strong {
+  color:var(--aw-deep); font-size:clamp(19px,2vw,26px); margin-top:8px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+#adminDashboard .admin-operations-tools {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)); align-items:stretch; gap:12px}
+#adminDashboard .admin-operations-tools>button {min-width:0; width:auto; margin:0; cursor:pointer; text-align:left}
+#adminDashboard .admin-operations-tools>button:disabled {cursor:wait; opacity:.63}
+#adminDashboard .admin-operations-tools .uber-fleet-entry small {display:block; margin:4px 0 0; font-size:12px; color:var(--aw-note)}
+#adminDashboard .ops-salidas-head {padding:18px 20px; border-color:var(--aw-edge)}
+#adminDashboard .ops-salidas-live {background:#e3f5ec; color:#0a664c}
+#adminDashboard .ops-salidas-marcar, #adminDashboard .ops-salidas-summary {
+  padding:14px 20px; background:#f7faf9; border-color:var(--aw-edge);
+}
+#adminDashboard .ops-salidas-date-help {color:var(--aw-note)}
+#adminDashboard .ops-salidas-summary span {border-color:var(--aw-edge); color:var(--aw-note); font-size:12px}
+#adminDashboard :is(.ops-salidas-title,.ops-salidas-summary b) {color:var(--aw-deep)}
+#adminDashboard .ops-salidas-num:not(.free) {background:var(--aw-deep)}
+#adminDashboard .ops-salidas-chip:not(.out) {color:var(--aw-deep); border-color:#cfddd8; box-shadow:var(--aw-raise)}
+
+/* On notebooks the driver and the assigned car can be checked side by side. */
+#driverManagerModal {background:#0a211d78}
+#driverManagerModal .admin-manager-card {
+  border-radius:22px; padding:22px 24px 16px; border:1px solid #ffffffd9;
+  box-shadow:0 32px 80px #031f1b38,0 4px 0 #cddcd6,0 8px 20px #031e181a;
+}
+#driverManagerModal .modal-head {margin-bottom:15px}
+#driverManagerModal .modal-head h2 {font-size:23px; font-weight:720; color:var(--aw-ink); margin:0; letter-spacing:-.035em}
+#driverManagerModal .x {color:var(--aw-deep); border-radius:50%; background:#f0f5f3; width:42px; height:42px}
+#driverManagerModal .admin-manager-switch {
+  margin-bottom:22px; padding:5px; border-radius:14px; background:#edf3f1; box-shadow:inset 0 1px 3px #183c3114;
+}
+#driverManagerModal .admin-manager-switch button {min-height:40px; font-weight:620; color:#49645c}
+#driverManagerModal .admin-manager-switch button.selected {color:var(--aw-deep); box-shadow:0 1px 2px #10392f17,0 4px 8px #10392f0d}
+#driverManagerModal .admin-manager-switch [data-driver-manager-mode="delete"].selected {background:#fff5f4; color:#9f3731}
+#driverManagerModal .field {min-width:0; margin:0 0 14px}
+#driverManagerModal .field label {display:flex; align-items:center; margin:0 0 6px}
+#driverManagerModal .field :is(input,select):disabled {background:#eef2f1; color:#61706c}
+#driverManagerModal .field input::placeholder {color:#627672; font-weight:400}
+#driverManagerModal .modal-actions {display:grid; grid-template-columns:auto minmax(140px,1fr); margin:18px 0 3px; gap:12px}
+#driverManagerModal .modal-actions button {min-height:45px; padding:10px 20px; font-size:14px; font-weight:650; border-radius:12px}
+#driverManagerModal .modal-actions .save:not(.danger) {
+  background:linear-gradient(#126056,#0b453e); color:#fff; border:1px solid #0e5147;
+  box-shadow:inset 0 1px 0 #ffffff24,0 2px 0 #062f2a,0 5px 8px #18433a14;
+}
+#driverManagerModal .modal-actions .save:disabled {opacity:.6; cursor:wait}
+#driverManagerStatus:empty {display:none}
+#driverManagerModal .rental-practice-link {color:var(--aw-note); font-size:13px}
+@media(min-width:880px) {
+  #driverManagerModal .admin-manager-card:has(#fleetEditor:not([hidden])) {width:min(860px,100%)}
+  #driverManagerForm:has(#fleetEditor:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:0 24px; align-items:start;
+  }
+  #driverManagerModal #fleetEditor:not([hidden]) {
+    grid-column:2; grid-row:1; margin:0; padding:0 0 0 24px; border:0; border-left:1px solid var(--aw-edge);
+  }
+  #driverManagerModal #fleetEditor legend {padding:0; margin-bottom:12px; font-size:16px; color:var(--aw-deep)}
+  #driverManagerForm :is(#driverManagerStatus,.modal-actions) {grid-column:1/-1}
+  #driverManagerModal .modal-actions {
+    padding-top:16px; border-top:1px solid var(--aw-edge); grid-template-columns:auto minmax(175px,auto); justify-content:end;
+  }
+}
+@media(max-width:479px) {
+  #driverManagerModal .admin-manager-card {padding:16px}
+  #driverManagerModal .field :is(select,input):not([type="color"]) {padding-inline:8px; font-size:16px}
+  #driverManagerModal .modal-actions button {padding-inline:10px}
+}
