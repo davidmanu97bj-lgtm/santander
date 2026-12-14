@@ -523,6 +523,12 @@ async function driverCashbox({db,request,isEligibleDriver,now=Date.now(),busines
 
 async function adminDriverCashbox({db,request,assertAdmin,isEligibleDriver,now=Date.now(),businessId,expensePin,getProof}) {
   const actorUid = await assertAdmin(request);
+  if (request.data?.action === 'performance') {
+    const currentOnly = request.data.includeHistory === false;
+    if (Object.keys(request.data).some(key=>key!=='action' && !(currentOnly && key==='includeHistory')))
+      invalid('La consulta de rendimiento no requiere otros datos.');
+    return require('./driver-efficiency').driverEfficiency(db,now,!currentOnly);
+  }
   const command = normalizeAdmin(request.data);
   return recordCashbox({db,request,command,actorUid,isEligibleDriver,now,businessId,expensePin,getProof});
 }

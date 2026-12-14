@@ -1,9 +1,10 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {renderMobileDrivers,openClosureReview,trialBadge} from './admin-cashbox-mobile.js?v=20261213-chofer-real';
+import {renderMobileDrivers,openClosureReview,trialBadge,driverVehicle,driverEfficiencies,openDriverEfficiency} from './admin-cashbox-mobile.js?v=20261214-flota';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
+const localDay=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'});
 const monthFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit'});
 const waiverDateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 const money=n=>moneyFormat.format(Number(n)||0);
@@ -29,7 +30,7 @@ export function filterAdminRows(rows,{month,type='all',search='',driverUid=null}
   return rows.filter(r=>(driverUid===null||r.driverUid===driverUid)&&(!month||monthOf(r.time)===month)&&(type==='all'||r.kind===type)&&(!query||normalize(`${r.driver} ${r.detail}`).includes(query))).sort((a,b)=>b.time-a.time);
 }
 
-export function renderDriverCards(accounts,{ready=true}={}){
+export function renderDriverCards(accounts,{ready=true,report}={}){
   if(!ready)return empty('Consultando los saldos del equipo…');
   const drivers=accounts.filter(d=>d.uid).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
   if(!drivers.length)return empty('No hay choferes activos. Podés agregarlos en Gestión de choferes.');
@@ -38,8 +39,9 @@ export function renderDriverCards(accounts,{ready=true}={}){
     const label=balance>0.5?'Chofer debe':balance<-.5?'Explora debe':'Al día';
     return `<article class="admin-driver-card ${state}" data-admin-driver="${esc(d.uid)}" aria-label="Cuenta de ${esc(d.name)}">
       <div class="admin-driver-identity"><h2>${esc(d.name)}</h2>
+        ${report?driverVehicle(d,report):''}
         <div class="admin-driver-links">
-        ${trialBadge(d.uid) || `<button type="button" class="admin-billing-open" data-admin-billing="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Configurar facturación de ${esc(d.name)}">
+        ${trialBadge(d.authUid||d.uid) || `<button type="button" class="admin-billing-open" data-admin-billing="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Configurar facturación de ${esc(d.name)}">
           Facturación<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
         </button>`}
         <button type="button" class="admin-remittances-open" data-admin-remittances="${esc(d.uid)}" aria-haspopup="dialog" aria-label="Ver rendiciones de ${esc(d.name)}">
@@ -73,10 +75,11 @@ export function adminProofMarkup(row){
   return '<span class="admin-muted">Sin adjunto</span>';
 }
 
-export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital,driverBillingMode,remittances,onDriverAction=()=>{}}){
+export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,historyView,openDebt,openDigital,driverBillingMode,remittances,onDriverAction=()=>{}}){
   const $=id=>document.getElementById(id);
   let view='overview',selectedDriverUid=null,count=50,documentSequence=0,loadedDocumentKey='',documents=null,refreshTimer=null,renderedDriverMarkup='',renderedDriverDOM='';
   const titles={overview:['Tu equipo','Cada acción se aplica al chofer de su tarjeta.'],operations:['Operaciones','Salidas del aeropuerto, control de Uber y calendario.'],movements:['Movimientos','Cobros, gastos, deudas y pagos del chofer seleccionado.'],closures:['Cierre / achique','Cierres, pagos y ajustes del chofer seleccionado.'],receipts:['Comprobantes','Los respaldos de los movimientos y cierres del chofer seleccionado.'],accountant:['Contadora','Resumen mensual y factura del chofer seleccionado.']};
+  titles.efficiency=['Rendimiento','Ingresos, combustible y lavados de cada caja cerrada.'];
   const now=new Date();
   const months=Array.from({length:36},(_,i)=>{const d=new Date(now.getFullYear(),now.getMonth()-i,15);return {value:monthOf(d.getTime()),label:new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric'}).format(d)};});
   for(const id of ['adminActivityMonth','adminDocumentsMonth','adminReceiptsMonth'])$(id).innerHTML=months.map(m=>`<option value="${m.value}">${esc(m.label)}</option>`).join('');
@@ -87,6 +90,107 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     dialogSequence++;
     driverDialog?.close();
     driverDialog=null;
+  }
+  // One report per team. Group changes during the minute after a read.
+  let efficiency=null;
+  function resetEfficiency(){
+    clearTimeout(efficiency?.timer);
+    efficiency=null;
+    historyView?.reset();
+  }
+  // A new cashbox or the first income needs an immediate update, even while
+  // an older report is still loading. Only subsequent entries can be grouped.
+  const teamKey=state=>JSON.stringify([state.compact,state.accounts.map(d=>[d.uid,d.authUid])]);
+  function efficiencyScope(state,team=teamKey(state)){
+    return JSON.stringify([localDay.format(Date.now()),team,state.accounts.map(({cashbox:b})=>[
+      b?.cycleId,(b?.revenueCents??b?.revenue)>0
+    ])]);
+  }
+  function updateEfficiency(state,retry=false){
+    if(!loadEfficiency)return;
+    if(!state.authorized||!state.ready)return resetEfficiency();
+    if(!state.accounts.length){
+      resetEfficiency();
+      if(!state.compact)historyView?.update({asOf:localDay.format(Date.now()),rows:[]},state);
+      return;
+    }
+    if(view!=='overview'&&view!=='efficiency'&&!state.compact)return;
+    const team=teamKey(state),scope=efficiencyScope(state,team);
+    if(efficiency?.scope!==scope){
+      // A closure invalidates the open rate but not the user's history filters.
+      if(efficiency?.team===team)clearTimeout(efficiency.timer);
+      else resetEfficiency();
+      efficiency={team,scope,report:{loading:true},next:0};
+    }
+    const request=efficiency;
+    const sequence=JSON.stringify(state.accounts.map(({cashbox:b})=>b?.sequence??b?.revision));
+    if(request.busy||(!retry&&sequence===request.sequence))return;
+    const wait=request.next-Date.now();
+    if(!retry&&wait>0){
+      if(!request.timer){
+        request.timer=setTimeout(()=>{request.timer=null;if(request===efficiency)refresh();},wait);
+        request.timer.unref?.();
+      }
+      return;
+    }
+    clearTimeout(request.timer);
+    request.timer=null;
+    request.busy=true;
+    request.sequence=sequence;
+    if(retry){
+      request.report={loading:true};
+      historyView?.reset();
+    }
+    async function load(){
+      let report,data;
+      try{
+        data=await loadEfficiency();
+        if(request!==efficiency)return;
+        report=driverEfficiencies(state.accounts,data);
+      }catch{
+        report={error:true};
+      }
+      if(request!==efficiency)return;
+      const latest=getState();
+      if(!latest.authorized||!latest.ready||scope!==efficiencyScope(latest)){
+        resetEfficiency();
+        refresh();
+        return;
+      }
+      request.report=report;
+      request.busy=false;
+      request.next=Date.now()+60000;
+      if(!latest.compact&&historyView){
+        if(report.error)historyView.error();
+        else historyView.update(data,latest);
+      }
+      refresh();
+    }
+    void load();
+  }
+  historyView?.bindRetry?.(()=>{
+    const state=getState();
+    if(!state.authorized||!state.ready||state.compact||view!=='efficiency'||efficiency?.busy)return;
+    updateEfficiency(state,true);
+    historyView.render(state);
+  });
+  function showEfficiency(state,uid){
+    const driver=state.accounts.find(d=>d.uid===uid);
+    if(!driver||!efficiency||state.compact||view!=='overview'||efficiency.scope!==efficiencyScope(state))return;
+    const snapshot=efficiency;
+    if(snapshot.report.error){
+      updateEfficiency(state,true);
+      renderCards(state);
+      return;
+    }
+    dismissDialog();
+    const ticket=dialogSequence;
+    const current=()=>{
+      const latest=getState();
+      return ticket===dialogSequence&&snapshot===efficiency&&view==='overview'&&!latest.compact&&latest.authorized&&latest.ready&&
+        latest.accounts.some(d=>d.uid===uid&&d.authUid===driver.authUid);
+    };
+    driverDialog=openDriverEfficiency({driver,report:snapshot.report,current,mount:$('adminDashboard')});
   }
   async function openDriverDialog(driver,isHistory,button){
     dismissDialog();
@@ -141,6 +245,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
   const documentKey=()=>`${$('adminDocumentsMonth').value}|${selectedDriverUid||''}`;
   function setView(next,uid=null){
     const state=getState();if(!state.authorized||!titles[next])return false;
+    if(next==='efficiency'&&(state.compact||!historyView))return false;
     if(scopedViews.has(next)&&(!uid||!state.accounts.some(d=>d.uid===uid)))return false;
     const changed=view!==next||selectedDriverUid!==uid;
     view=next;selectedDriverUid=scopedViews.has(next)?uid:null;count=50;
@@ -157,8 +262,12 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
   document.querySelectorAll('[data-admin-view]').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.adminView)));
   $('adminBackToDrivers').onclick=()=>setView('overview');
   $('adminDriverList').addEventListener('click',event=>{
-    const button=event.target.closest('[data-admin-driver-action],[data-admin-billing],[data-admin-remittances],[data-review-cycle]');
+    const button=event.target.closest('[data-admin-driver-action],[data-admin-billing],[data-admin-remittances],[data-review-cycle],[data-admin-efficiency]');
     const state=getState();if(!button||!state.authorized||!state.ready)return;
+    if(button.dataset.adminEfficiency){
+      if(!button.disabled)showEfficiency(state,button.dataset.adminEfficiency);
+      return;
+    }
     if(button.dataset.reviewCycle){
       const cycleId=button.dataset.reviewCycle;
       const row=state.cashboxClosures?.find(r=>(r.cycleId||r.id)===cycleId);
@@ -224,7 +333,8 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
     $('adminReceiptsTable').innerHTML=rows.length?`<table class="admin-table"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="number">Monto</th><th>Comprobante</th></tr></thead><tbody>${rows.slice(0,count).map(r=>`<tr><td>${date(r.time)}</td><td>${esc(r.detail)}<small>${esc(r.label)}</small></td><td class="number">${money(r.amount)}</td><td>${adminProofMarkup(r)}</td></tr>`).join('')}</tbody></table>${moreRecords(rows,'comprobantes')}`:empty(history?'Este chofer no tiene comprobantes para este mes.':'Este chofer no tiene comprobantes del período actual para este mes. Los anteriores están en Historial completo.');
   }
   function renderCards(state){
-    const host=$('adminDriverList'),markup=state.compact?renderMobileDrivers(state):renderDriverCards(state.accounts,{ready:state.ready});
+    const report=efficiency?.report;
+    const host=$('adminDriverList'),markup=state.compact?renderMobileDrivers(state,report):renderDriverCards(state.accounts,{ready:state.ready,report});
     if(renderedDriverMarkup===markup&&host.innerHTML===renderedDriverDOM)return;
     const active=document.activeElement,focused=host.contains(active)?{uid:active.dataset.driverUid,action:active.dataset.adminDriverAction}:null;
     host.innerHTML=markup;renderedDriverMarkup=markup;renderedDriverDOM=host.innerHTML;
@@ -232,6 +342,8 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
   }
   function refresh(){
     const state=getState();
+    if(state.authorized&&state.compact&&view==='efficiency')return setView('overview');
+    updateEfficiency(state);
     if(driverDialog && !driverDialog.current())dismissDialog();
     if(!state.authorized)return;
     $('adminDashboard').classList.toggle('compact-cashboxes',Boolean(state.compact));
@@ -255,6 +367,7 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
       $('adminOverviewMetrics').innerHTML=[['Choferes activos',state.accounts.length],[mixed?'Cuenta anterior · por cobrar':'Por cobrar a choferes',money(owed)],[mixed?'Cuenta anterior · por pagar':'Por pagar a choferes',money(pay)]].map(([label,value])=>`<article><span>${label}</span><strong>${state.ready?value:'—'}</strong></article>`).join('');
       renderCards(state);
     }
+    if(view==='efficiency')historyView?.render(state);
     if(view==='movements')renderActivity(state);if(view==='closures')renderClosures(state);if(view==='receipts')renderReceipts(state);
   }
   function renderDocuments(){
@@ -282,6 +395,6 @@ export function mountAdminWorkspace({getState,loadDocuments,openDebt,openDigital
   });
   return {refresh,openDriverView:setView,openRemittances,openReview,getSelectedDriverUid:()=>selectedDriverUid,
     invalidateDocuments(){loadedDocumentKey='';clearTimeout(refreshTimer);if(view==='accountant'&&getState().authorized)refreshTimer=setTimeout(refreshDocuments,700);},
-    reset(){dismissDialog();clearTimeout(refreshTimer);documentSequence++;documents=null;loadedDocumentKey='';renderedDriverMarkup='';renderedDriverDOM='';view='overview';selectedDriverUid=null;document.querySelectorAll('[data-admin-panel]').forEach(p=>p.hidden=p.dataset.adminPanel!=='overview');document.querySelectorAll('[data-admin-view]').forEach(b=>b.removeAttribute('aria-current'));$('adminBackToDrivers').hidden=true;for(const id of ['adminDocumentsTable','adminDocumentsStatus','adminActivityTable','adminClosuresTable','adminReceiptsTable','adminOverviewMetrics','adminDriverList'])$(id).innerHTML='';$('adminRefreshDocuments').disabled=false;}
+    reset(){resetEfficiency();dismissDialog();clearTimeout(refreshTimer);documentSequence++;documents=null;loadedDocumentKey='';renderedDriverMarkup='';renderedDriverDOM='';view='overview';selectedDriverUid=null;document.querySelectorAll('[data-admin-panel]').forEach(p=>p.hidden=p.dataset.adminPanel!=='overview');document.querySelectorAll('[data-admin-view]').forEach(b=>b.removeAttribute('aria-current'));$('adminBackToDrivers').hidden=true;for(const id of ['adminDocumentsTable','adminDocumentsStatus','adminActivityTable','adminClosuresTable','adminReceiptsTable','adminOverviewMetrics','adminDriverList'])$(id).innerHTML='';$('adminRefreshDocuments').disabled=false;}
   };
 }

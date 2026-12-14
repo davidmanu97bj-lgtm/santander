@@ -211,7 +211,7 @@ try {
   await page.setViewportSize({width,height:iphone?844:800});
   await expectCashboxFits();
   assert.equal(await page.locator('#cbCarMotion, #driverCashbox .cb-rotate').count(),0);
-  assert.equal(await page.locator('#driverCashbox .cb-car-caption').innerText(),'Cruze AB893QO');
+  assert.equal(await page.locator('#driverCashbox .cb-car-caption').innerText(),'Sin auto asignado');
   assert.equal(await page.locator('#driverCashbox').getByText(/Alias de David|bna\.explora/i).count(),0);
   assert.equal(await cb('expenseEntryAmount').isVisible(),false);
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'salida.png'),fullPage:true});

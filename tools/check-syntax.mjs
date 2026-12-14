@@ -5,7 +5,7 @@ import { command } from './command.mjs';
 
 const files = ['ops-salidas.js', 'ops-salidas-store.js', 'uber-fleet-ui.js', 'admin-workspace.js', 'admin-digital-expense.js', 'admin-monthly-charges.js', 'login-entry.js', 'auth-session.js', 'movement-colors.js', 'app.js', 'receipt-upload.js', 'firebase-config.js', 'service-worker.js', 'calendar-core.js', 'trip-calendar.js'];
 files.push('driver-cashbox-ui.js','driver-cashbox-history.js','mobile-viewport.js','tools/preview/cashbox-routes.mjs');
-files.push('driver-cruze.js','driver-service.js','driver-session.js','driver-cashbox-offline.js');
+files.push('fleet.js','vehicle-editor.js','efficiency-history.js','driver-cruze.js','driver-service.js','driver-session.js','driver-cashbox-offline.js');
 files.push('driver-rental-entry.js','driver-rental-practice.js');
 files.push('driver-billing-admin.js');
 files.push('driver-remittance-admin.js','driver-remittance.js','closure-alerts.js');
