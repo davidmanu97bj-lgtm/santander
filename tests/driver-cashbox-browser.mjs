@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {chromium,devices,webkit} from 'playwright';
-import {randomInt} from 'node:crypto';
+import {randomInt,randomUUID} from 'node:crypto';
 import {mock} from 'node:test';
 
 // Uses a private, empty local account and deterministic routes. Never contacts Firebase or Google.
@@ -184,6 +184,32 @@ try {
     }
     assert.equal(await cb('close').isDisabled(),true,'El cierre con PIN queda bloqueado con saldo negativo');
     assert.equal(await cb('balance').isDisabled(),true,'El cierre por rendición queda bloqueado con saldo negativo');
+  }
+  async function expectZeroCashbox() {
+    await expectText('net','$0');
+    await expectShareHidden();
+    for (const key of ['close','closeForm','closePin','confirmClose']) {
+      assert.equal(await cb(key).isVisible(),false,'Con total cero no se muestra '+key);
+    }
+    assert.equal(await cb('close').isDisabled(),true);
+  }
+  // The driver no longer closes a balanced box. End the fixture's cycle on
+  // the isolated preview server to exercise the next cycle and live updates.
+  async function finishPreviewCycle(checkWrongPin=false) {
+    await expectZeroCashbox();
+    const call=input=>page.request.post(base+'/__preview__/api',{data:{action:'call',name:'driverCashbox',input}});
+    const {cycleId,revision,net}=await (await call({action:'get'})).json();
+    assert.equal(net,0);
+    const close=pin=>call({action:'close',cycleId,revision,pin,operationId:randomUUID()});
+    if(checkWrongPin){
+      const rejected=await close('0000');
+      assert.equal(rejected.ok(),false);
+      assert.match((await rejected.json()).error,/PIN incorrecto/i);
+    }
+    const closed=await close(testPin);
+    assert.equal(closed.ok(),true);
+    assert.notEqual((await closed.json()).cycleId,cycleId);
+    await expectText('revenue','$0');
   }
   await expectText('net','$0');
   await expectShareHidden();
@@ -373,24 +399,7 @@ try {
   await expectNegativeCashbox();
   if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'caja-negativa.png'),fullPage:true});
   await service(40000);
-  await expectText('net','$0');
-  await expectShareHidden();
-  assert.equal(await cb('close').isVisible(),true,'Al cubrir el déficit debe volver el cierre con PIN');
-  await cb('close').click();
-  if(process.env.CASHBOX_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.CASHBOX_SCREENSHOT_DIR,'pin-de-cierre.png'),fullPage:true});
-  await cb('cancelClose').click();
-  await expectShareHidden();
-  await cb('close').click();
-  await cb('closePin').fill('0000');
-  await cb('confirmClose').click();
-  await page.getByText(/PIN incorrecto/i).first().waitFor();
-  await page.waitForTimeout(3200);
-  assert.equal(await page.getByText(/PIN incorrecto/i).first().isVisible(),true);
-  await expectShareHidden();
-  if(!(await cb('closePin').isVisible()))await cb('close').click();
-  await cb('closePin').fill(testPin);
-  await cb('confirmClose').click();
-  await expectText('revenue','$0');
+  await finishPreviewCycle(true);
   await expectText('net','$0');
   await expectShareHidden();
   await otherShows('revenue','$0');
@@ -485,10 +494,7 @@ try {
   await expectNegativeCashbox();
   assert.equal(await habilitacion.isDisabled(),true);
   await service(53275);
-  await expectText('net','$0');
-  await cb('close').tap();
-  await cb('closePin').fill(testPin);
-  await cb('confirmClose').tap();
+  await finishPreviewCycle();
   await expectText('expenses','$0');
   await expectText('net','$0');
   await expectShareHidden();
@@ -528,9 +534,7 @@ try {
   await expectText('net','−$'+new Intl.NumberFormat('es-AR').format(currentExpenses));
   await expectNegativeCashbox();
   await service(currentExpenses);
-  await expectText('net','$0');
-  await expectShareHidden();
-  assert.equal(await cb('close').isVisible(),true,'Una caja con movimientos y saldo cero sí se puede cerrar');
+  await expectZeroCashbox();
   await service(10000);
   await expectText('net','+$10.000');
   await cb('balance').waitFor({state:'visible'});
@@ -550,10 +554,7 @@ try {
   assert.equal(await second.locator('dialog[open]').count(),0);
   assert.equal(await cb('close').isVisible(),false);
   await expenses(10000);
-  await expectShareHidden();
-  await cb('close').tap();
-  await cb('closePin').fill(testPin);
-  await cb('confirmClose').tap();
+  await finishPreviewCycle();
   await expectText('net','$0');
   await otherShows('net','$0');
   assert.equal(await history.isVisible(),true);

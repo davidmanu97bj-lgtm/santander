@@ -30,7 +30,7 @@ export function driverHelp(snapshot){
   const {rate}=reading;
   // Match the badge's precision, including when a value rounds up to a limit.
   const shown=Math.round(rate*10)/10;
-  const band=rate==null || rate===100 ? null : shown<55 ? 'low' : shown<70 ? 'normal' : 'high';
+  const band=rate==null ? null : shown<55 ? 'low' : shown<70 ? 'normal' : 'high';
   return {meaning:driverMeaning(reading),band};
 }
 

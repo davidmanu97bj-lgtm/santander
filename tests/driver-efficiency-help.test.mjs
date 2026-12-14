@@ -5,8 +5,8 @@ import {mountDriverService} from '../driver-service.js';
 import {driverIndicator,driverHelp} from '../cashbox-efficiency.js';
 const driverMeaning=box=>driverHelp(box).meaning;
 
-test('Los rangos coinciden con el valor visible y esperan a que haya ingresos y gastos computables',()=>{
-  for(const [fuelCents,band] of [[11000,'low'],[4510,'low'],[4500,'normal'],[3010,'normal'],[3000,'high'],[0,null]]){
+test('Los rangos coinciden con el porcentaje visible, incluido el 100% cuando ya hay ingresos',()=>{
+  for(const [fuelCents,band] of [[11000,'low'],[10000,'low'],[4510,'low'],[4500,'normal'],[3010,'normal'],[3000,'high'],[0,'high']]){
     assert.equal(driverHelp({revenue:100,fuelCents,washCents:0,expenses:200}).band,band);
   }
   assert.equal(driverHelp({revenue:1000,fuelCents:30003,washCents:0}).band,'high');
