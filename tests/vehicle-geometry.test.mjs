@@ -11,11 +11,11 @@ const dimensions = new Map([
   ['spin-lt',[2.620,'122f56','ij 678 kl']],
   ['prisma',[2.528,'90969b','MN901OP']],
   ['cruze-18',[2.685,'dfe4e8','QRS 234']],
-  ['cruze-lt',[2.700,'90969b','TU567VW']]
+  ['cronos',[2.521,'dfe4e8','TU567VW']]
 ]);
 const rgb=(v,i)=>[6,7,8].map(d=>Math.round(v[i+d]*255).toString(16).padStart(2,'0')).join('');
 
-test('los seis Chevrolet respetan la batalla, el color inicial y los límites de WebGL móvil',()=>{
+test('los seis modelos respetan la batalla, el color inicial y los límites de WebGL móvil',()=>{
   const meshes=new Set();
   assert.equal(models.length,dimensions.size);
   for(const {id} of models){
@@ -30,8 +30,8 @@ test('los seis Chevrolet respetan la batalla, el color inicial y los límites de
       if(material===1&&rgb(v,i)===paint)panels++;
       if(material===2&&y>1.46)upper++;
       if(material!==4)continue;
-      // Gold centres on the wheels, excluding the badges on the body.
-      if(y<.36&&rgb(v,i)==='edba45'){
+      // The wheel caps carry the brand, including the Fiat wordmark.
+      if(y<.36&&rgb(v,i)===(id==='cronos'?'ced7dd':'edba45')){
         offset+=Math.abs(x);
         hubs++;
       }
@@ -45,6 +45,32 @@ test('los seis Chevrolet respetan la batalla, el color inicial y los límites de
     assert.ok(front>80&&front===rear,id);
   }
   assert.equal(meshes.size,models.length);
+});
+
+test('el Cronos tiene emblemas propios en la parrilla, el baúl y las ruedas, sin corbatines de Chevrolet',()=>{
+  const {vertices:v}=buildCar({model:'cronos',plate:'ABC123'});
+  let front=0,back=0,trim=0,hubs=0;
+  for(let i=0;i<v.length;i+=10){
+    if(v[i+9]!==4)continue;
+    const hex=rgb(v,i);
+    assert.ok(hex!=='dea232'&&hex!=='edba45');
+    if(hex==='ecf0f1'&&v[i]<-1.9)front++;
+    if(hex==='ecf0f1'&&v[i]>1.9)back++;
+    if(hex==='008450')trim++;
+    if(hex==='ced7dd')hubs++;
+  }
+  assert.ok(front>30&&front===back&&trim>0&&hubs===front*4);
+});
+
+test('cada carrocería admite pintura personalizada, incluido el Cruze LT guardado antes de unificar versiones',()=>{
+  for(const {id} of models){
+    const {vertices:v}=buildCar({model:id,color:'#A3147e'});
+    let painted=0;
+    for(let i=0;i<v.length;i+=10)if(v[i+9]===1&&rgb(v,i)==='a3147e')painted++;
+    assert.ok(painted>2000,id);
+  }
+  const car={color:'gris',plate:'XY890ZA'};
+  assert.deepEqual(buildCar({...car,model:'cruze-lt'}),buildCar({...car,model:'cruze-ltz'}));
 });
 
 test('la pintura se puede cambiar sin alterar la carrocería, las ruedas ni la patente',()=>{

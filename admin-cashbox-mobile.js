@@ -1,5 +1,7 @@
 import {escapeUi as esc} from './explora-ui.js?v=20261204-caja-chofer';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
+import {gauge,ratio,percent,compactIndicator} from './cashbox-efficiency.js?v=20261214-tablero';
+import {modelOf,displayCar} from './fleet.js?v=20261214-tablero';
 
 const price=new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
 const pesos=value=>'$'+price.format(value);
@@ -9,7 +11,6 @@ const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke
 const check=icon('M4 12l5 5L20 6'),cross=icon('M6 6l12 12M6 18L18 6');
 const paper=icon('M6 2h8l5 5v15H5V2h1m8 0v6h5M9 12h6m-6 4h4');
 const next=icon('M9 5l7 7-7 7');
-const gauge=icon('M3.6 18a10 10 0 1 1 16.8 0H3.6ZM12 14l5-5M6 13H5m14 0h-1M12 6V5');
 const pending=row=>!row.reviewStatus||row.reviewStatus==='pending';
 const cycle=row=>row.cycleId||row.id;
 const when=row=>Number.isFinite(row.closedAtMs)?dates.format(row.closedAtMs):'';
@@ -25,7 +26,15 @@ export function assignedVehicle(profile,vehicles=[]){
   const tag=String(record.patente||record.plate||plate).trim().toUpperCase();
   const title=record.nombre||record.name||[record.marca||record.brand,record.modelo||record.model].filter(Boolean).join(' ')||
     profile.vehicleDisplayName||profile.vehicleName||profile.vehiculoNombre||profile.autoNombre||profile.modelo||profile.vehicleModel||profile.autoModelo;
-  return {name:String(title||(/^AB\s*893\s*QO$/.test(tag)?'Cruze':'')).trim(),plate:tag};
+  // Older profiles and vehicles stored the year in the display name.
+  const model=modelOf(record.vehicleModelKey||profile.vehicleModelKey)||
+    (title && modelOf(displayCar({vehicleDisplayName:title}).model));
+  if(model && (record.vehicleModelKey||profile.vehicleModelKey||/\b(?:19|20)\d{2}\b/.test(title)))
+    return {name:model.name,plate:tag};
+  const name=String(title||(/^AB\s*893\s*QO$/.test(tag)?'Cruze':''))
+    .replace(/(?:[-–—·,|/]\s*)?(?:\(\s*)?\b(?:19|20)\d{2}\b(?:\s*\))?/g,' ')
+    .replace(/^\s*[-–—·,|/]/,'').replace(/\s+/g,' ').trim();
+  return {name,plate:tag};
 }
 
 // The server assigns this reserved UID when creating a trial account.
@@ -36,9 +45,6 @@ export function trialBadge(uid){
     ? '<small class="admin-trial-badge">Prueba · Sin facturas</small>' : '';
 }
 
-const decimal=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1});
-const ratio=(income,cost)=>income>0?(income-cost)/income*100:null;
-const percent=value=>value==null?'—':decimal.format(value)+'%';
 function amounts(period){
   const {revenueCents,fuelCents,washCents}=period||{};
   if(![revenueCents,fuelCents,washCents].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
@@ -84,11 +90,7 @@ export function driverEfficiencies(accounts,{asOf,rows}){
 function efficiencyIndicator(driver,report,compact){
   const active=report.byDriver?.get(driver.uid)?.current;
   const rate=active?.cycleId===driver.cashbox?.cycleId?active?.rate:null;
-  if(compact){
-    const label=report.error?'Rendimiento no disponible':report.loading?'Calculando rendimiento':
-      'Rendimiento de la caja abierta · '+(rate==null?'Sin ingresos':percent(rate));
-    return `<span class="mc-efficiency" role="img" title="${label}" aria-label="${label}"><span>${gauge}${percent(rate)}</span></span>`;
-  }
+  if(compact)return compactIndicator(rate,report);
   const value=report.error?'Reintentar':percent(rate);
   const label=report.loading?'Calculando rendimiento':report.error?'Volver a consultar el rendimiento':'Ver rendimiento';
   return `<button type="button" class="mc-efficiency" data-admin-efficiency="${esc(driver.uid)}"

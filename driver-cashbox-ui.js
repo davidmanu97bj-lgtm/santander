@@ -1,9 +1,10 @@
 import {mountRentalDestination} from './rental-destination-picker.js?v=20261213-teclado-destino';
 import {todayKey} from './calendar-core.js';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
+import {driverIndicator,trackOpenCosts} from './cashbox-efficiency.js?v=20261214-tablero';
 import {shortDestination} from './short-destination.js?v=20261213-destino';
 import {cashboxMonthlyExpenses, selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
-import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261213-chofer-real';
+import {cashboxStore,createOutbox,projectedCashbox} from './driver-cashbox-offline.js?v=20261214-tablero';
 
 const pesos = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
 const formatAmount = value => '$ ' + pesos.format(Math.abs(value));
@@ -392,6 +393,7 @@ export function createHistoryCard({refs,call,active,online,description,
 
 export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,tourismRoute,logout,isCurrent,newId,sampleProof}) {
   const refs = Object.fromEntries([...root.querySelectorAll('[data-cb]')].map(el => [el.dataset.cb,el]));
+  let indicator;
   const listeners = new AbortController();
   const active = () => !listeners.signal.aborted && isCurrent();
   const bind = (el,event,fn) => el.addEventListener(event,fn,{signal:listeners.signal});
@@ -587,6 +589,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   let noticeTimer;
   const session = createCashboxSession({uid,call,maps,newId,online,isCurrent:active,onChange:paint,onRestore:restore,
     onCommit:committed,notify:()=>channel?.postMessage('changed')});
+  const openCosts=trackOpenCosts({uid,call,active,online,refresh:()=>paint(session.state)});
   const historyCard=createHistoryCard({refs,call,active,online,description});
   const renderHistory=()=>historyCard.render(session.state,historyVisible && !document.hidden);
   function storageError() {
@@ -763,7 +766,7 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   }
   function paint(state) {
     const {pending,busy} = state;
-    const snapshot=projectedCashbox(state.snapshot,state.queued);
+    const snapshot=projectedCashbox(openCosts.resolve(state),state.queued);
     const {canClose,amountDue}=openCashboxBalance(snapshot);
     const due=amountDue>0;
     if (enteringPin && (!canClose || due || closeBase?.cycleId!==snapshot.cycleId)) {
@@ -834,6 +837,11 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     setText(refs.charge, !online() || routePending ? 'Guardar cobro pendiente' : 'Confirmar cobro');
     refs.routeRetry.hidden = !statedRouteError;
     setText(refs.revenue, snapshot ? signedAmount(snapshot.revenue) : '—');
+    const nextIndicator=driverIndicator(state.authError?null:snapshot);
+    if(refs.efficiency && indicator!==nextIndicator){
+      indicator=nextIndicator;
+      refs.efficiency.innerHTML=indicator;
+    }
     setText(refs.expenses, snapshot ? (snapshot.expenses ? '−' : '') + formatAmount(snapshot.expenses) : '—');
     setText(refs.net, snapshot ? signedAmount(snapshot.net) : '—');
     refs.balance.hidden = !due;
@@ -1069,10 +1077,12 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     expenseObserver?.disconnect();
     historyObserver?.disconnect();
     listeners.abort();
+    openCosts.dispose();
     historyCard.dispose();
     root.hidden = true;
     if (theme) theme.content = previousColor;
     refs.serviceForm.reset(); refs.closeForm.reset(); clearExpenseEntry();
+    refs.efficiency?.replaceChildren();
     refs.name.textContent = '';
     refs.cashNotice.hidden = refs.serviceNotice.hidden = refs.newExpenseNotice.hidden = true;
   }};

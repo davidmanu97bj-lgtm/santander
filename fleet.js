@@ -1,14 +1,29 @@
 // The same IDs select a mesh, a paint finish and the caption in both views.
 export const models=[
-  {id:'cruze-ltz',name:'Cruze LTZ 1.4',color:'blanco'},
-  {id:'onix-lt',name:'Onix Plus LT 2026',color:'gris'},
-  {id:'spin-lt',name:'Spin LT',color:'azul-marino'},
-  {id:'cruze-18',name:'Cruze 1.8 2016',color:'blanco'},
-  {id:'prisma',name:'Prisma 1.4 2018',color:'gris'},
-  {id:'cruze-lt',name:'Cruze LT 1.4 2019',color:'gris'}
+  {id:'cruze-ltz',name:'Cruze 1.4',brand:'Chevrolet',color:'blanco'},
+  {id:'cruze-18',name:'Cruze 1.8',brand:'Chevrolet',color:'blanco'},
+  {id:'cronos',name:'Fiat Cronos',brand:'Fiat',color:'blanco'},
+  {id:'spin-lt',name:'Spin',brand:'Chevrolet',color:'azul-marino'},
+  {id:'onix-lt',name:'Onix',brand:'Chevrolet',color:'gris'},
+  {id:'prisma',name:'Prisma',brand:'Chevrolet',color:'gris'}
 ];
-export const paints={blanco:'Blanco',gris:'Gris','azul-marino':'Azul marino'};
-export const modelOf=id=>models.find(m=>m.id===id);
+export const paints={blanco:'Blanco',gris:'Gris','azul-marino':'Azul marino',negro:'Negro',rojo:'Rojo',
+  plata:'Plata',azul:'Azul',verde:'Verde',beige:'Beige'};
+const swatches={blanco:'#e5ebee',gris:'#989da2','azul-marino':'#1a385f',negro:'#22262b',rojo:'#bc232b',
+  plata:'#c4c9ce',azul:'#245b9f',verde:'#25634c',beige:'#c4b49c'};
+export function paintHex(value){
+  if(typeof value!=='string')return null;
+  if(Object.hasOwn(swatches,value))return swatches[value];
+  return /^#[a-f0-9]{6}$/i.test(value)?value.toLowerCase():null;
+}
+// The old grey Cruze LT and white LTZ now share one model, not one paint.
+const oldCruzeLT={...models.find(m=>m.id==='cruze-ltz'),color:'gris'};
+export const modelOf=id=>id==='cruze-lt'?oldCruzeLT:models.find(m=>m.id===id);
+function validYear(value){
+  if(!(typeof value==='string' && /^\d{4}$/.test(value)) && !Number.isInteger(value))return undefined;
+  const year=Number(value);
+  return year>=1900 && year<=new Date().getFullYear()+1?year:undefined;
+}
 export const cleanPlate=value=>String(value??'').toUpperCase().replace(/[\s-]+/g,'');
 export const validPlate=value=>/^(?:[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3})$/.test(value);
 const vehicleId=p=>p?.vehicleId||p?.vehiculoId||p?.assignedVehicleId||'';
@@ -28,23 +43,40 @@ export function displayCar(record={},fromVehicle=false){
   const plate=plateOf(record);
   const title=String(record.vehicleDisplayName||record.vehicleModel||record.autoModelo||record.modelo||
     record.vehicleName||record.vehiculoNombre||record.autoNombre||(fromVehicle && (record.nombre||record.name||record.model))||'').toLowerCase();
-  let model=modelOf(record.vehicleModelKey)?.id;
+  const specified=modelOf(record.vehicleModelKey);
+  let model=specified?.id;
   if(!model){
-    if(/\bspin\b/.test(title))model='spin-lt';
+    if(/\bcronos\b/.test(title))model='cronos';
+    else if(/\bspin\b/.test(title))model='spin-lt';
     else if(/\bprisma\b/.test(title))model='prisma';
     else if(/\bonix\b/.test(title))model='onix-lt';
     else if(/\bcruze\b/.test(title)||plate==='AB893QO'){
-      model=/1[.,]8|2016/.test(title)?'cruze-18':/\blt\b|2019/.test(title)?'cruze-lt':'cruze-ltz';
+      model=/1[.,]8/.test(title) || (!/1[.,]4/.test(title) && /\b2016\b/.test(title))?'cruze-18':'cruze-ltz';
     }
   }
+  const oldLT=model==='cruze-ltz' && /\blt\b|\b2019\b/.test(title);
+  const defaults=specified || (oldLT?oldCruzeLT:modelOf(model));
   const color=String(record.vehicleColor||record.color||'').trim().toLowerCase().replace(/\s+/g,'-');
-  return {model:model||'',color:Object.hasOwn(paints,color)?color:modelOf(model)?.color||'',plate:validPlate(plate)?plate:''};
+  const car={model:model||'',color:paintHex(color)?color:defaults?.color||'',plate:validPlate(plate)?plate:''};
+  // A null stored year means that an administrator explicitly cleared it.
+  const legacy=fromVehicle?(record.year??record.anio??record.año):undefined;
+  const year=record.vehicleYear===null?undefined:validYear(record.vehicleYear??legacy??title.match(/\b\d{4}\b/)?.[0]);
+  if(year!==undefined)car.year=year;
+  return car;
 }
-export function validateCar({model,color,plate}){
-  if(!modelOf(model)||!Object.hasOwn(paints,color))throw Error('Elegí el modelo y el color del auto.');
+export function validateCar({model,color,plate,year}){
+  if(model==='cruze-lt' && (color==null || color===''))color=oldCruzeLT.color;
+  const selected=modelOf(model);
+  if(!selected||!paintHex(color))throw Error('Elegí el modelo y el color del auto.');
   plate=cleanPlate(plate);
   if(!validPlate(plate))throw Error('Ingresá una patente como AB 123 CD o ABC 123.');
-  return {model,color,plate};
+  const car={model:selected.id,color:color.toLowerCase(),plate};
+  if(year===null)car.year=null;
+  else if(year!==undefined && year!==''){
+    car.year=validYear(year);
+    if(car.year===undefined)throw Error('Ingresá un año entre 1900 y '+(new Date().getFullYear()+1)+'.');
+  }
+  return car;
 }
 export function selectVehicle(car,profile,vehicles,drivers){
   const {plate}=validateCar(car);
@@ -59,20 +91,25 @@ export function selectVehicle(car,profile,vehicles,drivers){
   return id;
 }
 
+function detailsChanged(before,after,fromVehicle=false){
+  return plateOf(before)!==plateOf(after) || before.vehicleModelKey!==after.vehicleModelKey ||
+    before.vehicleColor!==after.vehicleColor || before.vehicleYear!==after.vehicleYear ||
+    displayCar(before,fromVehicle).year!==displayCar(after,fromVehicle).year;
+}
+
 // One transaction changes the assignment in both directions. Never replace
 // the vehicle document, since it may also carry service dates and mileage.
 export async function assignVehicle({tx,ref,stamp,profile,previous,car,targetId}){
   const driverRef=ref('choferes',profile.id);
   const fresh=(await tx.get(driverRef)).data();
   const changed=()=>{throw Error('Cambió la asignación. Volvé a abrir Editar chofer y revisá el auto.');};
-  if(!fresh || vehicleId(fresh)!==vehicleId(profile) || plateOf(fresh)!==plateOf(profile) ||
+  if(!fresh || vehicleId(fresh)!==vehicleId(profile) || detailsChanged(profile,fresh) ||
      (fresh.authUid||fresh.uid||profile.id)!==(profile.authUid||profile.uid||profile.id))changed();
   const oldId=vehicleId(fresh)||previous?.id;
   const oldRef=oldId && ref('vehiculos',oldId);
   const old=oldRef && (await tx.get(oldRef)).data();
   if(old && (!matches(old,profile)||(!vehicleId(fresh) && !owners(old).length)))changed();
-  if(previous && (!old || previous.id!==oldId || plateOf(previous)!==plateOf(old) ||
-    previous.vehicleModelKey!==old.vehicleModelKey || previous.vehicleColor!==old.vehicleColor))changed();
+  if(previous && (!old || previous.id!==oldId || detailsChanged(previous,old,true)))changed();
   const targetRef=car && ref('vehiculos',targetId);
   const target=targetRef && (oldId===targetId ? old : (await tx.get(targetRef)).data());
   if(car){
@@ -89,12 +126,20 @@ export async function assignVehicle({tx,ref,stamp,profile,previous,car,targetId}
   const fields={vehicleModelKey:car?.model||null,vehicleColor:car?.color||null,
     vehicleDisplayName:car?modelOf(car.model).name:null,patente:car?.plate||null};
   if(car){
+    // A colour-only edit must keep the year of this plate. Never copy the
+    // driver's previous year to a different car, or undo an explicit clear.
+    const prior=target?.vehicleYear===null?null:displayCar(target,true).year??
+      (plateOf(fresh)===car.plate?displayCar(fresh).year:undefined);
+    const year=car.year===undefined?prior:car.year;
+    if(year!==undefined)fields.vehicleYear=year;
     const uid=fresh.authUid||fresh.uid||profile.id;
     const name=fresh.displayName||fresh.nombreCompleto||fresh.nombre||'Chofer';
-    tx.set(targetRef,{...fields,plate:car.plate,marca:'Chevrolet',modelo:fields.vehicleDisplayName,
-      nombre:fields.vehicleDisplayName,color:paints[car.color],currentDriverUid:uid,currentDriverDocumentId:profile.id,
+    const {brand}=modelOf(car.model);
+    tx.set(targetRef,{...fields,plate:car.plate,marca:brand,modelo:fields.vehicleDisplayName,
+      nombre:fields.vehicleDisplayName,color:paints[car.color]??car.color,currentDriverUid:uid,currentDriverDocumentId:profile.id,
       currentDriverName:name,driverUid:uid,driverId:profile.id,driverName:name,isAssigned:true,...stamp},{merge:true});
   }
+  if(fresh.vehicleYear!=null && fields.vehicleYear===undefined)fields.vehicleYear=null;
   tx.update(driverRef,{...fields,vehicleId:id,vehiculoId:id,assignedVehicleId:id,...stamp});
 }
 
@@ -104,7 +149,7 @@ const cacheKey='explora:car:v1';
 export function storedCar(uid){
   try{
     const saved=JSON.parse(localStorage.getItem(cacheKey));
-    if(saved?.uid===uid)return validateCar(saved.car);
+    if(saved?.uid===uid)return validateCar({...saved.car,year:saved.car.year??undefined});
   }catch{}
   return null;
 }

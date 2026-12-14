@@ -1,7 +1,7 @@
-import {createRentalPractice} from './driver-rental-practice.js?v=20261213-chofer-real';
-import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261214-flota';
-import {mountDriverService} from './driver-service.js?v=20261214-flota';
-import {cashboxStore} from './driver-cashbox-offline.js?v=20261213-chofer-real';
+import {createRentalPractice} from './driver-rental-practice.js?v=20261214-tablero';
+import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261214-tablero';
+import {mountDriverService} from './driver-service.js?v=20261214-tablero';
+import {cashboxStore} from './driver-cashbox-offline.js?v=20261214-tablero';
 
 // Use the published driver view and its offline queue without starting a real
 // sign-in, connecting Maps, reading an existing session or uploading any files.
@@ -51,5 +51,5 @@ export function openRentalPractice() {
       await drafts.update(box=>{box.entries=[];box.snapshot=null;box.monthly=null;});
     } finally { location.reload(); }
   };
-  navigator.serviceWorker?.register('./service-worker.js?v=20261214-flota').catch(()=>{});
+  navigator.serviceWorker?.register('./service-worker.js?v=20261214-tablero').catch(()=>{});
 }

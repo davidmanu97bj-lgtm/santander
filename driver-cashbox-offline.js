@@ -60,21 +60,41 @@ export function cashboxStore(uid) {
   };
 }
 
+function expenseBreakdown({expenses,fuelCents,washCents,expensesCents,efficiencyExpensesCents}) {
+  // During rollout an older endpoint may have added to the total only.
+  if (efficiencyExpensesCents!=null && expensesCents!=null && efficiencyExpensesCents!==expensesCents) return null;
+  // An older device may only have the gross expense total. In that case
+  // queued expenses alone can't establish the cost of the whole cycle.
+  if (expenses===0) return {fuelCents:0,washCents:0};
+  if ([fuelCents,washCents].every(n=>Number.isSafeInteger(n) && n>=0) &&
+      fuelCents+washCents<=Math.round(expenses*100)) return {fuelCents,washCents};
+  return null;
+}
+
 export function projectedCashbox(snapshot,entries=[]) {
-  if (!snapshot || !entries.length) return snapshot;
+  if (!snapshot) return snapshot;
+  const costs=expenseBreakdown(snapshot);
+  const {fuelCents,washCents,...base}=snapshot;
+  if (!entries.length) return fuelCents===costs?.fuelCents && washCents===costs?.washCents ? snapshot : {...base,...costs};
   let revenue=Math.round(snapshot.revenue*100), expenses=Math.round(snapshot.expenses*100), count=snapshot.serviceCount;
   for (const {op,issue,unverified} of entries) {
     if (issue || unverified || op.cycleId!==snapshot.cycleId) continue;
     if (op.action==='remit') continue;
     const amount = Math.round(op.amount*100);
     if (op.action==='service') { revenue+=amount; count++; }
-    else expenses+=amount;
+    else {
+      expenses+=amount;
+      if (costs && op.action==='expense') {
+        if (op.category==='combustible') costs.fuelCents+=amount;
+        if (op.category==='lavadero') costs.washCents+=amount;
+      }
+    }
   }
   const net=revenue-expenses, davidShare=Math.sign(net)*Math.round(Math.abs(net)/2);
   const oldNet=Math.round(snapshot.net*100);
   const oldDavid=Math.sign(oldNet)*Math.round(Math.abs(oldNet)/2);
   const toDavid=(Math.round(snapshot.toDavid*100)+davidShare-oldDavid)/100;
-  return {...snapshot, revenue:revenue/100, expenses:expenses/100, net:net/100,
+  return {...base,...costs, revenue:revenue/100, expenses:expenses/100, net:net/100,
     toDavid,driverShare:(net-davidShare)/100, davidShare:davidShare/100, serviceCount:count};
 }
 
@@ -82,15 +102,27 @@ const codeOf = error => String(error?.code || '').split('/').pop();
 const finalErrors = new Set(['aborted','already-exists','invalid-argument','failed-precondition','not-found']);
 const pending = box => box.entries.find(item => !item.issue);
 const find = (box,id) => box.entries.find(item => item.op.operationId===id);
-function advance(box,next) {
+function advance(box,next,confirmed) {
   if (!next) return false;
   const current=box.snapshot;
   if (Number.isSafeInteger(current?.sequence) &&
       (!Number.isSafeInteger(next.sequence) || next.sequence<=current.sequence)) return false;
   if (!Number.isSafeInteger(next.sequence) && current?.cycleId===next.cycleId && current.revision>=next.revision) return false;
+  // A reply with exactly one new revision confirms this specific queued
+  // expense. If another device changed the total, recover from this cycle.
+  let breakdown=expenseBreakdown(next);
+  if(!breakdown && current?.cycleId===next.cycleId && next.fuelCents==null && next.washCents==null){
+    if(next.expenses===current.expenses)breakdown=expenseBreakdown(current);
+    else if(confirmed?.action==='expense' && confirmed.cycleId===current.cycleId &&
+        confirmed.revision===current.revision && next.revision===current.revision+1){
+      const projected=projectedCashbox(current,[{op:confirmed}]);
+      if(projected.expenses===next.expenses)breakdown=expenseBreakdown(projected);
+    }
+  }
   // Never mirror the complete Firestore profile or credentials.
   const {cycleId,revision,sequence,revenue,expenses,net,toDavid,driverShare,davidShare,serviceCount,expenseMonth,monthlyExpenses}=next;
   box.snapshot={cycleId,revision,sequence,revenue,expenses,net,toDavid,driverShare,davidShare,serviceCount,expenseMonth,monthlyExpenses,
+    ...breakdown,
     remitted:next.remitted || 0,
     ...(next.nonFiscalTrial===true ? {nonFiscalTrial:true} : {}),
     billingMode:next.billingMode==='rental'?'rental':'service',
@@ -218,7 +250,7 @@ export function createOutbox({state,store,call,maps,verify,applySnapshot,paint,i
         if (!entry) return false;
         if (issue) entry.issue=issue;
         else data.entries=data.entries.filter(row=>row.op.operationId!==id);
-        advance(data,snapshot);
+        advance(data,snapshot,issue?null:item.op);
         if (!pending(data)) { advance(data,deferred); deferred=null; }
       },true);
       if (!active()) return;

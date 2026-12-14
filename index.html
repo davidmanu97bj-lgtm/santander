@@ -30,7 +30,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
-  <link rel="modulepreload" href="./app.js?v=20261214-flota" />
+  <link rel="modulepreload" href="./app.js?v=20261214-tablero" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -147,9 +147,9 @@
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261214-flota" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261214-flota" />
-  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261214-flota" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261214-tablero" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261214-tablero" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261214-tablero" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
 <body>
@@ -263,9 +263,13 @@
         <h1 id="cbServiceTitle"><button type="button" id="cbOpenService" aria-haspopup="dialog" aria-controls="cbTripDialog" aria-expanded="false">
           <span>Nuevo<br>servicio</span><span class="cb-plus" aria-hidden="true"></span>
         </button></h1>
-        <button type="button" id="cbCarSpin" aria-label="Girar el Chevrolet Cruze AB893QO en 3D">
+        <button type="button" id="cbCarSpin" aria-label="Girar el Chevrolet Cruze AB893QO en 3D" aria-describedby="cbEfficiency">
           <canvas id="cbCruze" aria-hidden="true"></canvas>
-          <span class="cb-car-caption">Cruze AB893QO</span>
+          <span class="cb-car-details">
+            <span class="cb-car-caption">Cruze AB893QO</span>
+            <span class="cb-car-plate"></span>
+            <span id="cbEfficiency" data-cb="efficiency"></span>
+          </span>
         </button>
       </section>
       <div class="cb-service-status">
@@ -654,13 +658,18 @@
 
       <fieldset id="fleetEditor">
         <legend>Auto del chofer</legend>
-        <div class="field"><label for="fleetModel">Modelo Chevrolet</label>
-          <select id="fleetModel" data-fleet="model"><option value="">Sin auto asignado</option></select>
+        <div class="fleet-pair">
+          <div class="field"><label for="fleetModel">Modelo</label>
+            <select id="fleetModel" data-fleet="model"><option value="">Sin auto asignado</option></select></div>
+          <div class="field"><label for="fleetYear">Año</label>
+            <input id="fleetYear" data-fleet="year" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="AAAA" disabled></div>
         </div>
         <div data-fleet="details" hidden>
           <div class="fleet-pair">
             <div class="field"><label for="fleetPaint"><i data-fleet="swatch" aria-hidden="true"></i> Color</label>
-              <select id="fleetPaint" data-fleet="paint"></select></div>
+              <div class="fleet-paint"><select id="fleetPaint" data-fleet="paint"></select>
+                <input type="color" data-fleet="custom" aria-label="Elegir color personalizado" hidden></div>
+            </div>
             <div class="field"><label for="fleetPlate">Patente</label>
               <input id="fleetPlate" data-fleet="plate" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AB 123 CD"></div>
           </div>
@@ -1038,7 +1047,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261214-flota");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261214-tablero");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1049,10 +1058,10 @@
       document.body.replaceChildren(error, back);
     }
   } else if (isAdminPractice) {
-    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-flota");
+    const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-tablero");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261214-flota");
+    import("./app.js?v=20261214-tablero");
   }
 </script>
 </body>
