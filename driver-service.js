@@ -1,4 +1,4 @@
-import {carStage} from './vehicle-editor.js?v=20261214-flota';
+import {carStage} from './vehicle-editor.js?v=20261214-tablero';
 
 // The dialog hosts the same driver controls as before. Closing it keeps a draft
 // intact. Only a committed (or locally queued) trip clears it in cashbox-ui.

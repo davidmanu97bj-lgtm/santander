@@ -1,6 +1,6 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
-import {renderMobileDrivers,openClosureReview,trialBadge,driverVehicle,driverEfficiencies,openDriverEfficiency} from './admin-cashbox-mobile.js?v=20261214-flota';
+import {renderMobileDrivers,openClosureReview,trialBadge,driverVehicle,driverEfficiencies,openDriverEfficiency} from './admin-cashbox-mobile.js?v=20261214-tablero';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});

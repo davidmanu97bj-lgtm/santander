@@ -1,7 +1,7 @@
 import {validDay} from './calendar-core.js';
 import {monthlyChargeMonth,selectableCashboxMonthlyExpenses} from './functions/monthly-expense-policy.mjs?v=20261211-mensuales';
 import {normalizeRentalDestination} from './functions/rental-destination-policy.mjs?v=20261213-destino';
-import {projectedCashbox} from './driver-cashbox-offline.js?v=20261213-chofer-real';
+import {projectedCashbox} from './driver-cashbox-offline.js?v=20261214-tablero';
 
 // This adapter never accesses a Firebase account. Only persist practice totals,
 // movement labels and operation keys, never full requests, files or PINs.
@@ -12,7 +12,7 @@ const reject=(message,code='invalid-argument')=>{ throw Object.assign(Error(mess
 
 function emptyCycle(sequence,expenseMonth,monthlyExpenses={}) {
   return {cycleId:crypto.randomUUID(),sequence,revision:0,billingMode:'rental',billingModeVersion:1,
-    revenue:0,expenses:0,net:0,driverShare:0,davidShare:0,toDavid:0,remitted:0,serviceCount:0,
+    revenue:0,expenses:0,fuelCents:0,washCents:0,net:0,driverShare:0,davidShare:0,toDavid:0,remitted:0,serviceCount:0,
     expenseMonth,monthlyExpenses};
 }
 
@@ -48,6 +48,23 @@ function untouchedExamples({box,items,operations}) {
     items.every((item,i)=>item.id==='example-'+(5-i));
 }
 
+function restorePracticeCosts({box,items}) {
+  if (box.fuelCents!=null && box.washCents!=null) return false;
+  let total=0,fuelCents=0,washCents=0;
+  for (const {kind,category,amount} of items) {
+    if (kind!=='expense') continue;
+    const cents=Math.round(-amount*100);
+    if (!category || !Number.isSafeInteger(cents) || cents<0) return false;
+    total+=cents;
+    if (category==='combustible') fuelCents+=cents;
+    if (category==='lavadero') washCents+=cents;
+  }
+  if (total!==Math.round(box.expenses*100)) return false;
+  // Advance only the snapshot sequence so existing drafts and receipts stay valid.
+  Object.assign(box,{fuelCents,washCents,sequence:box.sequence+1});
+  return true;
+}
+
 function remit(box,op) {
   const {depositCents,transferCents}=op;
   const amount=depositCents+transferCents;
@@ -79,7 +96,7 @@ export function createRentalPractice({profile,storage=globalThis.localStorage,no
     initial.box={...emptyCycle(sequence+1,monthlyChargeMonth(now())),cycleId,revision:revision+1};
     initial.items=[];
     save(initial);
-  }
+  } else if (restorePracticeCosts(initial)) save(initial);
   function reset() {
     // A new UID also isolates the new session from any pending offline commands.
     if (read()?.uid===uid) save(emptyPractice(now()));

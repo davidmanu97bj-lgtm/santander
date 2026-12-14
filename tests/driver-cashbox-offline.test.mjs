@@ -8,6 +8,51 @@ const trip={origin:{id:'p1',label:'A',coordinates:[1,2]},destination:{id:'p2',la
 const unavailable=()=>Object.assign(Error('Fuera de línea'),{code:'functions/unavailable'});
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('el rendimiento proyecta solo combustible y lavadero válidos de la misma caja en centavos',()=>{
+  const snapshot={...first,expenses:5,net:-5,fuelCents:301,washCents:120};
+  const entry=(category,amount,extra={})=>({op:{cycleId:first.cycleId,action:'expense',category,amount,...extra}});
+  const entries=[entry('combustible',1.11),entry('lavadero',2.22),entry('canon',50),entry('otro',5),
+    {...entry('lavadero',10),issue:'Falló'}, {...entry('combustible',15),unverified:true},
+    entry('lavadero',20,{cycleId:'anterior'}),entry('lavadero',30,{action:'remit'}),entry('combustible',40,{action:'service'})];
+  const result=projectedCashbox(snapshot,entries);
+  assert.deepEqual([result.fuelCents,result.washCents,result.expenses,result.revenue],[412,342,63.33,40]);
+  assert.equal(snapshot.fuelCents,301);
+  assert.equal(snapshot.washCents,120);
+  assert.deepEqual(projectedCashbox(first),{...first,fuelCents:0,washCents:0});
+  for (const unknown of [{...first,expenses:5},{...snapshot,fuelCents:undefined},{...snapshot,fuelCents:-1},
+    {...snapshot,expensesCents:500,efficiencyExpensesCents:421}]) {
+    for (const queue of [[],entries]) {
+      const projection=projectedCashbox(unknown,queue);
+      assert.equal(projection.fuelCents,undefined);
+      assert.equal(projection.washCents,undefined);
+    }
+  }
+});
+
+test('las categorías se conservan en el dispositivo, se sincronizan una sola vez y se reinician al cerrar',async t=>{
+  const api=device(t);
+  Object.assign(api.snapshot,{expenses:200,net:-200,toDavid:-100,fuelCents:15000,washCents:1000});
+  const a=api.start();
+  await a.load();
+  api.online=false;
+  await a.submit('expense',{amount:50.05,category:'combustible'});
+  await a.submit('expense',{amount:20.10,category:'lavadero'});
+  a.outbox.dispose();
+  const b=api.start();
+  await b.load();
+  const costs=()=>{const box=projectedCashbox(b.state.snapshot,b.state.queued);return [box.fuelCents,box.washCents];};
+  assert.deepEqual(costs(),[20005,3010]);
+  api.online=true;
+  await b.outbox.flush();
+  assert.equal(b.state.queued.length,0);
+  assert.deepEqual(costs(),[20005,3010]);
+  await b.outbox.accept({...api.snapshot,sequence:3,expensesCents:27015,efficiencyExpensesCents:20000});
+  assert.deepEqual(costs(),[undefined,undefined]);
+  assert.equal('fuelCents' in b.state.snapshot,false);
+  await b.outbox.accept({...first,sequence:4,cycleId:'nueva'});
+  assert.deepEqual(costs(),[0,0]);
+});
+
 test('la rendición conserva los archivos fuera de línea y espera confirmación antes de cambiar de caja',async t=>{
   const api=device(t);
   Object.assign(api.snapshot,{revenue:400000,net:400000,toDavid:200000,serviceCount:1});

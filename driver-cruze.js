@@ -1,4 +1,4 @@
-import {cleanPlate,validPlate,modelOf} from './fleet.js?v=20261214-flota'
+import {cleanPlate,validPlate,modelOf,paintHex} from './fleet.js?v=20261214-tablero'
 
 const pi=Math.PI,tau=pi*2,cos=Math.cos,sin=Math.sin
 // The meshes share a floor, materials and panel tools, but the panels are built
@@ -11,7 +11,13 @@ const cruze={
 }
 const bodies=new Map([
   ['cruze-ltz',{...cruze,trim:'LTZ'}],
-  ['cruze-lt',{...cruze,trim:'LT'}],
+  // Cronos Drive, 185/60 R15. The short nose and high trunk are relative to
+  // the front bumper, not a scale transformation of another sedan.
+  ['cronos',{
+    name:'CRONOS',trim:'1.3',length:4.364,width:1.724,front:.813,base:2.521,tire:.3015,bumper:.246,
+    roof:[[-1.086,.929],[-.728,1.21],[-.454,1.373],[-.213,1.434],[.112,1.462],[.438,1.447],[.738,1.38],[1.102,1.206],[1.416,1.077]],
+    glass:[-.453,.703,1.083],rim:5
+  }],
   ['onix-lt',{
     name:'ONIX',trim:'LT',length:4.48,width:1.746,front:.888,base:2.6,tire:.303,bumper:.289,
     roof:[[-1.074,.90],[-.67,1.19],[-.34,1.35],[.02,1.401],[.42,1.42],[.796,1.369],[1.18,1.235],[1.43,1.119],[1.631,1.042]],
@@ -33,16 +39,22 @@ const bodies=new Map([
     glass:[-.43,.705,1.246],rim:5
   }]
 ])
-const paints=new Map([
-  ['blanco',['e5ebee','dfe4e8','d9dfe4','c1cbd3','687780']],
-  ['gris',['989da2','90969b','888e93','737a81','393f47']],
-  ['azul-marino',['1a385f','122f56','102848','0a1e39','051729']]
-])
+function paintRamp(color) {
+  if(color==='#e5ebee')return ['e5ebee','dfe4e8','d9dfe4','c1cbd3','687780']
+  if(color==='#989da2')return ['989da2','90969b','888e93','737a81','393f47']
+  if(color==='#1a385f')return ['1a385f','122f56','102848','0a1e39','051729']
+  // Preserve the chosen hue on the side panels. Vary the roof, bumpers,
+  // creases and door gaps separately, even on a jet-black finish.
+  const channels=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16))
+  const shade=(gain,light=0)=>channels.map(n=>Math.round(n*gain+light).toString(16).padStart(2,'0')).join('')
+  return [shade(.94,15),color.slice(1),shade(.93),shade(.79),shade(.42)]
+}
 export function buildCar(vehicle={}){
-  const spec=bodies.get(vehicle?.model)||bodies.get('cruze-ltz')
+  const model=modelOf(vehicle?.model)
+  const spec=bodies.get(model?.id)||bodies.get('cruze-ltz')
   const onix=spec.name==='ONIX',spin=spec.name==='SPIN',prisma=spec.name==='PRISMA',old=spec.trim==='1.8'
-  const cruzeII=spec.name==='CRUZE'&&!old,ltz=spec.trim==='LTZ'
-  const [white,metal,pearl,accent,seam]=paints.get(vehicle?.color)||paints.get(modelOf(vehicle?.model)?.color)||paints.get('blanco')
+  const cruzeII=spec.name==='CRUZE'&&!old,ltz=spec.trim==='LTZ',cronos=spec.name==='CRONOS'
+  const [white,metal,pearl,accent,seam]=paintRamp(paintHex(vehicle?.color)||paintHex(model?.color)||'#e5ebee')
   const rawPlate=vehicle?.plate===undefined&&!vehicle?.model?'AB893QO':String(vehicle?.plate||'')
   const plateText=cleanPlate(rawPlate)
   const registration=validPlate(plateText)?plateText:''
@@ -154,11 +166,13 @@ export function buildCar(vehicle={}){
   const bw=curve([[-2,.831],[-1.74,.886],[axles[0],.897],[-.89,.881],[-.1,.877],[.62,.883],[axles[1],.902],[rear-.24,.891],[rear,.845]])
   const shoulder=curve(spin?
     [[-2,.85],[-1.64,.921],[-1.27,.946],[-.7,.969],[.4,.994],[1.3,1.01],[rear,1.031]]:
+    cronos?[[-2,.821],[-1.73,.862],[-1.24,.915],[-.78,.939],[.31,.974],[1.25,1.038],[rear,1.061]]:
     old?[[-2,.817],[-1.7,.856],[-1.28,.878],[-.8,.898],[.25,.928],[1.28,.991],[rear,.993]]:
     prisma?[[-2,.78],[-1.7,.852],[-1.28,.893],[-.8,.912],[.25,.949],[1.28,1.011],[rear,1.001]]:
     [[-2,.766],[-1.7,.829],[-1.28,.88],[-.8,.9],[.25,.943],[1.28,cruzeII?1.015:1.001],[rear,cruzeII?1.033:1.012]])
   const crease=curve(spin?
     [[-2,.74],[-1.59,.8],[-.85,.868],[.14,.897],[1.21,.91],[rear,.933]]:
+    cronos?[[-2,.713],[-1.62,.782],[-.9,.865],[.17,.919],[1.06,.957],[rear,.931]]:
     [[-2,.651],[-1.65,.732],[-1.2,.788],[.12,.866],[1.32,.949],[rear,.934]])
   const width=(x,y)=>{
     const rise=clamp((y-.16)/.16),b=shoulder(x)-y,at=crease(x)-y,radial=Math.hypot(fender(x),Math.max(0,y-R))
@@ -219,21 +233,21 @@ export function buildCar(vehicle={}){
     line(t=>{let x=mix(-1.89,rear-.075,t);return side(s,x,crease(x)-.021,.001)},44,.0055,accent)
     line(t=>{let x=sill(t);return side(s,x,.293+(spin?.019:.106)*x,.005)},23,.007,pearl,1)
     strip(t=>side(s,sill(t),.178,.008),t=>side(s,sill(t),.16,.001),12,1,'566570')
-    const belt=x=>shoulder(x)+.018+(spin?.015:prisma?.081:.042)*sq(clamp((x-(prisma?.61:.82))/.72))
+    const belt=x=>shoulder(x)+.018+(spin?.015:prisma?.081:cronos?.103:.042)*sq(clamp((x-(prisma||cronos?.61:.82))/.72))
     const upper=x=>roof(x)-.036
     const sideGlass=(x,s,t,p=.008)=>pillar(s,x,mix(belt(x),Math.max(upper(x),belt(x)+.004),t),p)
     const glassBand=(lo,hi,paint,style=2,thick=.008)=>{
       panel((u,v)=>sideGlass(mix(lo(v),hi(v),u),s,v,thick),19,7,paint,style)
     }
-    const left=t=>first+.127+.175*sq(t),right=t=>quarter-(spin?.123:old?.211:prisma?.18:.286)*t*t
-    const divider=spin?.02:prisma?.049:onix?.09:.187
+    const left=t=>first+.127+.175*sq(t),right=t=>quarter-(spin?.123:old?.211:prisma?.18:cronos?.231:.286)*t*t
+    const divider=spin?.02:prisma?.049:cronos?.022:onix?.09:.187
     const rearPillar=spin?1.078:quarter-.368
     glassBand(left,right,black,0,.004)
     if(cruzeII||spin){
       glassBand(t=>left(t)+.024,t=>first+.296+.077*t,glass)
       glassBand(t=>first+.319+.087*t,t=>divider-.048+.051*t,glass)
     }else glassBand(t=>left(t)+.024,t=>divider-.048+.051*t,glass)
-    if(prisma||old){
+    if(prisma||old||cronos){
       glassBand(t=>divider+.048+.054*t,t=>right(t)-.022,glass)
     }else{
       glassBand(t=>divider+.048+.054*t,t=>rearPillar-(spin?.029:.207)*t,glass)
@@ -265,7 +279,7 @@ export function buildCar(vehicle={}){
       strip(t=>side(s,sill(t),.363+.015*t,.012),t=>side(s,sill(t),.421+.018*t,.011),26,3,'172730',0)
       line(t=>side(s,sill(t),.417+.018*t,.018),26,.006,accent,1)
     }
-    const mx=first+.341,my=shoulder(mx)+.08,mz=spin?.884:prisma?.889:.94
+    const mx=first+(cronos?.288:.341),my=shoulder(mx)+.08,mz=spin?.884:prisma?.889:cronos?.898:.94
     beam([mx-.08,my-.027,(mz-.16)*s],[mx,my-.012,mz*s],.03,dark)
     oval([mx,my-.01,s*mz],.098,.049,.092,dark)
     oval([mx-.017,my+.021,s*(mz+.003)],.095,.048,.088,white,1)
@@ -325,11 +339,13 @@ export function buildCar(vehicle={}){
   // Distinct bumper openings: tall crossbar on Cruze I, broad lower intake
   // and dark upper bar on Onix Plus, upright two-piece grille on Spin.
   const lower=old?[[.264,.282],[.278,.349],[.51,.458],[.556,.466],[.571,.445]]:
+    cronos?[[.195,.61],[.218,.619],[.362,.548],[.444,.493],[.481,.391]]:
     onix?[[.209,.536],[.252,.599],[.445,.64],[.533,.596],[.586,.427]]:
     spin?[[.251,.349],[.304,.433],[.525,.533],[.602,.491],[.633,.442]]:
     prisma?[[.214,.371],[.237,.419],[.468,.561],[.531,.52],[.578,.401]]:
     [[.292,.415],[.305,.47],[.478,.59],[.505,.58],[.545,.487],[.557,.425]]
   const upper=old?[[.644,.443],[.655,.458],[.722,.466],[.741,.435]]:
+    cronos?[[.527,.367],[.541,.406],[.632,.453],[.738,.505],[.778,.526]]:
     onix?[[.587,.423],[.599,.474],[.693,.51],[.717,.548]]:
     spin?[[.666,.429],[.681,.462],[.732,.505],[.766,.522]]:
     prisma?[[.619,.384],[.644,.422],[.68,.491],[.699,.516]]:
@@ -337,10 +353,11 @@ export function buildCar(vehicle={}){
   const mouth=fascia(-1,lower,'080f16')
   const topGrill=fascia(-1,upper,'111922',0,.01)
   for(const f of [mouth,topGrill])for(const s of [0,1]){
-    const outline=onix?'242d34':prisma&&f===mouth?'35404a':chrome
+    const outline=onix||cronos?'242d34':prisma&&f===mouth?'35404a':chrome
     line(t=>f(s,t),16,.012,outline,1);line(t=>f(t,s),22,.011,outline,1)
   }
   for(const rows of [lower,upper]){
+    if(cronos && rows===upper)continue
     const lip=curve(rows)
     const step=onix?.052:.058
     for(let y=rows[0][0]+.029;y<rows.at(-1)[0]-.014;y+=step){
@@ -352,16 +369,34 @@ export function buildCar(vehicle={}){
       }
     }
   }
+  if(cronos){
+    // Converging vanes with a polished leading edge. Leave the centre free
+    // for the silver lettering on the black carrier.
+    for(const sign of [-1,1])for(let i=1;i<=9;i++){
+      const rib=(t,d)=>edge(-1,sign*(.11+i*.029+(.013+i*.013)*t),.542+t*.222,d)
+      line(t=>rib(t,.022),7,.013,'25303a')
+      line(t=>rib(t,.034),7,.004,'69717a',1)
+    }
+    for(const [i,hue] of ['008450','f5faf7','d51d32'].entries()){
+      panel((u,v)=>edge(-1,.351+.019*i+.016*u+.019*v,.547+.057*v,.049),2,2,hue,4)
+    }
+    line(t=>edge(-1,(2*t-1)*.557,.223,.035),24,.018,'4e575e',1)
+  }
   if(onix)line(t=>edge(-1,(t*2-1)*.56,.594+.048*sq(t*2-1),.034),29,.017,chrome,1)
   if(cruzeII||old||spin)fascia(-1,[[.191,.598],[.226,.559],[.244,.456]],'0b141c',0,.011)
   line(t=>edge(-1,(2*t-1)*.612,.171,.016),28,.012,pearl,1)
-  // The rear recess and chrome strip run between the inboard lamps.
-  fascia(1,[[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]],accent,1,.006)
-  line(t=>edge(1,(t*2-1)*.434,.807+.01*sq(2*t-1),.026),26,.019,'43525c')
-  line(t=>edge(1,(t*2-1)*.434,.813+.01*sq(2*t-1),.041),26,.012,old||ltz?'e2edf3':pearl,1)
+  const recess=cronos?[[.577,.311],[.633,.326],[.75,.333],[.802,.278]]:
+    [[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]]
+  fascia(1,recess,accent,1,.006)
+  if(cronos){
+    line(t=>edge(1,(2*t-1)*.622,1.035-.032*sq(2*t-1),.015),31,.013,white,1)
+  }else{
+    line(t=>edge(1,(t*2-1)*.434,.807+.01*sq(2*t-1),.026),26,.019,'43525c')
+    line(t=>edge(1,(t*2-1)*.434,.813+.01*sq(2*t-1),.041),26,.012,old||ltz?'e2edf3':pearl,1)
+  }
   for(const sign of [-1,1]){
-    const slot=curve([[.516,.344],[.547,.405],[.656,.467],[.773,.393],[.802,.365]])
-    line(t=>{const y=.522+t*.28;return edge(1,sign*slot(y),y,.015)},14,.007,'84909a')
+    const slot=curve(recess)
+    line(t=>{const y=mix(recess[0][0],.802,t);return edge(1,sign*slot(y),y,.015)},14,.007,cronos?seam:'84909a')
   }
   function bow(sign,y,w,d){
     for(const [q,h,c,m] of [[1,d,'e3e7e9',1],[.79,d+.008,'dea232',4]]){
@@ -370,7 +405,10 @@ export function buildCar(vehicle={}){
       face([pt(-.345,.309),pt(.345,.309),pt(.345,-.309),pt(-.345,-.309)],c,m)
     }
   }
-  bow(-1,spin?.651:onix?.608:prisma?.598:old?.609:.626,onix?.128:.112,.048);bow(1,.876,.112,.029)
+  if(!cronos){
+    bow(-1,spin?.651:onix?.608:prisma?.598:old?.609:.626,onix?.128:.112,.048)
+    bow(1,.876,.112,.029)
+  }
   // Flat, double-sided lettering follows the model through a full turn. The
   // local horizontal axis reverses with the car so both plates read left to right.
   const strokes={
@@ -431,23 +469,25 @@ export function buildCar(vehicle={}){
       rect(a-.002,b-.002,a+.002,b+.002,.004,'ffffff')
     rect(-.219,.04,-.184,.042,.004,'ffffff')
   }
-  plate(-1,onix?.38:spin?.451:.419);plate(1,.686)
+  plate(-1,onix?.38:spin?.451:cronos?.384:.419);plate(1,.686)
   const lightStrip='f2fbff'
   for(const s of [-1,1]){
     // A single swept lens from the grille to the front quarter panel.
     const top=curve(old?[[0,.729],[.4,.745],[.78,.808],[1,.846]]:
+      cronos?[[0,.781],[.36,.789],[.78,.813],[1,.862]]:
       spin?[[0,.747],[.38,.779],[.769,.84],[1,.909]]:
       onix?[[0,.677],[.41,.714],[.78,.753],[1,.821]]:
       prisma?[[0,.694],[.41,.713],[.78,.762],[1,.837]]:
       [[0,.708],[.36,.721],[.76,.764],[1,.826]])
     const base=curve(old?[[0,.557],[.29,.532],[.58,.543],[.78,.638],[1,.846]]:
+      cronos?[[0,.664],[.28,.628],[.55,.625],[.78,.65],[1,.862]]:
       spin?[[0,.676],[.31,.632],[.64,.648],[.78,.683],[1,.909]]:
       onix?[[0,.63],[.28,.606],[.62,.628],[.78,.671],[1,.821]]:
       prisma?[[0,.619],[.29,.583],[.59,.596],[.78,.629],[1,.837]]:
       [[0,.617],[.24,.572],[.62,.597],[.79,.643],[1,.826]])
     const head=(u,v,d=.014)=>{
       const y=mix(base(u),top(u),v)
-      if (u<=.78) return onLamp(old?.461+.013*v:cruzeII?.372+.092*v:.416+.084*v,u/.78)
+      if (u<=.78) return onLamp(old?.461+.013*v:cruzeII?.372+.092*v:cronos?.462+.058*v:.416+.084*v,u/.78)
       const x=-2+(old?.456:spin?.382:.34)*(u-.78)/.22
       return side(s,x,y,d)
       function onLamp(lo,t) {
@@ -458,20 +498,33 @@ export function buildCar(vehicle={}){
     panel((u,v)=>head(.034+.914*u,.12+.76*v,.022),24,4,old||spin||prisma?'adb9c3':'7e8c98',1)
     line(t=>head(t,.94,.027),32,.008,'152332')
     line(t=>head(.032+.85*t,.82,.028),24,.0075,'eef6ff',1)
-    for(const [u,r] of [[.173,onix?.029:.046],[.475,old?.079:onix?.041:.059]]){
-      const cp=head(u,.54,.027)
-      oval(cp,.023,r,r,ltz||onix?'19212d':'697887')
-      oval([cp[0]-.015,cp[1],cp[2]],.017,r*.84,r*.83,u<.2||!ltz?'dae3e5':'728294',1)
-      oval([cp[0]-.029,cp[1]+.002,cp[2]],.012,r*.49,r*.49,u<.2?'b7c1cb':'34414e')
-      oval([cp[0]-.04,cp[1]+.013,cp[2]],.006,.009,.013,lightStrip,4)
+    for(const [u,r] of [[.173,onix?.029:.046],[.475,old?.079:onix?.041:cronos?.077:.059]]){
+      // Project each lens onto its own curved housing. A world-aligned
+      // bulb sticks through the outside corner in the three-quarter view.
+      const span=Math.hypot(...sub(head(u+.05,.53),head(u-.05,.53)))*10
+      const rx=r/span,ry=Math.min(.439,r/(top(u)-base(u)))
+      const lens=(radius,d,color,mat=0,dy=0)=>panel((a,t)=>
+        head(u+rx*cos(a*tau)*t*radius,.53+dy+ry*sin(a*tau)*t*radius,d+.005*(1-t*t)),
+        16,2,color,mat)
+      lens(1,.027,ltz||onix?'19212d':'697887')
+      lens(.84,.031,u<.2||!ltz?'dae3e5':'728294',1)
+      lens(.49,.035,u<.2?'b7c1cb':'34414e')
+      lens(.178,.041,lightStrip,4,.079)
     }
     if(ltz||onix)line(t=>head(.331+.391*t,.153+.33*sq(Math.max(0,1-5*t))+.25*Math.pow(t,6),.062),21,.011,lightStrip,4)
+    if(cronos)line(t=>head(.071+.735*t,.097+.267*sq(t),.051),20,.012,lightStrip,4)
     line(t=>head(.69+.251*t,.42,.026),12,.006,old?'ffba65':'dce6f3',4)
     // Deep fog-light pockets, bright horizontal lip and lower air dam.
-    const fog=(u,v,d=.014)=>edge(-1,s*mix(onix?.643+.01*v:old?.537-.023*v:.492+.052*v,.793-.032*v,u),
-      .201+.031*u+(onix?.294:old?.213:.165)*v-.06*v*sq(1-u),d)
+    const fog=(u,v,d=.014)=>cronos?
+      edge(-1,s*mix(.614-.104*v,.778+.014*v,u),.247+.031*u+(.141+.088*u)*v,d):
+      edge(-1,s*mix(onix?.643+.01*v:old?.537-.023*v:.492+.052*v,.793-.032*v,u),
+        .201+.031*u+(onix?.294:old?.213:.165)*v-.06*v*sq(1-u),d)
     panel((u,v)=>fog(u,v),13,5,'101921',0)
-    if(onix){
+    if(cronos){
+      for(const t of [.26,.52,.78])line(v=>fog(.084+.866*v,t,.026),10,.009,'414e5a',1)
+      line(t=>fog(t,.035,.028),12,.014,'657481',1)
+      line(t=>fog(.98,t,.028),8,.012,'657481',1)
+    }else if(onix){
       line(t=>fog(.74-.18*t,.135+.726*t,.023),15,.009,'65757f',1)
       for(const h of [.22,.33,.44])line(t=>fog(.36*t+.085,h,.021),5,.006,'3e4a54')
     }else{
@@ -486,18 +539,20 @@ export function buildCar(vehicle={}){
     }
     // Trapezoidal split tail lamps, with white insets on both sides of the lid seam.
     const tailTop=curve(old?[[0,.773],[.38,.868],[.69,.884],[1,.888]]:
+      cronos?[[0,.902],[.32,.926],[.71,.97],[1,.983]]:
       spin?[[0,.825],[.44,.92],[.72,.978],[1,.951]]:
       onix?[[0,.82],[.42,.898],[.73,.934],[1,.94]]:
       prisma?[[0,.842],[.44,.92],[.76,.949],[1,.942]]:
       [[0,.817],[.30,.86],[.67,.934],[1,.905]])
     const tailBase=curve(old?[[0,.773],[.23,.708],[.39,.61],[.65,.625],[1,.72]]:
+      cronos?[[0,.902],[.37,.801],[.60,.736],[.82,.711],[1,.731]]:
       spin?[[0,.825],[.235,.744],[.55,.73],[.78,.665],[1,.698]]:
       onix?[[0,.82],[.37,.756],[.66,.693],[1,.799]]:
       prisma?[[0,.842],[.38,.734],[.68,.673],[1,.726]]:
       [[0,.817],[.21,.695],[.37,.681],[.68,.693],[1,.741]])
     const tail=(u,v,d=.015)=>{
       const y=mix(tailBase(u),tailTop(u),v)
-      const z=mix(onix?.302:spin?.326:.406,width(rear,y),u)
+      const z=mix(cronos?.255:onix?.302:spin?.326:.406,width(rear,y),u)
       const p=edge(1,s*z,y,d*(1-u**6))
       p[2]+=s*d*u**6
       return p
@@ -506,7 +561,7 @@ export function buildCar(vehicle={}){
     panel((u,v)=>tail(.03+.961*u,.09+.85*v,.022),23,4,'c61827',0)
     line(t=>tail(.024+.939*t,.85,.036),21,.012,'ff4e44',4)
     line(t=>tail(.093+.79*t,.129,.033),18,.011,'ef3530',4)
-    for(const [start,end] of old?[[.26,.53]]:onix?[[.21,.78]]:[[.125,.454],[.578,.867]]){
+    for(const [start,end] of old?[[.26,.53]]:onix?[[.21,.78]]:cronos?[[.213,.62],[.635,.742]]:[[.125,.454],[.578,.867]]){
       const inset=(u,v)=>tail(mix(start+.074*(1-v),end-.048*(1-v),u),.29+v*(.36-.116*u),.035)
       panel(inset,13,3,'efe8db',1)
       line(t=>inset(t,.05),9,.006,'fbe5db',4)
@@ -516,14 +571,14 @@ export function buildCar(vehicle={}){
       panel((t,r)=>ring(t,r),20,3,'ce2830')
       line(t=>ring(t,1),23,.009,'ff4234',4)
     }
-    line(t=>tail(.49+.057*t,t,.045),8,.006,'43121d')
+    line(t=>tail((cronos?.621:.49)+.057*t,t,.045),8,.006,'43121d')
     const wrap=(t,v,offset=.006)=>{
-      const x=rear-(spin?.398:prisma?.23:.297)*(1-t)
+      const x=rear-(spin?.398:prisma?.23:cronos?.419:.297)*(1-t)
       return side(s,x,tailTop(1)+.026*t*(1-t)-(1-v)*(tailTop(1)-tailBase(1))*t,offset)
     }
     panel((u,v)=>wrap(u,v,.006),14,5,'ad1524',0)
     line(t=>wrap(t,.79,.012),14,.009,'fc383b',4)
-    panel((u,v)=>wrap(.65+.35*u,.33+.25*v,.013),6,2,'eaebde',1)
+    if(!cronos)panel((u,v)=>wrap(.65+.35*u,.33+.25*v,.013),6,2,'eaebde',1)
     line(t=>edge(1,s*(.603+.209*t),.349+.03*t,.015),14,.016,'b01421',4)
     line(t=>edge(1,s*(.578+.228*t),.326+.03*t,.016),12,.005,chrome,1)
     const trunk=curve(spin?[[.454,.352],[.47,.572],[.531,.664],[.693,.666]]:[[.454,.352],[.47,.493],[.531,.603],[.693,.635]])
@@ -531,9 +586,20 @@ export function buildCar(vehicle={}){
     line(t=>edge(1,s*.352*t,.454,.015),11,.006,'33424d')
     if(ltz)for(const z of [.35,.734])oval(edge(1,s*z,.389,.007),.006,.011,.01,'71808a')
   }
-  const badge=spin||onix?.277:.367
-  lettering((u,v)=>edge(1,badge-u,.893+v,.028),spec.name,.035,.031,.0051,chrome,1)
-  lettering((u,v)=>edge(1,-badge-u,.893+v,.028),spec.trim,.032,.031,.0051,chrome,1)
+  if(cronos){
+    for(const [sign,height,size] of [[-1,.65,.127],[1,.904,.082]]){
+      const at=(u,v,d)=>edge(sign,-sign*u,height+v,d)
+      const centers=[-.775,-.355,.084,.691].map(x=>size*x)
+      lettering((u,v)=>at(u,v,.044),'FIAT',0,size,.195*size,'1c2730',4,centers)
+      lettering((u,v)=>at(u,v,.048),'FIAT',0,size,.14*size,'ecf0f1',4,centers)
+    }
+    lettering((u,v)=>edge(1,-u,.541+v,.025),spec.name,.046,.034,.006,'222a31',4)
+    lettering((u,v)=>edge(1,-.47-u,.628+v,.023),spec.trim,.025,.025,.004,chrome,1)
+  }else{
+    const badge=spin||onix?.277:.367
+    lettering((u,v)=>edge(1,badge-u,.893+v,.028),spec.name,.035,.031,.0051,chrome,1)
+    lettering((u,v)=>edge(1,-badge-u,.893+v,.028),spec.trim,.032,.031,.0051,chrome,1)
+  }
   // Whip antenna and the high brake light at the top of the rear window.
   const [ax,ay]=cab(rearGlass-.135,0,.005)
   oval([ax,ay,0],.068,.024,.044,'121d24')
@@ -558,7 +624,13 @@ export function buildCar(vehicle={}){
     for(let k=0;k<spec.rim;k++){
       let A=tau*k/spec.rim+.23
       function radial(a,r,d=.143){return W(r*cos(a),d,r*sin(a))}
-      if(ltz)for(const q of [-1,1]){
+      if(cronos)for(const q of [-1,1]){
+        const a=radial(A+q*.07,.062),b=radial(A+q*.23,.213),c=radial(A+q*.417,.213)
+        const d=radial(A+q*.42,.114)
+        face([a,b,c,d],'3a454b',1)
+        face([a,radial(A+q*.195,.207,.151),radial(A+q*.268,.207,.152),radial(A+q*.182,.069,.154)],'d6dde0',1)
+        face([a,d,radial(A+q*.459,.094,.147),radial(A+q*.301,.048)],'8999a0',1)
+      }else if(ltz)for(const q of [-1,1]){
         let pts=[radial(A+q*.07,.05),radial(A+q*.094,.214),radial(A+q*.36,.214),radial(A+q*.49,.058)]
         face(pts,'707982',1)
         face([pts[1],pts[2],radial(A+q*.246,.197,.154),radial(A+q*.103,.128,.149)],'b1babe',1)
@@ -578,7 +650,8 @@ export function buildCar(vehicle={}){
     }
     lathe([[.141,.072],[.148,.065],[.155,.045]],'bdc9cb',1,W,20)
     lathe([[.156,.036],[.16,.035]],'262e35',0,W,16)
-    face([W(-.024,.162,.008),W(.022,.162,.008),W(.024,.162,-.008),W(-.024,.162,-.008)],'edba45',4)
+    if(cronos)lettering((u,v)=>W(s*u,.162,-v),'FIAT',.014,.019,.003,'ced7dd')
+    else face([W(-.024,.162,.008),W(.022,.162,.008),W(.024,.162,-.008),W(-.024,.162,-.008)],'edba45',4)
   }
   if(verts.length/10>65535)throw Error('La malla excede el límite del índice de 16 bits')
   for(let j=bodyStart;j<verts.length;j+=10)verts[j]-=nose+spec.length/2

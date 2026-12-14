@@ -1,14 +1,14 @@
-import {renderMobileDrivers,openClosureReview,driverEfficiencies} from './admin-cashbox-mobile.js?v=20261214-flota';
+import {renderMobileDrivers,openClosureReview,driverEfficiencies} from './admin-cashbox-mobile.js?v=20261214-tablero';
 
-import {vehicleEditor} from './vehicle-editor.js?v=20261214-flota';
-import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-flota';
+import {vehicleEditor} from './vehicle-editor.js?v=20261214-tablero';
+import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-tablero';
 
 // This page uses the real mobile views with only in-memory examples.
 function examples() {
   const accounts=[
-    {uid:'demo-1',name:'Gisella',vehicle:{name:'Cruze',plate:'AB893QO'},cashbox:{cycleId:'open-1',revenue:100000,expenses:18000,toDavid:41000}},
-    {uid:'demo-2',name:'Javier',vehicle:{name:'Onix Plus LT 2026',plate:'AA123BB'},cashbox:{cycleId:'open-2',revenue:0,expenses:0,toDavid:0}},
-    {uid:'demo-3',name:'Lucía',vehicle:{name:'Spin LT',plate:'ABC123'},cashbox:{cycleId:'open-3',revenue:190000,expenses:20000,toDavid:85000}}
+    {uid:'demo-1',name:'Gisella',vehicle:{name:'Cruze 1.4',plate:'AB893QO'},cashbox:{cycleId:'open-1',revenue:100000,expenses:18000,toDavid:41000}},
+    {uid:'demo-2',name:'Javier',vehicle:{name:'Onix',plate:'AA123BB'},cashbox:{cycleId:'open-2',revenue:0,expenses:0,toDavid:0}},
+    {uid:'demo-3',name:'Lucía',vehicle:{name:'Spin',plate:'ABC123'},cashbox:{cycleId:'open-3',revenue:190000,expenses:20000,toDavid:85000}}
   ];
   const now=Date.now();
   const cashboxClosures=[[5000000,15000000],[0,15000000]].map(([depositCents,transferCents],index)=>{
@@ -87,7 +87,7 @@ export function openAdminPractice() {
   list.before(toolbar);
   toolbar.firstElementChild.onclick=()=>{
     preview.showModal();
-    editor.reset({vehicleModelKey:'cruze-ltz',patente:'AA123BB'});
+    editor.reset({vehicleModelKey:'cronos',vehicleYear:2026,vehicleColor:'blanco',patente:'AA123BB'});
   };
   const desktop=matchMedia('(min-width:741px) and (pointer:fine)');
   const samples=document.createElement('div');

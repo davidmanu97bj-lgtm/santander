@@ -1,7 +1,7 @@
 import {shortDestination} from './short-destination.js?v=20261213-destino';
-import {selectVehicle,assignVehicle,storedCar,displayCar,followCar,cacheCar} from './fleet.js?v=20261214-flota';
-import {vehicleEditor} from './vehicle-editor.js?v=20261214-flota';
-import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-flota';
+import {selectVehicle,assignVehicle,storedCar,displayCar,followCar,cacheCar} from './fleet.js?v=20261214-tablero';
+import {vehicleEditor} from './vehicle-editor.js?v=20261214-tablero';
+import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-tablero';
 import {
   REMIS_NUMBERS,
   classifyRecordedCharge,
@@ -12,11 +12,11 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-flota";
-import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-flota";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-tablero";
+import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-tablero";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261214-flota";
-import { mountDriverService } from "./driver-service.js?v=20261214-flota";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261214-tablero";
+import { mountDriverService } from "./driver-service.js?v=20261214-tablero";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261211-mensuales';
@@ -1097,7 +1097,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261214-flota")
+    navigator.serviceWorker.register("./service-worker.js?v=20261214-tablero")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();

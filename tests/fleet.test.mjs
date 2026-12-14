@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  models, cleanPlate, validPlate, displayCar, validateCar, findVehicle,
+  models, modelOf, paints, paintHex, cleanPlate, validPlate, displayCar, validateCar, findVehicle,
   selectVehicle, assignVehicle, cacheCar, storedCar, followCar
 } from '../fleet.js';
 
@@ -33,17 +33,72 @@ function fixture(driver=profile,vehicles=[]){
   return {docs,written,apply};
 }
 
-test('el catálogo asigna un modelo y un color predeterminado para cada versión',()=>{
-  assert.deepEqual(models.map(m=>[m.name,m.color]),[
-    ['Cruze LTZ 1.4','blanco'],['Onix Plus LT 2026','gris'],['Spin LT','azul-marino'],
-    ['Cruze 1.8 2016','blanco'],['Prisma 1.4 2018','gris'],['Cruze LT 1.4 2019','gris']
+test('el catálogo muestra cada versión sin año y conserva su color predeterminado',()=>{
+  assert.deepEqual(models.map(m=>[m.id,m.name,m.color]),[
+    ['cruze-ltz','Cruze 1.4','blanco'],['cruze-18','Cruze 1.8','blanco'],['cronos','Fiat Cronos','blanco'],
+    ['spin-lt','Spin','azul-marino'],['onix-lt','Onix','gris'],['prisma','Prisma','gris']
   ]);
   for(const m of models){
+    assert.equal(m.brand,m.id==='cronos'?'Fiat':'Chevrolet');
     assert.deepEqual(displayCar({modelo:m.name,patente:car.plate}),{model:m.id,color:m.color,plate:car.plate});
     assert.equal(displayCar({vehicleModelKey:m.id,vehicleColor:'Azul marino'}).color,'azul-marino');
   }
   assert.equal(displayCar({}).plate,'');
   assert.equal(displayCar({}).model,'');
+});
+
+test('los nombres antiguos permiten recuperar el modelo y el año, sin inventarlo si falta',()=>{
+  for(const [vehicleDisplayName,model,year,color] of [
+    ['Onix Plus LT 2026','onix-lt',2026,'gris'],['Cruze 1.8 2016','cruze-18',2016,'blanco'],
+    ['Prisma 1.4 2018','prisma',2018,'gris'],['Cruze LT 1.4 2019','cruze-ltz',2019,'gris'],
+    ['Cruze LTZ 1.4 2016','cruze-ltz',2016,'blanco'],['Cronos (2025)','cronos',2025,'blanco']
+  ]){
+    assert.deepEqual(displayCar({vehicleDisplayName}),{model,year,color,plate:''});
+  }
+  const legacy={vehicleDisplayName:'Spin LT 2022'};
+  assert.equal(displayCar({...legacy,vehicleYear:'2023'}).year,2023);
+  assert.equal(displayCar({nombre:'Spin',anio:2021},true).year,2021);
+  assert.equal(displayCar({nombre:'Gisela 2024',anio:2020}).year,undefined);
+  assert.ok(!Object.hasOwn(displayCar({...legacy,vehicleYear:null}),'year'));
+  assert.ok(!Object.hasOwn(displayCar({vehicleModelKey:'onix-lt'}),'year'));
+});
+
+test('el Cruze LT de la flota anterior conserva el gris aun sin el campo color',()=>{
+  const old={model:'cruze-lt',plate:car.plate};
+  const expected={model:'cruze-ltz',color:'gris',plate:car.plate};
+  assert.equal(modelOf(old.model).id,expected.model);
+  assert.equal(modelOf(old.model).color,expected.color);
+  assert.deepEqual(validateCar(old),expected);
+  assert.deepEqual(displayCar({vehicleModelKey:old.model,patente:old.plate}),expected);
+  assert.equal(validateCar({...old,color:'azul'}).color,'azul');
+});
+
+test('los colores de catálogo y los hexadecimales válidos se pueden pintar y guardar',()=>{
+  assert.deepEqual(Object.values(paints),['Blanco','Gris','Azul marino','Negro','Rojo','Plata','Azul','Verde','Beige']);
+  for(const [color,label] of Object.entries(paints)){
+    assert.match(paintHex(color),/^#[a-f0-9]{6}$/);
+    assert.equal(validateCar({...car,color}).color,color);
+    assert.equal(displayCar({color:label}).color,color);
+  }
+  assert.equal(paintHex('#Aa00bb'),'#aa00bb');
+  assert.equal(validateCar({...car,color:'#Aa00bb'}).color,'#aa00bb');
+  for(const color of [null,undefined,0,{},['rojo'],'toString','__proto__','red',' #ffffff','#fff','#ffff00aa','#12345z','#abc123;','url()']){
+    assert.equal(paintHex(color),null);
+    assert.throws(()=>validateCar({...car,color}),/color/);
+  }
+});
+
+test('el año opcional solo acepta cuatro cifras dentro del intervalo permitido',()=>{
+  const nextYear=new Date().getFullYear()+1;
+  assert.deepEqual(validateCar({...car,year:''}),car);
+  assert.deepEqual(validateCar({...car,year:null}),{...car,year:null});
+  for(const year of [1900,'2020',nextYear,String(nextYear)]){
+    assert.equal(validateCar({...car,year}).year,Number(year));
+  }
+  for(const year of [1899,nextYear+1,0,2020.1,true,{},[2020],'01900',' 2020','2e03','2020.0','202A']){
+    assert.throws(()=>validateCar({...car,year}),/año/);
+    assert.equal(displayCar({vehicleYear:year}).year,undefined);
+  }
 });
 
 test('acepta ambos formatos argentinos y rechaza datos inválidos antes de guardar',()=>{
@@ -86,6 +141,10 @@ test('alta de un auto guarda matrícula, modelo y color en chofer y vehículo co
   const driver=docs.get('choferes/perfil'),auto=docs.get('vehiculos/'+targetId);
   assert.deepEqual(displayCar(driver),car);
   assert.deepEqual(displayCar(auto),car);
+  assert.equal(driver.vehicleDisplayName,'Onix');
+  assert.equal(auto.nombre,'Onix');
+  assert.equal(auto.marca,'Chevrolet');
+  assert.ok(!Object.hasOwn(auto,'vehicleYear') && !Object.hasOwn(driver,'vehicleYear'));
   assert.equal(driver.vehicleId,targetId);
   assert.equal(auto.currentDriverUid,profile.authUid);
   assert.equal(auto.currentDriverDocumentId,profile.id);
@@ -93,10 +152,48 @@ test('alta de un auto guarda matrícula, modelo y color en chofer y vehículo co
   assert.equal(auto.updatedByUid,stamp.updatedByUid);
 });
 
+test('un Cronos con color personalizado y año actualiza ambos documentos sin agregar el año al nombre',async()=>{
+  const {docs,apply}=fixture();
+  const cronos={...car,model:'cronos',color:'#d7a15e',year:2023};
+  const targetId=selectVehicle(cronos,undefined,[],[]);
+  await apply({car:{...cronos,year:'2023'},targetId});
+  const auto=docs.get('vehiculos/'+targetId);
+  assert.equal(auto.marca,'Fiat');
+  assert.equal(auto.color,cronos.color);
+  for(const item of [docs.get('choferes/perfil'),auto]){
+    assert.equal(item.vehicleDisplayName,'Fiat Cronos');
+    assert.equal(item.vehicleYear,cronos.year);
+    assert.deepEqual(displayCar(item),cronos);
+  }
+});
+
 const previous={id:'anterior',patente:car.plate,vehicleModelKey:car.model,vehicleColor:car.color,
   currentKm:63000,currentDriverUid:profile.authUid,currentDriverDocumentId:profile.id,isAssigned:true};
 const assigned={...profile,vehicleId:previous.id,patente:car.plate};
 const spare={id:'repuesto',plate:other.plate,currentKm:42000};
+
+test('editar el color conserva el año de la misma patente y permite corregirlo o borrarlo',async()=>{
+  for(const [year,expected] of [[undefined,2021],[2022,2022],[null,null]]){
+    const old={...previous,nombre:'Onix Plus LT 2021'};
+    const {docs,apply}=fixture(assigned,[old]);
+    await apply({previous:old,car:{...car,year,color:'negro'},targetId:previous.id});
+    for(const item of [docs.get('choferes/perfil'),docs.get('vehiculos/anterior')]){
+      assert.equal(item.vehicleYear,expected);
+      assert.equal(displayCar(item).year,expected??undefined);
+    }
+  }
+});
+
+test('cambiar de patente no traslada el año del auto anterior y liberar conserva su historial',async()=>{
+  const old={...previous,vehicleYear:2020};
+  for(const replacement of [null,spare,{...spare,vehicleYear:2015}]){
+    const {docs,apply}=fixture({...assigned,vehicleYear:2020},[old,...(replacement?[replacement]:[])]);
+    await apply({previous:old,car:replacement?other:null,targetId:replacement?.id});
+    assert.equal(docs.get('choferes/perfil').vehicleYear,replacement?.vehicleYear??null);
+    assert.equal(docs.get('vehiculos/anterior').vehicleYear,2020);
+    if(replacement)assert.equal(docs.get('vehiculos/repuesto').vehicleYear,replacement.vehicleYear);
+  }
+});
 
 test('el cambio de auto libera el anterior y conserva los kilómetros de ambos',async()=>{
   const {docs,apply}=fixture(assigned,[previous,spare]);
@@ -141,6 +238,8 @@ test('al quitar una asignación no reaparecen las patentes anteriores del perfil
 test('los cambios simultáneos de identidad, propiedad o patente cancelan la operación antes de escribir',async()=>{
   for(const [key,patch] of [
     ['choferes/perfil',{authUid:'otra-cuenta'}],['choferes/perfil',{vehicleId:'otro'}],
+    ['choferes/perfil',{vehicleYear:2021}],['vehiculos/anterior',{vehicleYear:2022}],
+    ['vehiculos/anterior',{nombre:'Onix Plus LT 2020'}],
     ['vehiculos/anterior',{currentDriverUid:'otro'}],['vehiculos/anterior',{vehicleColor:'blanco'}],
     ['vehiculos/repuesto',{currentDriverDocumentId:'otro'}],['vehiculos/repuesto',{plate:'DEF456'}],
     ['vehiculos/repuesto',null]
@@ -170,6 +269,17 @@ test('el modo sin conexión solo muestra el último auto de la cuenta activa',t=
   assert.deepEqual(storedCar('b'),other);
   cacheCar('b',null);
   assert.equal(storedCar('b'),null);
+});
+
+test('la caché restaura año y pintura personalizados y entiende el Cruze anterior',t=>{
+  storage(t);
+  const cronos={...car,model:'cronos',color:'#356d30',year:2023};
+  cacheCar('a',cronos);
+  assert.deepEqual(storedCar('a'),cronos);
+  cacheCar('a',{...cronos,year:null});
+  assert.ok(!Object.hasOwn(storedCar('a'),'year'));
+  localStorage.setItem('explora:car:v1',JSON.stringify({uid:'a',car:{model:'cruze-lt',plate:car.plate}}));
+  assert.deepEqual(storedCar('a'),{model:'cruze-ltz',color:'gris',plate:car.plate});
 });
 
 test('la escucha en vivo descarta el auto anterior y las respuestas tardías o de otra cuenta',t=>{
