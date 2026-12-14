@@ -1,4 +1,4 @@
-import {carStage} from './vehicle-editor.js?v=20261214-tablero';
+import {carStage} from './vehicle-editor.js?v=20261214-ayuda';
 
 // The dialog hosts the same driver controls as before. Closing it keeps a draft
 // intact. Only a committed (or locally queued) trip clears it in cashbox-ui.
@@ -12,6 +12,19 @@ export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco
   const {signal} = controller;
   const listen = (el, type, fn) => el.addEventListener(type, fn, {signal});
   const stage = $('#cbCarSpin');
+  const efficiency = $('#cbEfficiency');
+  const help = $('#cbEfficiencyHelp');
+  listen(efficiency, 'click', () => {
+    if (!help.open) help.showModal();
+  });
+  listen($('#cbEfficiencyDone'), 'click', () => help.close());
+  const onBackdrop = (dialog, dismiss) => listen(dialog, 'click', event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
+  });
+  onBackdrop(help, () => help.close());
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const update = () => {
     const hidden = document.hidden || Boolean(root.querySelector('dialog[open]'));
@@ -37,17 +50,13 @@ export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco
   });
   listen($('#cbTripDismiss'), 'click', close);
   listen(modal, 'close', () => { if (!modal.open) close(); });
-  listen(modal, 'click', event => {
-    if (event.target !== modal) return;
-    const rect = modal.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom) close();
-  });
+  onBackdrop(modal, close);
   listen(root, 'cb-service-saved', close);
   listen(root, 'cb-mode-changed', close);
   // Rendering the car must never delay login or the first cashbox request.
   car.show(vehicle);
   return {setVehicle:car.show,dispose() {
+    if (help.open) help.close();
     close();
     observer.disconnect();
     controller.abort();

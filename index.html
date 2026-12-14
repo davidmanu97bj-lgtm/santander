@@ -30,7 +30,7 @@
     }
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
-  <link rel="modulepreload" href="./app.js?v=20261214-tablero" />
+  <link rel="modulepreload" href="./app.js?v=20261214-ayuda" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -147,8 +147,8 @@
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261214-tablero" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261214-tablero" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261214-ayuda" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261214-tablero" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
 </head>
@@ -263,15 +263,26 @@
         <h1 id="cbServiceTitle"><button type="button" id="cbOpenService" aria-haspopup="dialog" aria-controls="cbTripDialog" aria-expanded="false">
           <span>Nuevo<br>servicio</span><span class="cb-plus" aria-hidden="true"></span>
         </button></h1>
-        <button type="button" id="cbCarSpin" aria-label="Girar el Chevrolet Cruze AB893QO en 3D" aria-describedby="cbEfficiency">
-          <canvas id="cbCruze" aria-hidden="true"></canvas>
+        <div class="cb-car-stage">
+          <button type="button" id="cbCarSpin" aria-label="Girar el Chevrolet Cruze AB893QO en 3D">
+            <canvas id="cbCruze" aria-hidden="true"></canvas>
+          </button>
           <span class="cb-car-details">
             <span class="cb-car-caption">Cruze AB893QO</span>
             <span class="cb-car-plate"></span>
-            <span id="cbEfficiency" data-cb="efficiency"></span>
+            <button type="button" id="cbEfficiency" data-cb="efficiency" aria-haspopup="dialog" aria-controls="cbEfficiencyHelp"></button>
           </span>
-        </button>
+        </div>
       </section>
+      <dialog id="cbEfficiencyHelp" aria-labelledby="cbEfficiencyTitle" aria-describedby="cbEfficiencyMeaning cbEfficiencyAdvice">
+        <header>
+          <h2 id="cbEfficiencyTitle">Rendimiento de tu caja</h2>
+          <span data-cb="efficiencyBadge" aria-hidden="true"></span>
+        </header>
+        <p id="cbEfficiencyMeaning" data-cb="efficiencyMeaning">Es lo que queda después de descontar nafta y lavados.</p>
+        <p id="cbEfficiencyAdvice"><strong>¿Porcentaje bajo?</strong> Revisá si gastaste de más, repetiste un gasto o te olvidaste de registrar viajes.</p>
+        <button type="button" class="cb-primary" id="cbEfficiencyDone">Entendido</button>
+      </dialog>
       <div class="cb-service-status">
         <div data-cb="serviceNotice" class="cb-notice" role="status" aria-live="polite" hidden></div>
       </div>
@@ -1047,7 +1058,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261214-tablero");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261214-ayuda");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1061,7 +1072,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-tablero");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261214-tablero");
+    import("./app.js?v=20261214-ayuda");
   }
 </script>
 </body>

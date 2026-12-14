@@ -10,14 +10,29 @@ export function compactIndicator(rate,{loading,error}={}){
   return '<span class="mc-efficiency" role="img" title="'+label+'" aria-label="'+label+'"><span>'+gauge+percent(rate)+'</span></span>';
 }
 
-export function driverIndicator(snapshot){
-  if(!snapshot)return compactIndicator(null,{loading:true});
+function driverReading(snapshot){
+  if(!snapshot)return {rate:null,loading:true};
   const {revenue,fuelCents,washCents}=snapshot;
   const cents=Math.round(revenue*100);
-  if(!cents)return compactIndicator(null);
+  if(cents===0)return {rate:null};
   if(![cents,fuelCents,washCents].every(n=>Number.isSafeInteger(n)&&n>=0))
-    return compactIndicator(null,{error:true});
-  return compactIndicator(ratio(cents,fuelCents+washCents));
+    return {rate:null,error:true};
+  return {rate:ratio(cents,fuelCents+washCents)};
+}
+
+export function driverIndicator(snapshot){
+  const reading=driverReading(snapshot);
+  return compactIndicator(reading.rate,reading);
+}
+
+export function driverMeaning(snapshot){
+  const {rate,loading,error}=driverReading(snapshot);
+  if(loading || error)return 'El porcentaje muestra cuánto queda después de descontar nafta y lavados.';
+  if(rate==null)return 'Registrá tu primer viaje para ver cuánto queda después de descontar nafta y lavados.';
+  if(rate<0)return 'Gastaste más en nafta y lavados de lo que recaudaste.';
+  if(rate===0)return 'Gastaste toda la recaudación en nafta y lavados.';
+  if(rate===100)return 'Todavía no registraste gastos de nafta ni lavados. Por eso figura el 100% de lo recaudado.';
+  return 'De cada $100 que cobraste, quedan $'+decimal.format(rate)+' después de descontar nafta y lavados.';
 }
 
 // The driver endpoint returns only this account's current cycle. A device
