@@ -1,0 +1,23 @@
+.login-install { margin-top:22px; padding-top:20px; border-top:1px solid #e5e8ed; }
+.login-install [hidden], .login-install[hidden] { display:none!important; }
+.login-install-button {
+  display:flex; align-items:center; justify-content:center; gap:9px;
+  width:100%; min-height:48px; padding:12px 16px; border:1px solid #cddbd2;
+  border-radius:11px; background:#f0f8f3; color:#17633d; font-size:15px; font-weight:700;
+}
+.login-install-button:hover { background:#e5f3eb; }
+.login-install-button:focus-visible { outline:2px solid #17633d; outline-offset:3px; }
+.login-install-button:disabled { opacity:.6; cursor:wait; }
+.login-install-button svg { width:20px; height:20px; flex:none; }
+.login-install-hint { margin:9px 0 0; text-align:center; color:#65716b; font-size:12px; line-height:1.5; }
+.login-install-help { margin-top:17px; padding:16px; background:#f7f9f8; border-radius:13px; overflow-wrap:anywhere; }
+.login-install-help h2 { margin:0 0 10px; font-size:15px; line-height:1.4; color:#171c26; letter-spacing:0; }
+.login-install-help ol { margin:0; padding-left:21px; color:#424d47; font-size:13px; line-height:1.65; }
+.login-install-help li + li { margin-top:8px; }
+.login-install-help p { margin:12px 0 0; font-size:12px; line-height:1.55; color:#65716b; }
+.login-install-help section + section { margin-top:20px; }
+.login-install-help .login-install-status { margin:0 0 14px; color:#17633d; font-size:13px; }
+.login-install-status:empty { display:none; }
+.login-install-help .login-install-button { margin-top:16px; }
+.login-install-share { display:inline-block; width:17px; height:20px; vertical-align:-4px; color:#17633d; }
+@media (max-width:360px) { .login-install-help { padding:13px; } }

@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "f1b15c94fe57f354c0330170e4878adeefcd6b1d3258c7b9a6162c61f658d121",
-      "reason": "Se actualiza solo la versión de la caché para que el cierre con comprobante primero, cámara y galería llegue a dispositivos instalados y sin conexión."
+      "hash": "33bda4a3b4f37760b98a237279dbc3f4bf9f7dee8cb5cf86bebfbdf5e1e670c4",
+      "reason": "Pedido del 15/12/2026: agregar Instalar app al login con pasos de iPhone y aviso nativo en Android. Se cambia solo la versión de la caché para precargar el nuevo módulo y sus estilos; se conserva toda la lógica de red, almacenamiento y notificaciones."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
