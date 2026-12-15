@@ -36,6 +36,11 @@ test('se conservan las rutas desplegadas al pasar los avisos de Caja al teléfon
 });
 
 test('ninguna función desplegada recibe secretos del bot de Telegram', () => {
+  for (const name of retired) {
+    if (name !== 'notifyDriverProofCorrection') {
+      assert.deepEqual(functions[name].__endpoint.secretEnvironmentVariables, [], name);
+    }
+  }
   for (const [name, handler] of Object.entries(functions)) {
     const secrets = handler.__endpoint?.secretEnvironmentVariables ?? [];
     assert.ok(!secrets.some(secret => /^TELEGRAM_/.test(secret.key)), name);

@@ -192,7 +192,7 @@ const TELEGRAM_BALANCE_FALLBACK_DRIVER_FIELDS = ["choferUid", "uid", "driverId",
 function skipLegacyTelegram() { return {skipped:true,reason:"phone-notifications-only"}; }
 
 exports.sendDailyDriverSummary = onSchedule({
-  schedule:"0 0 * * *", timeZone:"America/Argentina/Buenos_Aires", region:TELEGRAM_FUNCTION_REGION
+  schedule:"0 0 * * *", timeZone:"America/Argentina/Buenos_Aires", region:TELEGRAM_FUNCTION_REGION, secrets:[]
 }, skipLegacyTelegram);
 
 // Legacy helpers also used for balances and audit fields.
@@ -2691,8 +2691,9 @@ exports.notifyCashboxExpenseTelegramV1 = onDocumentCreated({
   memory:"256MiB",timeoutSeconds:120,retry:true
 },event=>require("./driver-closure-push").notifyMovement({db,event,ownerUids:ADMIN_UIDS}));
 
-const legacyCreated = document => onDocumentCreated({document,region:TELEGRAM_FUNCTION_REGION},skipLegacyTelegram);
-const legacyWritten = document => onDocumentWritten({document,region:TELEGRAM_FUNCTION_REGION},skipLegacyTelegram);
+// Omitting secrets leaves existing bindings in the deployed Cloud Run service.
+const legacyCreated = document => onDocumentCreated({document,region:TELEGRAM_FUNCTION_REGION,secrets:[]},skipLegacyTelegram);
+const legacyWritten = document => onDocumentWritten({document,region:TELEGRAM_FUNCTION_REGION,secrets:[]},skipLegacyTelegram);
 exports.notifyBillingRecordV2 = legacyCreated("billing_records/{docId}");
 exports.notifyArcaInvoiceTelegramV1 = legacyWritten("arca_invoices/{docId}");
 exports.notifyCalendarTrip = legacyCreated("trip_calendar/{docId}");

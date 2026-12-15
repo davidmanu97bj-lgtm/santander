@@ -254,7 +254,7 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "020f797ce4f90e04187a92544f95661e5302621dc7fff7ee2bc5b6a9a1d3068b",
+      "hash": "09c5f5909e8fbc7dd8de95ee1c69b197a1fd6b1a5c9f0c05ffc2dbd9336c5216",
       "reason": "El titular pidió desactivar Telegram y recibir solo el alta de servicios, gastos y cierres en el teléfono. Se conservan las rutas desplegadas para reemplazar los envíos anteriores sin tocar el registro de caja ni la facturación."
     },
     "functions/telegram-billing-balance.js": {

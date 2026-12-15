@@ -18,6 +18,6 @@ module.exports=()=>{
   availabilityDriverSync:onDocumentWritten({region,document:'choferes/{uid}',retry:true},ignore),
   availabilityUserSync:onDocumentWritten({region,document:'usuarios/{uid}',retry:true},ignore),
   availabilityMidnight:onSchedule({region,schedule:'0 0 * * *',timeZone:'America/Argentina/Buenos_Aires',retryCount:3},ignore),
-  availabilityTelegram:onDocumentCreated({region:'us-central1',document:'driver_availability_events/{id}',retry:true,timeoutSeconds:60},ignore)
+  availabilityTelegram:onDocumentCreated({region:'us-central1',document:'driver_availability_events/{id}',retry:true,timeoutSeconds:60,secrets:[]},ignore)
  };
 };
