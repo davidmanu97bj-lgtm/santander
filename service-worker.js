@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261215-instalar';
+const CACHE = PREFIX + '20261215-avisos';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -116,10 +116,31 @@ function closureBody({depositCents,transferCents,remitted,corrected}) {
     'Tocá para revisar el cierre y los comprobantes.';
 }
 
-// Older deliveries have just a cycle id and must still open that closure.
+function movementAlert(payload) {
+  const {kind,notificationId,amount,detail,driverName}=payload;
+  const service=kind==='service';
+  const title=service?'Nuevo servicio':'Nuevo gasto';
+  const validId=typeof notificationId==='string' && /^[a-zA-Z0-9_-]{43}$/.test(notificationId);
+  const validName=typeof driverName==='string' && /^\p{L}[\p{L}\p{M}'-]{0,27}$/u.test(driverName);
+  const validAmount=Number.isFinite(amount) && amount>0 && Number.isSafeInteger(Math.round(amount*100));
+  const detailed=validId && validName && validAmount;
+  const label=typeof detail==='string' && /^[\p{L}\p{M}\d ()/.-]{1,48}$/u.test(detail) ? detail.trim() : '';
+  // Do not reuse the cycle as the tag or link a movement to a closure.
+  return self.registration.showNotification(detailed ? title+' · '+driverName : title,{
+    body:detailed ? (service?'+$':'−$')+pesos.format(amount)+(label?' · '+label:'') : 'Abrí EXPLORA para ver el movimiento.',
+    icon:new URL('icon-192.png',SCOPE).href,
+    tag:validId?kind+'-'+notificationId:undefined
+  });
+}
+
 self.addEventListener('push', event => {
   let payload;
   try { payload=event.data.json(); } catch { /* Always display a visible alert. */ }
+  if (payload?.kind==='service' || payload?.kind==='expense') {
+    event.waitUntil(movementAlert(payload));
+    return;
+  }
+  // Older deliveries have just a cycle id and must still open that closure.
   const {cycleId,driverName,remitted}=payload || {};
   const id=closureId(cycleId);
   const name=typeof driverName==='string'?driverName.trim().split(/\s+/)[0].slice(0,32):'';
@@ -127,7 +148,7 @@ self.addEventListener('push', event => {
   const amount=detailed ? pesos.format(remitted) : '';
   const corrected=detailed && payload.corrected===true && remitted>0;
   const title=corrected ? name+' corrigió sus comprobantes' :
-    detailed ? name+' cerró su caja '+(remitted>0?'+':'')+amount : 'EXPLORA · Caja cerrada';
+    detailed ? name+' cerró su caja '+(remitted>0?'+$':'$')+amount : 'EXPLORA · Caja cerrada';
   event.waitUntil(self.registration.showNotification(title,{
     body:closureBody(detailed ? payload : {}),
     icon:new URL('icon-192.png',SCOPE).href,tag:id?'cierre-'+id:undefined,data:{id}

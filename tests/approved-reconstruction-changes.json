@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "33bda4a3b4f37760b98a237279dbc3f4bf9f7dee8cb5cf86bebfbdf5e1e670c4",
-      "reason": "Pedido del 15/12/2026: agregar Instalar app al login con pasos de iPhone y aviso nativo en Android. Se cambia solo la versión de la caché para precargar el nuevo módulo y sus estilos; se conserva toda la lógica de red, almacenamiento y notificaciones."
+      "hash": "8a382080715b4727d2189212edf8e1bc34fe482106ee0a156e5bac924b86caf1",
+      "reason": "Se actualiza la caché y se muestran los avisos de servicios, gastos y cierres de caja en el teléfono. Solo el aviso de cierre abre la rendición. Se mantienen la instalación y el acceso sin conexión."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -254,8 +254,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "8b7ab64eefd33cff5b671bddb694852c731ba33013bd2f4d06ce839b05dcc3e2",
-      "reason": "Agrega el aviso al titular cuando el chofer corrige comprobantes, sin registrar otro pago y sin activar reintentos automáticos del proveedor."
+      "hash": "020f797ce4f90e04187a92544f95661e5302621dc7fff7ee2bc5b6a9a1d3068b",
+      "reason": "El titular pidió desactivar Telegram y recibir solo el alta de servicios, gastos y cierres en el teléfono. Se conservan las rutas desplegadas para reemplazar los envíos anteriores sin tocar el registro de caja ni la facturación."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
@@ -342,8 +342,8 @@
       "reason": "Actualización únicamente de versión del paquete a 2.5.7 para IVA exento el 01/11/2026. Dependencias fijadas y sus integridades se conservan."
     },
     "functions/tests/client-idempotency-contract.test.js": {
-      "hash": "f3c94782c47290f8de7d954fde04c6fdcb042ed3f9982b41bd340bfddc92bde4",
-      "reason": "La prueba ejercita reintentos concurrentes de gastos de Caja y su copia administrativa. Verifica un único mensaje por gasto mediante las funciones desplegables."
+      "hash": "f2519de5ba4f2f298f6e9342bc22a66c7b6183e46230f166086b28ab855ab682",
+      "reason": "La prueba de reintentos debe verificar la entrega única cifrada al teléfono del titular, sin Telegram, tanto para gastos de chofer y administración como para servicios de la misma caja."
     },
     "functions/tests/telegram-uber-notification-contract.test.js": {
       "hash": "3bb55dd8201cde4e124e806eb7120e0b52640327abd03aa0a2ea1d6a255be588",

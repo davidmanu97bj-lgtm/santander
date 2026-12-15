@@ -12,9 +12,6 @@
 #adminDashboard.compact-cashboxes #closureAlerts:not([hidden]){padding:8px 12px;gap:4px;background:#f4faf8}
 #adminDashboard.compact-cashboxes #closureAlerts .ca-line b{font-size:13px}
 #adminDashboard.compact-cashboxes #closureAlerts button{font-size:12px;padding:8px 10px;min-height:38px}
-#adminDashboard.compact-cashboxes #closureAlerts:has(button[aria-pressed=true]) small:not(.ca-error){display:none}
-#adminDashboard.compact-cashboxes #closureAlerts:has(button[aria-pressed=true]):not(:has(.ca-error)){background:none;box-shadow:none;border:0;margin:-6px 0 6px;padding:0 4px}
-#adminDashboard.compact-cashboxes #closureAlerts button[aria-pressed=true]{padding:5px 0;color:#44645d;background:transparent;text-decoration:underline}
 .mc-dialog,.mc-card{font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#15302c;box-sizing:border-box;background:linear-gradient(155deg,#fff 55%,#f8fbfa);border-radius:21px;border:1px solid #dbe4e0;box-shadow:0 8px 18px #142f2709,0 2px 3px #153d3210,inset 0 1px 0 white}
 .mc-card{min-width:0;padding:16px}
 .mc-card *,.mc-dialog *{box-sizing:border-box}

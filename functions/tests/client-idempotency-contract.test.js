@@ -42,59 +42,64 @@ test("los gastos reutilizan un documento determinístico sin leer un documento t
   assert.doesNotMatch(section, /addDoc\s*\(/);
 });
 
-test("el gasto de Caja genera un único aviso en reintentos del chofer y de Administración", async t => {
-  const {notifyCashboxExpenseTelegramV1, notifyExpenseV2} = require("../index");
-  const db = require("firebase-admin/firestore").getFirestore();
-  const {defineSecret} = require("firebase-functions/params");
-  const memory = require("./memory-firestore")();
-  const messages = [];
-  t.mock.method(db, "runTransaction", memory.runTransaction);
-  t.mock.method(db, "collection", name => ({
-    doc(id) {
-      const ref = memory.collection(name).doc(id);
-      ref.set = (value, options) => memory.runTransaction(tx => tx.set(ref, value, options));
-      return ref;
+test("cada servicio y gasto de una misma caja llega una sola vez al teléfono ante entregas simultáneas", async t => {
+  const {createHash, randomUUID} = require("node:crypto");
+  const {notifyCashboxExpenseTelegramV1: notify} = require("../index");
+  const {memory, browser, decrypt} = require("./push-fixtures");
+  const {db, data, call, ownerUids} = memory();
+  const firestore = require("firebase-admin/firestore").getFirestore();
+  t.mock.method(firestore, "runTransaction", db.runTransaction);
+  t.mock.method(firestore, "collection", db.collection);
+  const send = t.mock.method(globalThis, "fetch", async () => ({status:201}));
+  const uid = "2LziyTTdFcZzSOhK3hLbAKs2U4s2";
+  const device = browser("https://web.push.apple.com/device_test-token");
+  ownerUids.add(uid);
+  await call({action:"key"}, uid);
+  await call({action:"subscribe", subscription:device.subscription, deviceType:"mobile"}, uid);
+
+  const driverUid = "driver", cycleId = randomUUID();
+  data.set("driver_cashboxes/" + driverUid, {driverName:"Ana", driverUid, cycleId});
+  const operations = [
+    {action:"service", amountCents:3000000, billingMode:"service"},
+    {action:"expense", category:"combustible", amountCents:2560000},
+    {action:"expense", category:"combustible", amountCents:2560000, actorRole:"admin", sourceCollection:"gastos"}
+  ];
+  for (const [index, movement] of operations.entries()) {
+    const operationId = randomUUID();
+    const docId = createHash("sha256").update(JSON.stringify([driverUid, operationId])).digest("hex");
+    const record = {driverUid, cycleId, operationId, settlementModel:"driver_net_half_v1", createdAtMs:Date.now(), ...movement};
+    if (movement.action === "service") {
+      record.paymentId = "cashbox_" + docId;
+      data.set("billing_records/" + record.paymentId, {driverUid, driverName:"Ana", cashboxCycleId:cycleId,
+        source:"driver_cashbox", type:"billing", status:"completed", amount:movement.amountCents / 100,
+        invoiceRequest:{version:"arca_c_v1"}, settlementModel:record.settlementModel});
+    } else if (movement.actorRole === "admin") {
+      record.sourceId = operationId;
+      data.set("gastos/" + operationId, {driverUid, driverName:"Ana", cashboxCycleId:cycleId, detail:"Tanque lleno"});
     }
-  }));
-  t.mock.method(Object.getPrototypeOf(defineSecret("TEST_TELEGRAM")), "value", () => "offline");
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url, "https://api.telegram.org/botoffline/sendMessage");
-    messages.push(JSON.parse(options.body).text);
-    return Response.json({ok:true, result:{message_id:messages.length}});
-  });
-
-  const event = (docId, data) => ({id:docId, params:{docId}, data:{data:() => data}});
-  const movement = {
-    driverUid:"driver", action:"expense", category:"combustible", amountCents:2560000,
-    cycleId:"current", settlementModel:"driver_net_half_v1"
-  };
-  memory.data.set("driver_cashboxes/driver", {driverName:"Ana"});
-  const adminExpense = {
-    driverUid:"driver", driverName:"Ana", cashboxCycleId:"current", detail:"Tanque lleno",
-    proofUrl:"https://example.test/comprobante.jpg", createdByRole:"admin"
-  };
-  memory.data.set("gastos/admin-source", adminExpense);
-
-  const driver = event("driver-operation", movement);
-  const admin = event("admin-operation", {...movement, sourceCollection:"gastos", sourceId:"admin-source"});
-  // La primera ejecución del chofer se interrumpió justo después de reservar el envío.
-  const reservation = "telegram_notifications/expense_driver-operation";
-  memory.data.set(reservation, {status:"processing",updatedAtMs:Date.now()});
-  await assert.rejects(notifyCashboxExpenseTelegramV1.run(driver), /TELEGRAM_NOTIFICATION_BUSY/);
-  assert.equal(messages.length, 0);
-  memory.data.set(reservation, {status:"processing",updatedAtMs:Date.now() - 11 * 60 * 1000});
-  for (const operation of [driver, admin]) {
-    const attempts = await Promise.allSettled([1, 2, 3].map(() => notifyCashboxExpenseTelegramV1.run(operation)));
-    assert.equal(attempts.filter(result => result.status === "fulfilled" && result.value.sent).length, 1);
+    data.set("driver_cashbox_operations/" + docId, record);
+    // La misma operación puede reaparecer con otro ID de evento de Firestore.
+    const replay = () => notify.run({id:randomUUID(), params:{docId}, data:{data:() => record}});
+    const attempts = await Promise.allSettled([replay(), replay(), replay()]);
+    assert.ok(attempts.some(attempt => attempt.status === "fulfilled"));
     for (const attempt of attempts) {
-      if (attempt.status === "rejected") assert.match(attempt.reason.message, /TELEGRAM_NOTIFICATION_BUSY/);
+      if (attempt.status === "rejected") assert.match(attempt.reason.message, /PUSH_RETRY/);
     }
-    assert.equal((await notifyCashboxExpenseTelegramV1.run(operation)).reason, "already-processed");
+    await replay();
+    assert.equal(send.mock.callCount(), index + 1);
+    const payload = decrypt(device, send.mock.calls[index].arguments[1].body);
+    assert.equal(payload.kind, movement.action);
+    assert.equal(payload.amount, movement.amountCents / 100);
+    assert.equal(payload.driverName, "Ana");
   }
-  await notifyExpenseV2.run(event("admin-source", adminExpense));
-  assert.deepEqual(messages.map(text => text.replace(/\s+/g, " ").trim()), [
-    "Chofer: Ana Gasto: Nafta · $ 25.600",
-    "Chofer: Ana Gasto: Nafta · Tanque lleno · $ 25.600"
-  ]);
-  assert.ok(messages.every(text => text.split("\n").length === 2));
+  const topics = new Set();
+  for (const {arguments:[url, options]} of send.mock.calls) {
+    assert.equal(url, device.subscription.endpoint);
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers["Content-Encoding"], "aes128gcm");
+    assert.match(options.headers.Topic, /^[A-Za-z0-9_-]{32}$/);
+    topics.add(options.headers.Topic);
+  }
+  assert.equal(topics.size, operations.length);
+  assert.ok(![...data.keys()].some(key => key.startsWith("telegram_notifications/")));
 });

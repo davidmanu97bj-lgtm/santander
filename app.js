@@ -104,7 +104,7 @@ function showAdminClosures(){
   if(!alertsView){
     if(!alertsRequest) {
       const current=()=>user===auth.currentUser && isAdminProfile();
-      const request=import('./closure-alerts.js?v=20261212-integral');
+      const request=import('./closure-alerts.js?v=20261215-avisos');
       alertsRequest=request;
       request.then(({createClosureAlerts})=>{
         if(alertsRequest!==request || !current())return;
@@ -1097,7 +1097,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261214-panel")
+    navigator.serviceWorker.register("./service-worker.js?v=20261215-avisos")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();

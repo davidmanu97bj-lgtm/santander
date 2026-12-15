@@ -31,7 +31,7 @@
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
   <script defer src="./pwa-install.js?v=20261215-instalar"></script>
-  <link rel="modulepreload" href="./app.js?v=20261214-panel" />
+  <link rel="modulepreload" href="./app.js?v=20261215-avisos" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -149,8 +149,8 @@
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261214-panel" />
-  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261214-panel" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261215-avisos" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261215-avisos" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./admin-hub.css?v=20261214-panel" />
   <link rel="stylesheet" href="./pwa-install.css?v=20261215-instalar" />
@@ -243,7 +243,7 @@
         <header class="admin-workspace-heading">
           <div><span id="hubMode" class="admin-eyebrow">Administración</span><h1 id="adminWorkspaceTitle" tabindex="-1">Tu equipo</h1><p id="adminWorkspaceSubtitle"></p></div>
           <div class="ah-header-tools"><time id="hubDate"></time>
-            <details id="hubAlerts"><summary aria-label="Avisos de cierre" title="Avisos de cierre"><span data-hub-icon="bell"></span></summary><div id="closureAlerts" hidden></div></details>
+            <details id="hubAlerts"><summary aria-label="Avisos de caja" title="Avisos de caja"><span data-hub-icon="bell"></span></summary><div id="closureAlerts" hidden></div></details>
             <button id="adminLogoutBtn" type="button" class="admin-exit">Salir</button></div>
         </header>
         <p id="adminQuickStatus" role="status">Sincronizando el equipo…</p>
@@ -1143,7 +1143,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261214-panel");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261215-avisos");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1157,7 +1157,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-panel");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261214-panel");
+    import("./app.js?v=20261215-avisos");
   }
 </script>
 </body>

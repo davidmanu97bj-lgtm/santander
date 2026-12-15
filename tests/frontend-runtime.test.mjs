@@ -203,15 +203,50 @@ test('una alerta no expone información bancaria y abre el cierre correcto en EX
   assert.equal(launch,sw.scope+'index.html#cierre='+cycleId);
 });
 
+test('servicios y gastos muestran montos con signo, no se pisan y no abren una rendición',async()=>{
+  const sw=shell(),notices=[],actions=[];
+  const first='A'.repeat(43),second='B'.repeat(43);
+  sw.self.registration.showNotification=async(title,options)=>{notices.push({title,...options});};
+  const push=data=>new Promise((resolve,reject)=>sw.listeners.push({
+    data:{json:()=>({...data,cycleId:'5b54431b-c616-455d-a290-e2a081a85d67',proof:'privado.pdf'})},
+    waitUntil:p=>p.then(resolve,reject)
+  }));
+  const service={kind:'service',notificationId:first,driverName:'Gisela',amount:25000,detail:''};
+  await push(service);
+  await push({...service,notificationId:second});
+  await push(service);
+  await push({...service,kind:'expense',amount:10000,detail:'Nafta'});
+  assert.equal(notices[0].title,'Nuevo servicio · Gisela');
+  assert.equal(notices[0].body,'+$25.000');
+  assert.equal(notices[3].title,'Nuevo gasto · Gisela');
+  assert.equal(notices[3].body,'−$10.000 · Nafta');
+  assert.notEqual(notices[0].tag,notices[1].tag);
+  assert.notEqual(notices[0].tag,notices[3].tag);
+  assert.equal(notices[0].tag,notices[2].tag);
+  assert.doesNotMatch(JSON.stringify(notices),/privado|5b54431b/);
+  const click=notice=>new Promise((resolve,reject)=>sw.listeners.notificationclick({
+    notification:{...notice,close(){}},waitUntil:p=>p.then(resolve,reject)
+  }));
+  sw.self.clients.openWindow=async url=>actions.push(url);
+  sw.self.clients.matchAll=async()=>[{url:sw.scope+'?prueba=administracion',focus:()=>actions.push('prueba')}];
+  await click(notices[0]);
+  sw.self.clients.matchAll=async()=>[{url:sw.scope,focus:()=>actions.push('panel'),postMessage:()=>actions.push('cierre')}];
+  await click(notices[3]);
+  assert.deepEqual(actions,[sw.scope+'index.html','panel']);
+  await push({...service,amount:-12,driverName:'nombre@privado.com'});
+  assert.equal(notices.at(-1).title,'Nuevo servicio');
+  assert.doesNotMatch(notices.at(-1).body,/cierre|privado|12/);
+});
+
 test('el aviso indica el chofer y el total rendido sin incluir datos de los comprobantes',async()=>{
   const sw=shell(),cycleId='d1b67e5f-3914-4095-a4f5-76d012156789';
   let notice,wait;
   sw.self.registration.showNotification=async(title,options)=>{notice={title,options};};
   for(const [driverName,remitted,expected] of [
-    ['Gisella',150000,'Gisella cerró su caja +150.000'],
-    ['Javier',200000,'Javier cerró su caja +200.000'],
-    ['Javier',1500.25,'Javier cerró su caja +1.500,25'],
-    ['Gisella',0,'Gisella cerró su caja 0'],
+    ['Gisella',150000,'Gisella cerró su caja +$150.000'],
+    ['Javier',200000,'Javier cerró su caja +$200.000'],
+    ['Javier',1500.25,'Javier cerró su caja +$1.500,25'],
+    ['Gisella',0,'Gisella cerró su caja $0'],
     ['Gisella',null,'EXPLORA · Caja cerrada']
   ]){
     sw.listeners.push({data:{json:()=>({cycleId,driverName,remitted,receipt:'datos privados'})},waitUntil:p=>{wait=p;}});
@@ -238,7 +273,7 @@ test('el cierre y sus correcciones indican los medios usados sin exponer los com
     const payload={cycleId,driverName:'Gisella',remitted:200000,depositCents,transferCents,corrected,proof:'privado.pdf'};
     sw.listeners.push({data:{json:()=>payload},waitUntil:p=>{wait=p;}});
     await wait;
-    assert.equal(notice.title,corrected?'Gisella corrigió sus comprobantes':'Gisella cerró su caja +200.000');
+    assert.equal(notice.title,corrected?'Gisella corrigió sus comprobantes':'Gisella cerró su caja +$200.000');
     assert.equal(notice.options.body,detail ? detail+'\nTocá para revisar los comprobantes.' :
       'Tocá para revisar el cierre y los comprobantes.');
     assert.deepEqual(structuredClone(notice.options.data),{id:cycleId});

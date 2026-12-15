@@ -5,6 +5,7 @@ const {
 } = require('node:crypto');
 const {HttpsError} = require('firebase-functions/v2/https');
 const {isSimulatedFiscalSource} = require('./arca-invoice');
+const {cashboxExpenseLabel} = require('./driver-cashbox-history');
 
 const CONTACT = 'https://davidmanu97bj-lgtm.github.io/santander/';
 const DAY = 86400000;
@@ -60,7 +61,7 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
   await assertAdmin(request);
   const uid = request.auth?.uid;
   if (!uid || !ownerUids.has(uid)) throw new HttpsError('permission-denied','Avisos reservados al titular.');
-  const {action,subscription:data,endpoint:address} = request.data || {};
+  const {action,subscription:data,endpoint:address,deviceType} = request.data || {};
   const ref = root(db);
   if (action === 'key') return {publicKey:await publicKey(ref,db)};
   if (action !== 'subscribe' && action !== 'unsubscribe') invalid();
@@ -72,10 +73,14 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
     const prior = snap.data();
     if (snap.exists && prior.uid !== uid) throw new HttpsError('permission-denied','Suscripción de otro titular.');
     if (adding) {
+      if (deviceType != null && !['mobile','desktop'].includes(deviceType)) invalid();
       if (!(await tx.get(ref)).exists) throw new HttpsError('failed-precondition','Volvé a activar los avisos.');
       const keys = {p256dh:data.keys.p256dh,auth:data.keys.auth};
       if (!prior || prior.keys.p256dh !== keys.p256dh || prior.keys.auth !== keys.auth) {
-        tx.set(sub,{uid,endpoint:url.href,keys,revision:randomUUID(),sinceMs:Date.now()});
+        tx.set(sub,{uid,endpoint:url.href,keys,revision:randomUUID(),sinceMs:Date.now(),deviceType:deviceType || 'unknown'});
+      } else if (deviceType && deviceType !== prior.deviceType) {
+        // Upgrade an existing subscription without moving its original start time.
+        tx.set(sub,{...prior,deviceType});
       }
     } else if (snap.exists) tx.delete(sub);
     return {subscribed:adding};
@@ -136,14 +141,14 @@ async function sendPush({url,ua,auth},header,payload,topic,ttl) {
 // a timeout, so keep the same Topic and client notification tag on every retry.
 async function deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,vapid}) {
   // Keep the original closure's receipt key unchanged across deployments.
-  const key = correctionVersion ? payload.cycleId + ':correction:' + correctionVersion : payload.cycleId;
+  const key = payload.notificationId || (correctionVersion ? payload.cycleId + ':correction:' + correctionVersion : payload.cycleId);
   const id = hash(key + ':' + sub.id);
   const receipt = root(db).collection('deliveries').doc(id);
   const token = randomUUID();
   const claim = await db.runTransaction(async tx => {
     const [device,delivery] = await Promise.all([tx.get(sub),tx.get(receipt)]);
     const data = device.data(), prior = delivery.data();
-    if (!device.exists || !ownerUids.has(data.uid) || data.sinceMs > occurredAtMs) return;
+    if (!device.exists || !ownerUids.has(data.uid) || data.sinceMs > occurredAtMs || data.deviceType !== 'mobile') return;
     if (prior && !['sending','retry'].includes(prior.status)) return;
     if (correctionVersion) {
       // An out-of-order update or retry may arrive after another decision.
@@ -199,6 +204,34 @@ async function paymentBreakdown(db,data,remitted) {
   if (validCents(total) && total / 100 === remitted) return {depositCents,transferCents};
 }
 
+function shortName(value) {
+  const first = typeof value === 'string' ? value.trim().split(/\s+/,1)[0] : '';
+  return /^\p{L}[\p{L}\p{M}'’-]{0,27}$/u.test(first) ? first : 'Chofer';
+}
+
+// The immutable receipt is written atomically with the service or expense.
+// Only a validated category label and the short name may appear on a lock screen.
+async function notifyMovement({db,event,ownerUids}) {
+  const data = event.data?.data();
+  const docId = event.params?.docId;
+  if (!data || data.settlementModel !== 'driver_net_half_v1' || isSimulatedFiscalSource(data) ||
+      data.deleted || data.isDeleted || data.eliminado || data.suppressTelegram ||
+      !['service','expense'].includes(data.action) || typeof docId !== 'string' || !/^[\w-]{1,128}$/.test(docId) ||
+      typeof data.driverUid !== 'string' || !data.driverUid || data.driverUid.includes('/') ||
+      !Number.isSafeInteger(data.amountCents) || data.amountCents <= 0 ||
+      !Number.isSafeInteger(data.createdAtMs) || Date.now() - data.createdAtMs >= DAY ||
+      data.createdAtMs > Date.now() + 60000) return;
+  const kind = data.action;
+  if (kind === 'service' && data.paymentId !== 'cashbox_' + docId) return;
+  if (kind === 'expense' && (typeof data.category !== 'string' || !data.category.trim())) return;
+  const notificationId = hash(kind + ':' + docId);
+  return sendToOwner({db,ownerUids,occurredAtMs:data.createdAtMs,makePayload:async () => {
+    const box = (await db.collection('driver_cashboxes').doc(data.driverUid).get()).data();
+    return {kind,notificationId,driverName:shortName(box?.driverName),amount:data.amountCents / 100,
+      detail:kind === 'expense' ? cashboxExpenseLabel(data.category) : ''};
+  }});
+}
+
 async function notifyClosure({db,event,ownerUids}) {
   return notify({db,cycleId:event.params?.cycleId,data:event.data?.data(),ownerUids});
 }
@@ -221,25 +254,32 @@ async function notify({db,cycleId,data,ownerUids,correctionVersion}) {
       typeof cycleId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cycleId) ||
       data.cycleId !== cycleId || !Number.isSafeInteger(data.closedAtMs) ||
       occurredAtMs < data.closedAtMs || Date.now()-occurredAtMs >= DAY) return;
-  try {
-    const ref = root(db);
-    const vapid = (await ref.get()).data();
-    if (!vapid) return;
+  return sendToOwner({db,ownerUids,occurredAtMs,correctionVersion,makePayload:async () => {
     // Include the short name and amounts only in the encrypted payload.
-    const first = typeof data.driverName === 'string' ? data.driverName.trim().split(/\s+/,1)[0] : '';
-    const driverName = /^\p{L}[\p{L}\p{M}'’-]{0,27}$/u.test(first) ? first : 'Chofer';
+    const driverName = shortName(data.driverName);
     const remitted = Number.isFinite(data.remitted) && data.remitted >= 0 ? data.remitted : null;
-    const devices = await ref.collection('subscriptions').get();
-    if (!devices.docs.length) return;
     // A missing legacy breakdown should not suppress the closure alert.
     const methods = await paymentBreakdown(db,data,remitted).catch(()=>undefined);
     const payload = {cycleId,driverName,remitted,...methods};
     if (correctionVersion) payload.corrected = true;
-    const results = await Promise.allSettled(devices.docs.map(({ref:sub}) =>
+    return payload;
+  }});
+}
+
+async function sendToOwner({db,ownerUids,occurredAtMs,correctionVersion,makePayload}) {
+  try {
+    const ref = root(db);
+    const vapid = (await ref.get()).data();
+    if (!vapid) return;
+    const devices = await ref.collection('subscriptions').get();
+    const targets = devices.docs.filter(doc => doc.data().deviceType === 'mobile' && ownerUids.has(doc.data().uid));
+    if (!targets.length) return;
+    const payload = await makePayload();
+    const results = await Promise.allSettled(targets.map(({ref:sub}) =>
       deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,vapid})));
     if (results.every(r=>r.status === 'fulfilled' && !r.value)) return;
   } catch {} // Cloud Functions logs uncaught errors. Only expose a generic retry signal.
   throw new Error('CLOSURE_PUSH_RETRY');
 }
 
-module.exports = {closureAlerts,notifyClosure,notifyProofCorrection};
+module.exports = {closureAlerts,notifyClosure,notifyProofCorrection,notifyMovement};

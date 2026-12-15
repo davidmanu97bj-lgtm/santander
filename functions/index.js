@@ -25,9 +25,6 @@ const expensePolicy = require("./expense-policy");
 const periodPolicy = require("./period-policy");
 const uberWeeklyPolicy = require("./uber-weekly-policy");
 const { adminUberConfirmationTelegramText } = require("./admin-uber-weekly");
-const { deliverTripNotification } = require("./telegram-trip-delivery");
-const {isCashboxService,isRentalCashboxService,isCashboxExpense,serviceCaption,expenseCaption} = require("./telegram-cashbox");
-const { invoicePdf } = require("./arca-pdf");
 
 const PROJECT_ID = "explora-control-operativo";
 const STORAGE_BUCKET = `${PROJECT_ID}.firebasestorage.app`;
@@ -84,7 +81,7 @@ exports.notifyDriverCashboxClosure = onDocumentCreated({
 },event=>require("./driver-closure-push").notifyClosure({db,event,ownerUids:ADMIN_UIDS}));
 exports.notifyDriverProofCorrection = onDocumentUpdated({
   document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:false
-},event=>require("./driver-closure-push").notifyProofCorrection({db,event,ownerUids:ADMIN_UIDS}));
+},skipLegacyTelegram);
 
 exports.driverBillingMode = onCall({region:"southamerica-east1",invoker:"public"}, request =>
   require("./driver-billing-mode").driverBillingMode({
@@ -187,23 +184,18 @@ exports.prepareArcaInvoiceDraft = onDocumentWritten({document:"billing_records/{
 const MAX_SCANNED_DOCUMENTS = 25000;
 
 
-// Telegram: secretos administrados por Firebase Secret Manager.
-// TELEGRAM_BOT_TOKEN ya puede existir; TELEGRAM_CHAT_ID debe contener el ID del chat/grupo.
-const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
-const TELEGRAM_CHAT_ID = defineSecret("TELEGRAM_CHAT_ID");
 Object.assign(exports, require("./driver-availability-functions")());
-const TELEGRAM_NOTIFICATIONS_COLLECTION = "telegram_notifications";
+// Keep deployed trigger names and regions so updates replace the old senders.
 const TELEGRAM_FUNCTION_REGION = "us-central1";
-const TELEGRAM_PROCESSING_LEASE_MS = 10 * 60 * 1000;
 const TELEGRAM_BALANCE_FALLBACK_DRIVER_FIELDS = ["choferUid", "uid", "driverId", "choferId", "ownerUid"];
 
-function skipLegacyTelegram() { return {skipped:true,reason:"cashbox-notifications-only"}; }
+function skipLegacyTelegram() { return {skipped:true,reason:"phone-notifications-only"}; }
 
 exports.sendDailyDriverSummary = onSchedule({
   schedule:"0 0 * * *", timeZone:"America/Argentina/Buenos_Aires", region:TELEGRAM_FUNCTION_REGION
 }, skipLegacyTelegram);
 
-// WhatsApp operativo deshabilitado: todas las notificaciones solicitadas salen por Telegram.
+// Legacy helpers also used for balances and audit fields.
 
 function telegramSafeText(value) {
   return String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
@@ -569,240 +561,6 @@ function telegramSimpleFinancialText({ title, data = {}, amount = 0, detail = "O
     ...telegramDateTimeLines(dateData || data)
   ].join("\n");
 }
-
-function telegramDirectPhotoUrl(data = {}) {
-  const candidates = [
-    data.telegramPhotoUrl, data.notificationPhotoUrl, data.firebasePhotoUrl,
-    data.whatsappPhotoUrl, data.proofUrl, data.proofURL, data.receiptUrl,
-    data.comprobanteUrl, data.comprobanteFotoUrl, data.downloadURL,
-    data.fileUrl, data.photoUrl, data.imageUrl, data.archivoUrl
-  ];
-  for (const value of candidates) {
-    const url = telegramSafeText(value);
-    if (/^https?:\/\//i.test(url)) return url;
-  }
-  return "";
-}
-
-async function telegramResolvePhotoUrl(kind, docId, data = {}) {
-  const direct = telegramDirectPhotoUrl(data);
-  if (direct) return direct;
-
-  const candidateIds = kind === "billing"
-    ? [`payment_${docId}`, `billing_${docId}`]
-    : [`expense_${docId}`, `gasto_${docId}`];
-  for (const receiptId of candidateIds) {
-    const snap = await db.collection("receipt_index").doc(receiptId).get();
-    if (snap.exists) {
-      const url = telegramDirectPhotoUrl(snap.data() || {});
-      if (url) return url;
-    }
-  }
-
-  const byRecord = await db.collection("receipt_index").where("recordId", "==", docId).limit(3).get();
-  for (const row of byRecord.docs) {
-    const url = telegramDirectPhotoUrl(row.data() || {});
-    if (url) return url;
-  }
-  return "";
-}
-
-function telegramNotificationDocId(kind, docId) {
-  return `${kind}_${docId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 300);
-}
-
-function telegramOperationNotificationKey(data = {}, docId = "") {
-  const operationKey = telegramSafeText(data.idempotencyKey || data.clientOperationId || data.operationId);
-  if (!operationKey) return telegramSafeText(docId);
-  const driverUid = telegramDriverUid(data);
-  return driverUid ? `${driverUid}_${operationKey}` : operationKey;
-}
-
-async function telegramClaimNotification(kind, notificationKey, sourceCollection, sourceDocumentId, eventId) {
-  const key = telegramSafeText(notificationKey || sourceDocumentId);
-  const ref = db.collection(TELEGRAM_NOTIFICATIONS_COLLECTION).doc(telegramNotificationDocId(kind, key));
-  const nowMs = Date.now();
-  const claimed = await db.runTransaction(async transaction => {
-    const snap = await transaction.get(ref);
-    const current = snap.exists ? (snap.data() || {}) : {};
-    if (current.status === "sent") return false;
-    if (current.status === "processing" && Number(current.updatedAtMs || 0) > nowMs - TELEGRAM_PROCESSING_LEASE_MS) {
-      throw new Error("TELEGRAM_NOTIFICATION_BUSY");
-    }
-    transaction.set(ref, {
-      type: kind,
-      sourceDocumentId: telegramSafeText(sourceDocumentId),
-      sourceCollection: telegramSafeText(sourceCollection),
-      eventId: telegramSafeText(eventId),
-      status: "processing",
-      attempts: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedAtMs: nowMs,
-      createdAt: current.createdAt || FieldValue.serverTimestamp()
-    }, { merge: true });
-    return true;
-  });
-  return { claimed, ref };
-}
-
-async function telegramApi(method, payload, { multipart = false } = {}) {
-  const token = telegramSafeText(TELEGRAM_BOT_TOKEN.value());
-  if (!token) throw new Error("TELEGRAM_BOT_TOKEN no está configurado.");
-  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: "POST",
-    headers: multipart ? undefined : { "content-type": "application/json" },
-    body: multipart ? payload : JSON.stringify(payload),
-    signal: AbortSignal.timeout(30000)
-  });
-  const bodyText = await response.text();
-  let body = null;
-  try { body = JSON.parse(bodyText); } catch (_) { body = { ok: false, description: bodyText }; }
-  if (!response.ok || !body?.ok) {
-    const error = new Error(`Telegram ${method}: ${body?.description || response.statusText || response.status}`);
-    error.telegramStatus = response.status;
-    throw error;
-  }
-  return body.result;
-}
-
-async function telegramSendPhoto(photoUrl, caption) {
-  const chatId = telegramSafeText(TELEGRAM_CHAT_ID.value());
-  if (!chatId) throw new Error("TELEGRAM_CHAT_ID no está configurado.");
-
-  try {
-    return await telegramApi("sendPhoto", {
-      chat_id: chatId,
-      photo: photoUrl,
-      show_caption_above_media: true,
-      caption: caption.slice(0, 1024)
-    });
-  } catch (urlError) {
-    // Respaldo: descarga la imagen desde Firebase y la adjunta físicamente.
-    const imageResponse = await fetch(photoUrl, { redirect: "follow" });
-    if (!imageResponse.ok) throw urlError;
-    const bytes = await imageResponse.arrayBuffer();
-    const contentType = telegramSafeText(imageResponse.headers.get("content-type")) || "image/jpeg";
-    const extension = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
-    const form = new FormData();
-    form.append("chat_id", chatId);
-    form.append("caption", caption.slice(0, 1024));
-    form.append("show_caption_above_media", "true");
-    form.append("photo", new Blob([bytes], { type: contentType }), `comprobante.${extension}`);
-    return telegramApi("sendPhoto", form, { multipart: true });
-  }
-}
-
-function telegramAttachmentIsPdf(data = {}, url = "") {
-  const mimeType = telegramSafeText(
-    data.proofMimeType || data.receiptMimeType || data.comprobanteMimeType || data.fileMimeType || data.mimeType
-  ).toLowerCase();
-  const fileName = telegramSafeText(
-    data.receiptName || data.receiptFileName || data.comprobanteNombre || data.fileName
-  ).toLowerCase();
-  const cleanUrl = telegramSafeText(url).split(/[?#]/, 1)[0].toLowerCase();
-  return mimeType.includes("pdf") || fileName.endsWith(".pdf") || cleanUrl.endsWith(".pdf");
-}
-
-async function telegramSendDocument(documentUrl, caption) {
-  const chatId = telegramSafeText(TELEGRAM_CHAT_ID.value());
-  if (!chatId) throw new Error("TELEGRAM_CHAT_ID no está configurado.");
-
-  try {
-    return await telegramApi("sendDocument", {
-      chat_id: chatId,
-      document: documentUrl,
-      caption: caption.slice(0, 1024)
-    });
-  } catch (urlError) {
-    const documentResponse = await fetch(documentUrl, { redirect: "follow" });
-    if (!documentResponse.ok) throw urlError;
-    const bytes = await documentResponse.arrayBuffer();
-    const contentType = telegramSafeText(documentResponse.headers.get("content-type")) || "application/pdf";
-    const form = new FormData();
-    form.append("chat_id", chatId);
-    form.append("caption", caption.slice(0, 1024));
-    form.append("document", new Blob([bytes], { type: contentType }), "comprobante.pdf");
-    return telegramApi("sendDocument", form, { multipart: true });
-  }
-}
-
-async function telegramSendText(text) {
-  const chatId = telegramSafeText(TELEGRAM_CHAT_ID.value());
-  if (!chatId) throw new Error("TELEGRAM_CHAT_ID no está configurado.");
-  return telegramApi("sendMessage", {
-    chat_id: chatId,
-    text: text.slice(0, 4096)
-  });
-}
-
-async function telegramProcessNotification({
-  kind,
-  docId,
-  notificationKey = docId,
-  sourceCollection = kind === "billing" ? "billing_records" : kind === "expense" ? "gastos" : "",
-  sourceDocumentId = docId,
-  data,
-  eventId,
-  caption,
-  requirePhoto = true
-}) {
-  const { claimed, ref } = await telegramClaimNotification(
-    kind,
-    notificationKey,
-    sourceCollection,
-    sourceDocumentId,
-    eventId
-  );
-  if (!claimed) return { skipped: true, reason: "already-processed" };
-  try {
-    let photoUrl = "";
-    let message = null;
-    let attachmentWarning = "";
-    if (requirePhoto) {
-      try {
-        photoUrl = await telegramResolvePhotoUrl(kind, sourceDocumentId, data);
-        if (!photoUrl) throw new Error(`El documento ${sourceCollection || kind}/${sourceDocumentId} no contiene una URL de foto.`);
-        message = telegramAttachmentIsPdf(data, photoUrl)
-          ? await telegramSendDocument(photoUrl, caption)
-          : await telegramSendPhoto(photoUrl, caption);
-      } catch (attachmentError) {
-        // Nunca perder una notificación operativa solo porque Telegram/Firebase
-        // no pudo descargar el comprobante. El aviso textual tiene prioridad.
-        attachmentWarning = telegramSafeText(attachmentError?.message || attachmentError).slice(0, 700);
-        console.warn(`[telegram ${kind}] El adjunto falló; se enviará el aviso como texto.`, attachmentWarning);
-        message = await telegramSendText(`${caption}
-
-Comprobante: cargado en Explora; el adjunto no pudo enviarse a Telegram.`);
-      }
-    } else {
-      message = await telegramSendText(caption);
-    }
-    await ref.set({
-      status: "sent",
-      telegramMessageId: message?.message_id || null,
-      telegramChatId: telegramSafeText(message?.chat?.id),
-      photoUrl: photoUrl || FieldValue.delete(),
-      attachmentWarning: attachmentWarning || FieldValue.delete(),
-      sentAt: FieldValue.serverTimestamp(),
-      sentAtMs: Date.now(),
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedAtMs: Date.now(),
-      lastError: FieldValue.delete()
-    }, { merge: true });
-    return { sent: true, messageId: message?.message_id || null, attachmentFallback: Boolean(attachmentWarning) };
-  } catch (error) {
-    await ref.set({
-      status: "error",
-      lastError: telegramSafeText(error?.message || error).slice(0, 900),
-      failedAt: FieldValue.serverTimestamp(),
-      failedAtMs: Date.now(),
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedAtMs: Date.now()
-    }, { merge: true }).catch(() => {});
-    throw error;
-  }
-}
-
 
 function closureTelegramAllowed(data = {}) {
   const role = telegramSafeText(data.requestedByRole || data.createdByRole).toLowerCase();
@@ -2926,74 +2684,17 @@ exports.applyDailyDebtPenalties = onSchedule({
 });
 
 
-const cashboxTelegramOptions = {
-  region:TELEGRAM_FUNCTION_REGION, memory:"256MiB", timeoutSeconds:120, retry:true,
-  secrets:[TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID]
-};
-
-async function telegramDeliverInvoicedTrip(data, docId) {
-  const chatId = telegramSafeText(TELEGRAM_CHAT_ID.value());
-  if (!chatId) throw new Error("TELEGRAM_CHAT_ID no está configurado.");
-  const ref = db.collection(TELEGRAM_NOTIFICATIONS_COLLECTION).doc(
-    telegramNotificationDocId("billing",telegramOperationNotificationKey(data,docId)));
-  return deliverTripNotification({db,ref,paymentId:docId,chatId,api:telegramApi,invoicePdf,
-    caption:serviceCaption(data)});
-}
-
-exports.notifyBillingRecordV2 = onDocumentCreated({
-  ...cashboxTelegramOptions,document:"billing_records/{docId}"
-}, async event => {
-  const payment = event.data?.data();
-  if (isRentalCashboxService(payment)) {
-    const docId = event.params.docId;
-    return telegramProcessNotification({
-      kind:"billing",docId,notificationKey:telegramOperationNotificationKey(payment,docId),
-      sourceCollection:"billing_records",data:payment,eventId:event.id,requirePhoto:false,
-      caption:serviceCaption(payment)
-    });
-  }
-  if (!isCashboxService(payment)) return {skipped:true};
-  return telegramDeliverInvoicedTrip(payment,event.params.docId);
-});
-
-exports.notifyArcaInvoiceTelegramV1 = onDocumentWritten({
-  ...cashboxTelegramOptions,document:"arca_invoices/{docId}"
-}, async event => {
-  const invoice = event.data?.after?.data();
-  if (!invoice || !["authorized","review","rejected","disabled"].includes(invoice.status)) return {skipped:true};
-  const before = event.data?.before?.data();
-  if (before?.status === invoice.status && before.environment === invoice.environment) return {skipped:true};
-  const docId = event.params.docId;
-  const payment = (await db.collection("billing_records").doc(docId).get()).data();
-  if (!isCashboxService(payment)) return {skipped:true};
-  return telegramDeliverInvoicedTrip(payment,docId);
-});
-
+// Only the committed cashbox operation triggers an alert. Billing records and
+// invoices can arrive independently and never generate a second notification.
 exports.notifyCashboxExpenseTelegramV1 = onDocumentCreated({
-  ...cashboxTelegramOptions,document:"driver_cashbox_operations/{docId}"
-}, async event => {
-  const data = event.data?.data();
-  if (!isCashboxExpense(data)) return {skipped:true};
-  const expenseRef = data.sourceCollection === "gastos" && data.sourceId
-    ? db.collection("gastos").doc(data.sourceId) : null;
-  const [box,expense] = await Promise.all([
-    db.collection("driver_cashboxes").doc(data.driverUid).get(),expenseRef?.get()
-  ]);
-  const source = expense?.data();
-  const linked = source?.driverUid === data.driverUid && source?.cashboxCycleId === data.cycleId;
-  const driverName = (linked && source.driverName) || box.data()?.driverName ||
-    telegramDriverName(await telegramNamedData(data));
-  const docId = event.params.docId;
-  return telegramProcessNotification({
-    kind:"expense",docId,notificationKey:telegramOperationNotificationKey(data,docId),
-    sourceCollection:"driver_cashbox_operations",data,eventId:event.id,requirePhoto:false,
-    caption:expenseCaption(data,driverName,linked ? source.detail : "")
-  });
-});
+  document:"driver_cashbox_operations/{docId}",region:TELEGRAM_FUNCTION_REGION,
+  memory:"256MiB",timeoutSeconds:120,retry:true
+},event=>require("./driver-closure-push").notifyMovement({db,event,ownerUids:ADMIN_UIDS}));
 
-// Reemplaza las funciones ya desplegadas bajo sus nombres y rutas originales.
 const legacyCreated = document => onDocumentCreated({document,region:TELEGRAM_FUNCTION_REGION},skipLegacyTelegram);
 const legacyWritten = document => onDocumentWritten({document,region:TELEGRAM_FUNCTION_REGION},skipLegacyTelegram);
+exports.notifyBillingRecordV2 = legacyCreated("billing_records/{docId}");
+exports.notifyArcaInvoiceTelegramV1 = legacyWritten("arca_invoices/{docId}");
 exports.notifyCalendarTrip = legacyCreated("trip_calendar/{docId}");
 exports.notifyExpenseV2 = legacyCreated("gastos/{docId}");
 exports.notifyAdminDebtPaymentTelegramV1 = legacyCreated("deuda_pagos/{docId}");
@@ -3011,22 +2712,22 @@ exports.notifyAdminAuditTelegramV1 = legacyCreated("admin_audit/{docId}");
 exports.notifyBillingWhatsappGroupV1 = onDocumentCreated({
   document: "billing_records/{docId}",
   region: TELEGRAM_FUNCTION_REGION
-}, async () => ({ skipped: true, reason: "whatsapp-disabled-use-telegram-group" }));
+}, async () => ({ skipped: true, reason: "whatsapp-disabled" }));
 
 exports.notifyExpenseWhatsappGroupV1 = onDocumentCreated({
   document: "gastos/{docId}",
   region: TELEGRAM_FUNCTION_REGION
-}, async () => ({ skipped: true, reason: "whatsapp-disabled-use-telegram-group" }));
+}, async () => ({ skipped: true, reason: "whatsapp-disabled" }));
 
 exports.notifyClosureWhatsappGroupV1 = onDocumentCreated({
   document: "cierres_semanales/{docId}",
   region: TELEGRAM_FUNCTION_REGION
-}, async () => ({ skipped: true, reason: "whatsapp-disabled-use-telegram-group" }));
+}, async () => ({ skipped: true, reason: "whatsapp-disabled" }));
 
 exports.notifyUberClosureWhatsappGroupV1 = onDocumentWritten({
   document: "uber_weekly_closures/{docId}",
   region: TELEGRAM_FUNCTION_REGION
-}, async () => ({ skipped: true, reason: "whatsapp-disabled-use-telegram-group" }));
+}, async () => ({ skipped: true, reason: "whatsapp-disabled" }));
 
 // ARCA services share the initialized admin app and authorization checks.
 Object.assign(exports, require("./arca-functions")({db,assertAdmin}));

@@ -44,6 +44,67 @@ test('Un aviso espera su cierre incluso cuando existe otro del mismo chofer y se
   alerts.dispose();
 });
 
+test('La campana renueva los registros existentes, pero ofrece activar los avisos solo en el teléfono',async t=>{
+  const provide=(key,value)=>{
+    const previous=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(()=>{if(previous)Object.defineProperty(globalThis,key,previous);else delete globalThis[key];});
+  };
+  const calls=[];
+  const notification={permission:'granted',requestPermission:async()=>{calls.push('permission');return 'granted';}};
+  const subscription={endpoint:'test',toJSON:()=>({endpoint:'test'}),unsubscribe:async()=>calls.push('removed')};
+  let previous=null;
+  const pushManager={getSubscription:async()=>previous,subscribe:async()=>subscription};
+  const workerUrl=new URL('../service-worker.js?v=20261215-avisos',import.meta.url).href;
+  const registration={pushManager,active:{scriptURL:workerUrl+'-viejo',state:'activated'}};
+  const browser={userAgent:'Desktop',serviceWorker:{ready:Promise.resolve(registration)}};
+  provide('navigator',browser);
+  provide('Notification',notification);
+  provide('window',{matchMedia:()=>({matches:true}),PushManager:{},Notification:notification});
+  const mount=async()=>{
+    const button={setAttribute(){}},note={};
+    const root={querySelector:key=>key==='small'?note:key==='button'?button:{},replaceChildren(){}};
+    const alerts=createClosureAlerts({root,active:()=>true,call:async input=>{
+      calls.push(input);
+      if(input.action==='key')return {publicKey:'AQID'};
+    }});
+    await new Promise(resolve=>setImmediate(resolve));
+    return {alerts,button,note};
+  };
+  const pc=await mount();
+  assert.equal(pc.button.hidden,true);
+  await pc.button.onclick();
+  assert.deepEqual(calls,[]);
+  pc.alerts.dispose();
+  previous=subscription;
+  const oldPc=await mount();
+  assert.equal(calls[0].deviceType,'desktop');
+  assert.equal(oldPc.button.hidden,false);
+  await oldPc.button.onclick();
+  assert.deepEqual(calls.slice(1),[{action:'unsubscribe',endpoint:'test'},'removed']);
+  assert.equal(oldPc.button.hidden,true);
+  oldPc.alerts.dispose();
+  calls.length=0;
+  browser.userAgent='iPhone';
+  const phone=await mount();
+  assert.deepEqual(calls,[],'La versión anterior interpreta cualquier aviso como cierre');
+  registration.active={scriptURL:workerUrl,state:'activated'};
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.deepEqual(calls,[{action:'subscribe',deviceType:'mobile',subscription:{endpoint:'test'}}]);
+  assert.match(phone.note.textContent,/servicios, gastos y cierres de caja/);
+  assert.equal(phone.button.textContent,'Desactivar avisos');
+  phone.alerts.dispose();
+  calls.length=0;
+  browser.userAgent='Android';
+  previous=null;
+  const android=await mount();
+  assert.equal(android.button.hidden,false);
+  assert.deepEqual(calls,[]);
+  await android.button.onclick();
+  assert.deepEqual(calls,['permission',{action:'key'},{action:'subscribe',deviceType:'mobile',subscription:{endpoint:'test'}}]);
+  android.alerts.dispose();
+});
+
 test('El auto se identifica por asignación o perfil, sin compartir la patente con otros choferes',()=>{
   const vehicles=[
     {id:'otro',currentDriverDocumentId:'b',patente:'OTRO',nombre:'Sedán'},

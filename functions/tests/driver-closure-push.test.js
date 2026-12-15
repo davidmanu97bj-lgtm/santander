@@ -1,92 +1,59 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  createECDH,createDecipheriv,createHmac,createPublicKey,randomBytes,randomUUID,verify
-} = require('node:crypto');
-const {closureAlerts,notifyClosure,notifyProofCorrection} = require('../driver-closure-push');
+const {createPublicKey,randomUUID,verify} = require('node:crypto');
+const {memory,browser,apple,decrypt} = require('./push-fixtures');
+const {notifyMovement} = require('../driver-closure-push');
 
-const ownerUids = new Set(['owner']);
-const apple = 'https://web.push.apple.com/device_test-token';
-function browser(endpoint=apple) {
-  const ecdh = createECDH('prime256v1');
-  const ua = ecdh.generateKeys(), auth = randomBytes(16);
-  const keys = {p256dh:ua.toString('base64url'),auth:auth.toString('base64url')};
-  return {ecdh,ua,auth,subscription:{endpoint,keys,expirationTime:null}};
-}
-function memory() {
-  const data = new Map();
-  const collection = path => ({
-    doc(id) {
-      const ref = {id,path:path+'/'+id,collection:name=>collection(ref.path+'/'+name),get:async()=>{
-        const value = data.get(ref.path);
-        return {id,ref,exists:!!value,data:()=>structuredClone(value)};
-      }};
-      return ref;
-    },
-    async get() {
-      const ids = [...data.keys()].filter(k=>k.startsWith(path+'/')).map(k=>k.slice(path.length+1)).filter(k=>!k.includes('/'));
-      return {docs:await Promise.all(ids.map(id=>this.doc(id).get()))};
-    },
-    where(field,op,value) {
-      assert.equal(op,'==');
-      return {select:(...keys)=>({get:async()=>{
-        const {docs}=await this.get();
-        return {docs:docs.filter(doc=>doc.data()[field]===value).map(doc=>({
-          data:()=>Object.fromEntries(keys.map(key=>[key,doc.data()[key]]))
-        }))};
-      }})};
-    }
-  });
-  let queue = Promise.resolve();
-  function runTransaction(handler) {
-    const result = queue.then(()=>handler({
-      get:ref=>ref.get(),
-      create:(ref,d)=>{assert.ok(!data.has(ref.path));data.set(ref.path,structuredClone(d));},
-      set:(ref,d)=>data.set(ref.path,structuredClone(d)),
-      delete:ref=>data.delete(ref.path)
-    }));
-    queue = result.catch(()=>{});
-    return result;
-  }
-  const db = {collection,runTransaction};
-  const call = (data,uid='owner',assertAdmin=async()=>uid) =>
-    closureAlerts({db,ownerUids,request:{auth:{uid},data},assertAdmin});
-  const add = dev=>call({action:'subscribe',subscription:dev.subscription});
-  const key = ()=>call({action:'key'});
-  const close = (cycleId=randomUUID(),overrides={},owners=ownerUids)=>{
-    const source = {cycleId,status:'closed',closedAtMs:Date.now(),driverName:'Privado',revenue:5000,...overrides};
-    const event = {params:{cycleId},data:{data:()=>source}};
-    return notifyClosure({db,event,ownerUids:owners});
-  };
-  const correct=(before,after,current=after)=>{
-    const cycleId=after.cycleId;
-    data.set('driver_cashbox_closures/'+cycleId,current);
-    const event={params:{cycleId},data:{before:{data:()=>before},after:{data:()=>after}}};
-    return notifyProofCorrection({db,event,ownerUids});
-  };
-  return {data,call,add,key,close,correct};
-}
+test('solo un teléfono actualizado recibe movimientos, sin filtrar datos de pasajeros ni duplicar el cierre',async t=>{
+  const {key,call,ownerUids,db,data,close}=memory(),device=browser();
+  await key();
+  const request={action:'subscribe',subscription:device.subscription};
+  await call(request);
+  const cycleId=randomUUID(),driverUid='chofer';
+  const row={action:'service',billingMode:'rental',amountCents:2500000,createdAtMs:Date.now(),
+    driverUid,cycleId,settlementModel:'driver_net_half_v1',paymentId:'cashbox_trip',detail:'Pasajero privado'};
+  data.set('driver_cashboxes/'+driverUid,{driverName:'Gisela Gómez'});
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  const emit=override=>notifyMovement({db,ownerUids,event:{params:{docId:'trip'},data:{data:()=>({...row,...override})}}});
+  await emit();
+  await call({...request,deviceType:'desktop'});
+  await emit();
+  await close(cycleId);
+  assert.equal(send.mock.callCount(),0);
+  await call({...request,deviceType:'mobile'});
+  for(const item of [{action:'remit'},{action:'close'},{action:'income'},{action:'correctProof'},
+      {action:'expense',category:''},{isSimulated:true},{createdBySimulation:true},{verificationMode:'shadow'},
+      {paymentId:'cashbox_other'},{amountCents:0},{createdAtMs:Date.now()-86400001}])await emit(item);
+  assert.equal(send.mock.callCount(),0);
+  await emit();
+  await close(cycleId);
+  await emit();
+  assert.equal(send.mock.callCount(),2);
+  const payload=decrypt(device,send.mock.calls[0].arguments[1].body);
+  assert.match(payload.notificationId,/^[a-zA-Z0-9_-]{43}$/);
+  assert.deepEqual(payload,{kind:'service',notificationId:payload.notificationId,driverName:'Gisela',amount:25000,detail:''});
+  assert.equal(decrypt(device,send.mock.calls[1].arguments[1].body).cycleId,cycleId);
+});
 
-// Independent RFC 8291 receiver using the HMAC steps, not the sender's HKDF.
-function decrypt({ecdh,ua,auth},body) {
-  assert.ok(body.length < 4096);
-  const salt = body.subarray(0,16),pub = body.subarray(21,86);
-  assert.equal(body.readUInt32BE(16),4096);
-  assert.equal(body[20],65);
-  const mac = (key,...parts)=>createHmac('sha256',key).update(Buffer.concat(parts)).digest();
-  const one = Buffer.from([1]);
-  const prkKey = mac(auth,ecdh.computeSecret(pub));
-  const ikm = mac(prkKey,Buffer.from('WebPush: info\0'),ua,pub,one);
-  const prk = mac(salt,ikm);
-  const key = mac(prk,Buffer.from('Content-Encoding: aes128gcm\0'),one).subarray(0,16);
-  const nonce = mac(prk,Buffer.from('Content-Encoding: nonce\0'),one).subarray(0,12);
-  const decipher = createDecipheriv('aes-128-gcm',key,nonce);
-  decipher.setAuthTag(body.subarray(-16));
-  const result = Buffer.concat([decipher.update(body.subarray(86,-16)),decipher.final()]);
-  assert.equal(result.at(-1),2);
-  return JSON.parse(result.subarray(0,-1).toString());
-}
+test('un reintento de gasto conserva su identificador y muestra solo el concepto y los pesos',async t=>{
+  const {key,add,ownerUids,db,data}=memory(),dev=browser();
+  await key();await add(dev);
+  data.set('driver_cashboxes/driver',{driverName:'Javier Allende'});
+  const row={driverUid:'driver',action:'expense',cycleId:randomUUID(),amountCents:1000000,category:'combustible',
+    settlementModel:'driver_net_half_v1',createdAtMs:Date.now(),proofUrl:'privado.pdf'};
+  const event={params:{docId:'expense'},data:{data:()=>row}};
+  const push=()=>notifyMovement({db,event,ownerUids});
+  let attempt=0;
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:++attempt===1?503:201}));
+  await assert.rejects(push(),/PUSH_RETRY/);
+  await push();await push();
+  assert.equal(send.mock.callCount(),2);
+  const [first,second]=send.mock.calls.map(call=>call.arguments[1]);
+  assert.equal(first.headers.Topic,second.headers.Topic);
+  const payload=decrypt(dev,second.body);
+  assert.deepEqual(payload,{kind:'expense',notificationId:payload.notificationId,driverName:'Javier',amount:10000,detail:'Nafta'});
+});
 
 test('la cuenta de prueba real mantiene una notificación cifrada del cierre al titular',async t=>{
   const {key,add,close}=memory(),device=browser(),cycleId=randomUUID();
