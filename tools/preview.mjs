@@ -188,9 +188,6 @@ export const server=http.createServer(async(req,res)=>{
       let source=bytes.toString().replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^"']+\.js/g,'/__preview__/firebase.js');
       if(file==='__preview__/firebase.js')source=source.replace('const demoConfig = null;',()=> 'const demoConfig = '+JSON.stringify({sharedRoles,defaultDemo,accounts:demoAccounts})+';');
       if(process.env.PREVIEW_REQUIRE_LOGIN==='1'&&file==='__preview__/firebase.js')source=source.replace('const autoLogin=true;','const autoLogin=false;');
-      // The isolated preview has no push provider. Only load the real gate in
-      // the dedicated browser suite with its local subscription simulator.
-      if(file==='team-notices.js' && process.env.PREVIEW_NOTICES!=='1') source='export function mountTeamNotices(){return {dispose(){},disconnect(){}}}';
       if(file==='index.html')source=source.replace(/<link[^>]+rel="preconnect"[^>]*>/g,'').replace('<body>','<body><div style="background:#183758;color:white;text-align:center;font:11px sans-serif;padding:5px" role="note">VISTA LOCAL · Datos de prueba · Sin conexión a producción</div>');
       if(file==='index.html'&&demoRoutes)source=source.replace('Sin conexión a producción','Recorrido de prueba: Aeropuerto → Hotel El Libertador · 21 km de ejemplo');
       bytes=source;

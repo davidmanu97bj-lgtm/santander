@@ -31,7 +31,7 @@
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
   <script defer src="./pwa-install.js?v=20261215-instalar"></script>
-  <link rel="modulepreload" href="./app.js?v=20261221-avisos-directos" />
+  <link rel="modulepreload" href="./app.js?v=20261215-avisos" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -149,9 +149,8 @@
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261221-avisos-directos" />
-  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261221-avisos-directos" />
-  <link rel="stylesheet" href="./team-notices.css?v=20261221-avisos-directos" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261215-avisos" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261215-avisos" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./admin-hub.css?v=20261214-panel" />
   <link rel="stylesheet" href="./pwa-install.css?v=20261215-instalar" />
@@ -244,10 +243,6 @@
         <header class="admin-workspace-heading">
           <div><span id="hubMode" class="admin-eyebrow">Administración</span><h1 id="adminWorkspaceTitle" tabindex="-1">Tu equipo</h1><p id="adminWorkspaceSubtitle"></p></div>
           <div class="ah-header-tools"><time id="hubDate"></time>
-            <button id="launchNotice" type="button" aria-label="Lanzar notificación" aria-haspopup="dialog" title="Lanzar notificación" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v5h4l12 5V5L7 10H3Zm4 0v5m-2 0 2 6h3l-1.8-5.5M22 11v3"/></svg>
-              <span>Lanzar notificación</span>
-            </button>
             <details id="hubAlerts"><summary aria-label="Avisos de caja" title="Avisos de caja"><span data-hub-icon="bell"></span></summary><div id="closureAlerts" hidden></div></details>
             <button id="adminLogoutBtn" type="button" class="admin-exit">Salir</button></div>
         </header>
@@ -337,10 +332,6 @@
       </defs></svg>
       <header class="cb-header">
         <img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
-        <button id="driverNotices" type="button" aria-haspopup="dialog" aria-label="Avisos de EXPLORA" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18a8.4 8.4 0 0 1-2-5.7C3 7.2 6.8 4 12 4s9 3.2 9 8.3S17.1 20 12 20c-1.5 0-2.9-.2-4-.8L3 21Z"/><path d="M8 10h8m-8 4h5"/></svg>
-          <span>Avisos</span>
-        </button>
         <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div>
           <strong data-cb="name"></strong>
           <span data-cb="trialLabel" hidden>Prueba · Sin facturas</span>
@@ -1146,46 +1137,13 @@
 </div>
 
 
-<dialog id="noticeGate" class="team-dialog" aria-labelledby="gateTitle" aria-describedby="gateDetail" closedby="none">
-  <div class="gate-icon" aria-hidden="true"><svg viewBox="0 0 48 48">
-    <path d="M11 22c0-8 5-13 13-13s13 5 13 13v3c0 5 4 6 4 9H7c0-3 4-4 4-9Z"/>
-    <path d="M20 39a4.7 4.7 0 0 0 8 0M24 6V4M6 12l-3 6m39-6 3 6"/>
-  </svg></div>
-  <div class="gate-brand">EXPLORA · CHOFERES</div>
-  <h2 id="gateTitle">Activá las notificaciones</h2>
-  <p id="gateDetail" aria-live="polite">Para entrar, activá los avisos de administración en este dispositivo.</p>
-  <ol id="gateSteps" aria-label="Pasos para activar las notificaciones" hidden></ol>
-  <p id="gateReturn" role="status" hidden></p>
-  <button type="button" id="gateAction" aria-describedby="gateDetail" autofocus>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m10 2-.5 2.4-1.8.8-2.1-1.3-2.8 2.9 1.3 2.1-.7 1.7L1 11v3l2.4.5.8 1.8-1.3 2.1 2.8 2.8 2.1-1.3 1.8.7.4 2.4h4l.5-2.4 1.8-.7 2.1 1.3 2.8-2.8-1.3-2.1.7-1.8L23 14v-3l-2.4-.5-.7-1.8 1.3-2.1-2.8-2.8-2.1 1.3-1.8-.7L14 2Z" transform="translate(0 -.5)"/>
-      <circle cx="12" cy="12" r="3.6"/>
-    </svg>
-    <span id="gateLabel">Abrir configuración</span>
-  </button>
-</dialog>
-
-<dialog id="noticeChat" class="team-dialog" aria-labelledby="chatTitle">
-  <header><div><h2 id="chatTitle">Avisos de EXPLORA</h2><p id="chatAudience"></p></div>
-    <button type="button" id="chatClose" aria-label="Cerrar chat" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
-  </header>
-  <div id="chatMessages" role="log" aria-label="Mensajes de administración" tabindex="0"></div>
-  <p id="chatStatus" role="status"></p>
-  <form id="chatForm" hidden>
-    <textarea id="chatText" maxlength="500" rows="3" aria-label="Mensaje para todos los choferes" placeholder="Escribí un aviso para el equipo…" required></textarea>
-    <div><small id="chatLength">0 / 500</small>
-      <button id="chatSend" type="submit" disabled>Enviar a todos <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 9-18 9 3-9Zm3 9h15"/></svg></button>
-    </div>
-  </form>
-</dialog>
-
 <script src="./functions/period-policy.js?v=20260919-admin-1"></script>
 <script src="./functions/uber-weekly-policy.js?v=20261002-uber-confirmation"></script>
 <script src="./functions/expense-policy.js?v=20261007-monthly"></script>
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261221-avisos-directos");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261215-avisos");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1199,7 +1157,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-panel");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261221-avisos-directos");
+    import("./app.js?v=20261215-avisos");
   }
 </script>
 </body>

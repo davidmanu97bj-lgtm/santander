@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PROJECT_ID = 'explora-control-operativo';
 export const HOSTING_FILES = [
-  'team-notices.js','team-notices.css',
   'pwa-install.js', 'pwa-install.css',
   'fleet.js','vehicle-editor.js','efficiency-history.js','cashbox-efficiency.js',
   'driver-billing-admin.js','admin-cashbox-mobile.js','admin-cashbox-mobile.css','admin-cashbox-practice.js',

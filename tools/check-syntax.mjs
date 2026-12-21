@@ -8,7 +8,7 @@ files.push('driver-cashbox-ui.js','driver-cashbox-history.js','mobile-viewport.j
 files.push('fleet.js','vehicle-editor.js','efficiency-history.js','driver-cruze.js','driver-service.js','driver-session.js','driver-cashbox-offline.js');
 files.push('driver-rental-entry.js','driver-rental-practice.js','pwa-install.js');
 files.push('driver-billing-admin.js','cashbox-efficiency.js');
-files.push('driver-remittance-admin.js','driver-remittance.js','closure-alerts.js','team-notices.js');
+files.push('driver-remittance-admin.js','driver-remittance.js','closure-alerts.js');
 for (const dir of ['functions', 'tools']) {
   files.push(...fs.readdirSync(path.join(ROOT, dir)).filter(name => /\.(mjs|js)$/.test(name)).map(name => `${dir}/${name}`));
 }

@@ -1,9 +1,9 @@
 const dates=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const alertWorker=new URL('./service-worker.js?v=20261221-avisos-directos',import.meta.url).href;
+const alertWorker=new URL('./service-worker.js?v=20261215-avisos',import.meta.url).href;
 
 // serviceWorker.ready can still point to the previous, closure-only worker.
 // Wait only in the bell, never during sign-in or dashboard loading.
-export function readyForAlerts(mobile) {
+function readyForAlerts(mobile) {
   return new Promise((resolve,reject)=>{
     let timer,expired=false;
     const timeout=setTimeout(()=>{
