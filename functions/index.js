@@ -76,6 +76,11 @@ exports.adminRemittances = onCall({region:"southamerica-east1",invoker:"public",
 exports.closureAlerts = onCall({region:"southamerica-east1",invoker:"public"},request =>
   require("./driver-closure-push").closureAlerts({db,request,assertAdmin,ownerUids:ADMIN_UIDS})
 );
+exports.driverAnnouncements = onCall({region:"southamerica-east1",invoker:"public",timeoutSeconds:90},request =>
+  require("./driver-announcements").driverAnnouncements({db,request,assertAdmin,ownerUids:ADMIN_UIDS,
+    isEligibleDriver:(id,data) => teamRealtimeDriverIsActive(data) && !teamRealtimeDriverIsAdmin(id,data)
+  })
+);
 exports.notifyDriverCashboxClosure = onDocumentCreated({
   document:"driver_cashbox_closures/{cycleId}",region:"southamerica-east1",retry:false
 },event=>require("./driver-closure-push").notifyClosure({db,event,ownerUids:ADMIN_UIDS}));

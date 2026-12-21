@@ -27,6 +27,13 @@ function memory() {
       const ids = [...data.keys()].filter(k=>k.startsWith(path+'/')).map(k=>k.slice(path.length+1)).filter(k=>!k.includes('/'));
       return {docs:await Promise.all(ids.map(id=>this.doc(id).get()))};
     },
+    orderBy(field,direction) {
+      return {limit:n=>({get:async()=>{
+        const {docs}=await this.get();
+        docs.sort((a,b)=>(a.data()[field]-b.data()[field])*(direction==='desc'?-1:1));
+        return {docs:docs.slice(0,n)};
+      }})};
+    },
     where(field,op,value) {
       assert.equal(op,'==');
       return {select:(...keys)=>({get:async()=>{

@@ -203,6 +203,36 @@ test('una alerta no expone información bancaria y abre el cierre correcto en EX
   assert.equal(launch,sw.scope+'index.html#cierre='+cycleId);
 });
 
+test('el aviso grupal abre el chat en la app real, sin pasar su texto a otras ventanas',async()=>{
+  const sw=shell(),actions=[],notices=[];
+  const id='ee5b4073-51db-40b1-bd30-d5369f0aa9be';
+  const client={url:sw.scope,focus:async()=>actions.push('focus'),postMessage:data=>actions.push({...data})};
+  const demo={...client,url:sw.scope+'?prueba=alquiler',postMessage:()=>actions.push('demo')};
+  sw.self.registration.showNotification=async(title,options)=>notices.push({title,...options});
+  sw.self.clients.matchAll=async()=>[demo,client];
+  sw.self.clients.openWindow=async url=>actions.push(url);
+  const push=data=>new Promise((resolve,reject)=>sw.listeners.push({
+    data:{json:()=>data},waitUntil:task=>task.then(resolve,reject)
+  }));
+  const click=notice=>new Promise((resolve,reject)=>sw.listeners.notificationclick({
+    notification:{...notice,close(){}},waitUntil:task=>task.then(resolve,reject)
+  }));
+  await push({kind:'announcement',messageId:id,text:'Cambio de horario',cycleId:id});
+  assert.equal(notices[0].title,'EXPLORA · Administración');
+  assert.equal(notices[0].body,'Cambio de horario');
+  assert.equal(notices[0].tag,'aviso-'+id);
+  assert.deepEqual(actions,[{type:'new-notice',messageId:id}]);
+  await click(notices[0]);
+  assert.deepEqual(actions.slice(1),['focus',{type:'open-notice',messageId:id}]);
+  sw.self.clients.matchAll=async()=>[demo];
+  await click(notices[0]);
+  assert.equal(actions.at(-1),sw.scope+'index.html#avisos='+id);
+  await push({kind:'announcement',messageId:'https://bad.invalid/',text:'Datos'});
+  await click(notices[1]);
+  assert.equal(actions.at(-1),sw.scope+'index.html#avisos');
+  assert.doesNotMatch(notices[1].body,/Datos|cierre/);
+});
+
 test('servicios y gastos muestran montos con signo, no se pisan y no abren una rendición',async()=>{
   const sw=shell(),notices=[],actions=[];
   const first='A'.repeat(43),second='B'.repeat(43);

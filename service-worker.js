@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261215-avisos';
+const CACHE = PREFIX + '20261221-equipo';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -136,6 +136,21 @@ function movementAlert(payload) {
 self.addEventListener('push', event => {
   let payload;
   try { payload=event.data.json(); } catch { /* Always display a visible alert. */ }
+  if (payload?.kind==='announcement') {
+    const messageId=closureId(payload.messageId);
+    const body=messageId && typeof payload.text==='string' && payload.text.trim()
+      ? payload.text.trim().slice(0,500) : 'Abrí el chat para leer el aviso.';
+    event.waitUntil(Promise.all([
+      self.registration.showNotification('EXPLORA · Administración',{
+        body,icon:new URL('icon-192.png',SCOPE).href,tag:messageId?'aviso-'+messageId:undefined,
+        data:{kind:'announcement',messageId}
+      }),
+      self.clients.matchAll({type:'window'}).then(windows=>{
+        for (const client of windows.filter(isRealApp)) client.postMessage({type:'new-notice',messageId});
+      }).catch(()=>{})
+    ]));
+    return;
+  }
   if (payload?.kind==='service' || payload?.kind==='expense') {
     event.waitUntil(movementAlert(payload));
     return;
@@ -154,25 +169,30 @@ self.addEventListener('push', event => {
     icon:new URL('icon-192.png',SCOPE).href,tag:id?'cierre-'+id:undefined,data:{id}
   }));
 });
+function isRealApp(client) {
+  if (client.frameType==='nested' || !client.url?.startsWith(SCOPE)) return false;
+  const url=new URL(client.url);
+  return [HOME,SCOPE].includes(url.origin+url.pathname) && !url.searchParams.has('prueba');
+}
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
   const id=closureId(event.notification.data?.id);
+  const notice=event.notification.data?.kind==='announcement';
+  const messageId=notice ? closureId(event.notification.data.messageId) : '';
   event.waitUntil((async()=>{
     const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true}).catch(()=>[]);
     // A practice tab uses the same URL path, but has no admin listener.
     // Never forward a real closure ID to it or interrupt its test session.
-    const apps=clients.filter(c=>{
-      if (c.frameType==='nested' || !c.url?.startsWith(SCOPE)) return false;
-      const url=new URL(c.url);
-      return [HOME,SCOPE].includes(url.origin+url.pathname) && !url.searchParams.has('prueba');
-    });
+    const apps=clients.filter(isRealApp);
     for (const app of apps) {
       try {
         await app.focus();
-        if (id) app.postMessage({type:'open-closure',id});
+        if (notice) app.postMessage({type:'open-notice',messageId});
+        else if (id) app.postMessage({type:'open-closure',id});
         return;
       } catch { /* iOS may have discarded the suspended window. */ }
     }
+    if (notice) return self.clients.openWindow(HOME+'#avisos'+(messageId?'='+messageId:''));
     return self.clients.openWindow(id ? HOME+'#cierre='+id : HOME);
   })());
 });

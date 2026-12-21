@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "8a382080715b4727d2189212edf8e1bc34fe482106ee0a156e5bac924b86caf1",
-      "reason": "Se actualiza la caché y se muestran los avisos de servicios, gastos y cierres de caja en el teléfono. Solo el aviso de cierre abre la rendición. Se mantienen la instalación y el acceso sin conexión."
+      "hash": "0f3d5db262843da8c3ff79f9457473a78e833774c72a130413cfe3eb9b16c333",
+      "reason": "Se distinguen las notificaciones generales para choferes de los avisos privados de caja y se abre el chat al tocar un aviso de administración. Se actualizan los recursos sin conexión."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -254,8 +254,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "09c5f5909e8fbc7dd8de95ee1c69b197a1fd6b1a5c9f0c05ffc2dbd9336c5216",
-      "reason": "El titular pidió desactivar Telegram y recibir solo el alta de servicios, gastos y cierres en el teléfono. Se conservan las rutas desplegadas para reemplazar los envíos anteriores sin tocar el registro de caja ni la facturación."
+      "hash": "91586e7b04bc52e5bcc4af2ee611893c33a82f6e2d80fd3d209b70f66a41a29f",
+      "reason": "Se agrega la función de avisos del administrador a los choferes activos y el registro de dispositivos del equipo. Se mantienen las operaciones de caja, la facturación y los avisos privados del titular."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",

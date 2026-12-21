@@ -1,4 +1,5 @@
 import {shortDestination} from './short-destination.js?v=20261213-destino';
+import {mountTeamNotices} from './team-notices.js?v=20261221-equipo';
 import {selectVehicle,assignVehicle,storedCar,displayCar,followCar,cacheCar,findVehicle} from './fleet.js?v=20261214-tablero';
 import {vehicleEditor} from './vehicle-editor.js?v=20261214-tablero';
 import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-tablero';
@@ -104,7 +105,7 @@ function showAdminClosures(){
   if(!alertsView){
     if(!alertsRequest) {
       const current=()=>user===auth.currentUser && isAdminProfile();
-      const request=import('./closure-alerts.js?v=20261215-avisos');
+      const request=import('./closure-alerts.js?v=20261221-equipo');
       alertsRequest=request;
       request.then(({createClosureAlerts})=>{
         if(alertsRequest!==request || !current())return;
@@ -130,7 +131,7 @@ navigator.serviceWorker?.addEventListener('message',event=>{
     showAdminClosures();
   }
 });
-let driverCashboxView = null;
+let driverCashboxView = null, teamNotices = null;
 function openDriverCashbox(user, isCurrent) {
   const box = mountDriverCashbox({
     root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, newId:randomOperationToken,
@@ -1097,7 +1098,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261215-avisos")
+    navigator.serviceWorker.register("./service-worker.js?v=20261221-equipo")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();
@@ -4360,6 +4361,7 @@ $("loginForm")?.addEventListener("submit", async e => {
 $("logoutBtn")?.addEventListener("click", async () => {
   startSplash("Cerrando sesión…");
   try {
+    await teamNotices?.disconnect();
     await signOut(auth);
   } catch (err) {
     console.error(err);
@@ -4610,6 +4612,8 @@ $("adminManageClosuresBtn")?.addEventListener("click", () => {
 });
 
 onAuthStateChanged(auth, async user => {
+  teamNotices?.dispose();
+  teamNotices = null;
   driverCashboxView?.dispose();
   driverCashboxView = null;
   tripCalendar.reset();
@@ -4709,6 +4713,13 @@ onAuthStateChanged(auth, async user => {
   }
   if (!isCurrent()) return;
   // El saldo y las operaciones del chofer corresponden a un mismo período de caja.
+  teamNotices = mountTeamNotices({
+    uid:user.uid,admin:isAdminProfile(),isCurrent,
+    call:async input=>{
+      if(!isCurrent()) throw Error('La sesión cambió.');
+      return (await httpsCallable(functions,'driverAnnouncements',{timeout:input.action==='publish'?90000:18000})(input)).data;
+    }
+  });
   if (isAdminProfile()) renderAdminDashboardUpdates();
   else driverCashboxView = openDriverCashbox(user, isCurrent);
   await finishSplash("app");

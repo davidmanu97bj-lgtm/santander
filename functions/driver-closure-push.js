@@ -75,6 +75,8 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
     if (adding) {
       if (deviceType != null && !['mobile','desktop'].includes(deviceType)) invalid();
       if (!(await tx.get(ref)).exists) throw new HttpsError('failed-precondition','Volvé a activar los avisos.');
+      // A push endpoint belongs to one browser installation, even on a shared phone.
+      tx.delete(ref.collection('driverDevices').doc(sub.id));
       const keys = {p256dh:data.keys.p256dh,auth:data.keys.auth};
       if (!prior || prior.keys.p256dh !== keys.p256dh || prior.keys.auth !== keys.auth) {
         tx.set(sub,{uid,endpoint:url.href,keys,revision:randomUUID(),sinceMs:Date.now(),deviceType:deviceType || 'unknown'});
@@ -139,7 +141,7 @@ async function sendPush({url,ua,auth},header,payload,topic,ttl) {
 
 // Retry only unfinished devices. A provider may accept a request just before
 // a timeout, so keep the same Topic and client notification tag on every retry.
-async function deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,vapid}) {
+async function deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,vapid,driverProfileId}) {
   // Keep the original closure's receipt key unchanged across deployments.
   const key = payload.notificationId || (correctionVersion ? payload.cycleId + ':correction:' + correctionVersion : payload.cycleId);
   const id = hash(key + ':' + sub.id);
@@ -148,7 +150,9 @@ async function deliver({db,sub,payload,occurredAtMs,correctionVersion,ownerUids,
   const claim = await db.runTransaction(async tx => {
     const [device,delivery] = await Promise.all([tx.get(sub),tx.get(receipt)]);
     const data = device.data(), prior = delivery.data();
-    if (!device.exists || !ownerUids.has(data.uid) || data.sinceMs > occurredAtMs || data.deviceType !== 'mobile') return;
+    if (!device.exists || !ownerUids.has(data.uid) || data.sinceMs > occurredAtMs) return;
+    if (driverProfileId ? data.profileId !== driverProfileId || data.deviceType !== 'driver' :
+        data.deviceType !== 'mobile') return;
     if (prior && !['sending','retry'].includes(prior.status)) return;
     if (correctionVersion) {
       // An out-of-order update or retry may arrive after another decision.
@@ -282,4 +286,5 @@ async function sendToOwner({db,ownerUids,occurredAtMs,correctionVersion,makePayl
   throw new Error('CLOSURE_PUSH_RETRY');
 }
 
-module.exports = {closureAlerts,notifyClosure,notifyProofCorrection,notifyMovement};
+module.exports = {closureAlerts,notifyClosure,notifyProofCorrection,notifyMovement,
+  pushTransport:{root,hash,publicKey,subscription,endpoint,deliver}};

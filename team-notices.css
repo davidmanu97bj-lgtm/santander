@@ -1,0 +1,133 @@
+/* Avisos de EXPLORA */
+#adminHub .ah-header-tools #launchNotice:not([hidden]),#driverCashbox #driverNotices:not([hidden]) {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; flex:none;
+  min-height:42px; padding:0 14px; width:auto; border:1px solid #065645; border-radius:13px;
+  font:650 13px/1.15 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:0;
+  background:linear-gradient(180deg,#0b705b,#00513f); color:#fff;
+  box-shadow:inset 0 1px 0 #ffffff29,0 3px 7px #053c3220; cursor:pointer;
+}
+#adminHub #launchNotice[hidden],#driverCashbox #driverNotices[hidden],#noticeChat [hidden],dialog.team-dialog:not([open]) {display:none!important}
+#driverCashbox #driverNotices:not([hidden]) {
+  padding:0 9px; position:relative; margin-left:auto; color:#006452; background:#e5f3ee;
+  box-shadow:none; border-color:#cde6de; gap:4px; font-size:12px; min-height:38px;
+}
+#driverNotices.has-notice::after {
+  content:""; position:absolute; width:10px; height:10px; border-radius:50%; top:-3px; right:-3px;
+  background:#e36132; border:2px solid #fff;
+}
+#launchNotice svg,#driverNotices svg,.team-dialog svg {
+  display:block; width:20px; height:20px; stroke:currentColor; stroke-width:1.8; fill:none;
+  stroke-linecap:round; stroke-linejoin:round; pointer-events:none; flex:none;
+}
+#adminHub .ah-header-tools #launchNotice:hover,#noticeChat #chatSend:enabled:hover {background:#004939}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading:has(#launchNotice:not([hidden])) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:11px 7px;
+}
+#adminDashboard.compact-cashboxes #adminHub .ah-header-tools:has(#launchNotice:not([hidden])) {display:contents}
+#adminDashboard.compact-cashboxes #adminHub #launchNotice:not([hidden]) {grid-row:2; grid-column:1/-1; width:100%}
+@media(max-width:1040px) {
+  #adminDashboard:not(.compact-cashboxes) #adminHub .ah-header-tools:has(#launchNotice:not([hidden])) #hubDate {display:none}
+}
+@media(max-width:470px) {
+  #driverCashbox .cb-header:has(#driverNotices:not([hidden])) .cb-avatar {display:none}
+  #driverCashbox .cb-header:has(#driverNotices:not([hidden])) img {max-width:32%}
+}
+@media(max-width:370px) {
+  #driverCashbox #driverNotices span {display:none}
+  #driverCashbox #driverNotices:not([hidden]) {padding:0 8px}
+}
+body:has(#noticeGate[open]),body:has(#noticeChat[open]) {overflow:hidden}
+dialog.team-dialog {
+  position:fixed; inset:0; margin:auto; padding:0; max-width:calc(100vw - 28px);
+  max-height:calc(100vh - 40px); max-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  color-scheme:light; color:#132f2b; background:#fff; border:1px solid #fff9; border-radius:26px;
+  box-shadow:0 28px 90px #011d2540,0 4px 18px #032e2914; box-sizing:border-box;
+  font:500 15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; text-align:left;
+  overscroll-behavior:contain; -webkit-font-smoothing:antialiased;
+}
+.team-dialog * {box-sizing:border-box}
+.team-dialog::backdrop {background:#08282091; -webkit-backdrop-filter:blur(9px); backdrop-filter:blur(9px)}
+.team-dialog button {appearance:none; border:0; font:inherit; cursor:pointer; margin:0; touch-action:manipulation}
+.team-dialog :focus-visible {outline:3px solid #3c9483; outline-offset:3px}
+.team-dialog h2,.team-dialog p {margin:0; padding:0; color:inherit}
+#noticeGate {
+  width:386px; text-align:center; padding:32px 24px 25px;
+  background:radial-gradient(ellipse at 50% -12%,#dbf6eb,transparent 55%),#fff;
+}
+#noticeGate::backdrop {background:#08251ff0; background:radial-gradient(ellipse at 50% 32%,#184a3deb,#031d1bf7)}
+#noticeGate .gate-icon {
+  display:grid; place-items:center; width:72px; height:72px; border-radius:24px; margin:0 auto 23px;
+  color:white; background:linear-gradient(148deg,#15967d,#005a4a 85%); transform:rotate(-6deg);
+  box-shadow:0 8px 17px #024e3d36,inset 1px 1px 2px #ffffff7a,inset 0 -3px 5px #002f2a4d;
+}
+#noticeGate .gate-icon svg {width:41px; height:41px; stroke-width:2.6; transform:rotate(6deg)}
+#noticeGate .gate-brand {color:#066451; font-size:11px; font-weight:750; letter-spacing:.15em}
+#noticeGate h2 {margin:9px auto 10px; font-size:clamp(22px,6.4vw,26px); font-weight:720; letter-spacing:-.035em; line-height:1.15; text-wrap:balance}
+#gateDetail {color:#4c6660; font-size:15px; line-height:1.5; text-wrap:pretty}
+#gateTrack {
+  --slide:0; --travel:0px; width:100%; margin-top:25px; border-radius:999px; position:relative;
+  background:linear-gradient(#004e3f,#006953); color:#fff; box-shadow:inset 0 2px 6px #002b2855;
+  height:62px; padding:0 26px 0 60px; display:flex; align-items:center; justify-content:center;
+  -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+}
+#gateThumb {
+  position:absolute; top:6px; left:6px; width:50px; height:50px; display:grid; place-items:center;
+  border-radius:50%; background:linear-gradient(#fff,#f0faf6); color:#006653; box-shadow:0 3px 6px #032a2466;
+  cursor:grab; transform:translateX(calc(var(--travel) * var(--slide))); transition:transform .23s ease;
+  z-index:2; touch-action:none; -webkit-touch-callout:none;
+}
+#gateThumb svg {width:27px; height:27px; stroke-width:2.1}
+#gateLabel {font-size:14px; font-weight:650; line-height:1.15; opacity:calc(1 - var(--slide) * 2); transition:opacity .2s}
+#gateTrack .gate-end {position:absolute; right:12px; opacity:.53; width:17px}
+#gateTrack.dragging #gateThumb {transition:none; cursor:grabbing}
+#gateTrack[aria-disabled="true"] {background:#526e66}
+#gateTrack[aria-disabled="true"] #gateThumb {cursor:wait}
+#gateTrack:not(.dragging):not([aria-disabled="true"]) #gateThumb svg {animation:notice-invite 2.3s ease-in-out infinite}
+@keyframes notice-invite {0%,55%,100%{transform:translateX(0)}68%,88%{transform:translateX(5px)}78%{transform:translateX(1px)}}
+@media(prefers-reduced-motion:reduce) {
+  #gateTrack #gateThumb svg {animation:none!important}
+  #gateTrack #gateThumb,#gateLabel {transition:none}
+}
+#noticeChat[open] {
+  display:flex; flex-direction:column; width:478px; height:min(640px,88dvh); overflow:hidden;
+}
+#noticeChat header {display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; padding:21px; border-bottom:1px solid #dbe7e3}
+#noticeChat h2 {font-size:21px; font-weight:710; line-height:1.2; letter-spacing:-.03em}
+#noticeChat #chatAudience {color:#577169; font-size:13px; margin-top:4px}
+#noticeChat #chatClose {display:grid; place-items:center; width:40px; min-height:40px; flex:none; padding:0; border-radius:50%; color:#294b40; background:#eff5f3; box-shadow:none}
+#chatMessages {
+  flex:auto; min-height:64px; display:flex; flex-direction:column; gap:13px; padding:18px;
+  background:#f2f7f5; overflow-y:auto; overscroll-behavior:contain; outline-offset:-3px;
+}
+#chatMessages>p {color:#58716a; margin:auto; text-align:center; font-size:14px}
+#chatMessages article {
+  width:fit-content; max-width:90%; background:#fff; padding:10px 14px 8px; box-shadow:0 1px 3px #14282114;
+  border-radius:15px 15px 15px 4px; white-space:pre-wrap; overflow-wrap:anywhere; flex:none;
+}
+#chatMessages article p {font-size:15px; line-height:1.44}
+#chatMessages time {display:block; margin-top:5px; color:#56716b; font-size:11px; text-align:right}
+#chatMessages .notice-target {outline:2px solid #36a78d; outline-offset:2px}
+#noticeChat.notice-admin article {margin-left:auto; background:#d9f2e7; border-radius:15px 15px 4px 15px}
+#chatStatus:not(:empty) {font-size:13px; line-height:1.4; color:#255b4e; padding:10px 18px; background:#f5fbf9}
+#chatForm {margin:0; padding:15px 18px 18px; border-top:1px solid #dbe7e3; background:#fff; flex:none}
+#chatText {
+  display:block; margin:0; width:100%; height:88px; min-height:48px; max-height:20dvh; resize:none;
+  font:400 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#15362e;
+  background:#fbfdfc; padding:11px 13px; border:1px solid #c8dbd4; border-radius:13px; box-shadow:none;
+}
+#chatForm>div {display:flex; align-items:center; justify-content:space-between; margin-top:11px; gap:8px}
+#chatLength {color:#547069; font-size:12px}
+#noticeChat #chatSend {
+  display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:0 17px; width:auto; font-weight:650;
+  border-radius:13px; background:#00604c; box-shadow:inset 0 -2px 0 #044f424d; color:#fff; font-size:14px;
+}
+#noticeChat #chatSend:disabled {background:#dfebe7; color:#57746c; cursor:default; box-shadow:none}
+@media(max-height:490px) {
+  #noticeGate {padding:14px 18px}
+  #noticeGate .gate-icon {display:none}
+  #gateTrack {margin-top:14px}
+  #noticeChat[open] {height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); overflow-y:auto}
+  #noticeChat header,#chatForm {padding:9px 15px}
+  #chatForm>div {margin-top:6px}
+  #chatText {height:55px}
+}
