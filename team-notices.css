@@ -101,12 +101,7 @@ dialog.team-dialog {
   -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
 }
 #gateAction svg {width:22px; height:22px; stroke-width:1.8}
-#noticeGate #gateAction:enabled:active {background:#004b3b; transform:translateY(1px)}
-#noticeGate #gateAction:disabled {background:#526e66; border-color:transparent; cursor:wait; opacity:1}
-@media(prefers-reduced-motion:no-preference) {
-  #gateAction:disabled svg {animation:gate-progress 3s linear infinite}
-  @keyframes gate-progress {to {transform:rotate(360deg)}}
-}
+#noticeGate #gateAction:enabled:active {background:#004b3b}
 #noticeChat[open] {
   display:flex; flex-direction:column; width:478px; height:min(640px,88dvh); overflow:hidden;
 }

@@ -70,6 +70,7 @@ try {
               return reply({message,accepted:2,registered:2,total:3});
             }
             if (state.fail && input.action==='subscribe') throw Error('offline');
+            if (state.pauseRegistration && input.action==='subscribe') await new Promise(resolve=>{state.resumeRegistration=resolve;});
             return reply({subscribed:input.action==='subscribe'});
           }
         }
@@ -80,6 +81,14 @@ try {
     return page;
   }
   const openSettings=page=>page.getByRole('button',{name:'Abrir configuración',exact:true}).tap();
+  async function assertStaticStatus(page) {
+    const gate=page.locator('#noticeGate');
+    assert.ok(await gate.isVisible());
+    assert.equal(await gate.getByRole('button').count(),0);
+    assert.equal(await gate.getByRole('slider').count(),0);
+    assert.equal(await gate.evaluate(el=>el.getAnimations({subtree:true}).length),0);
+    assert.ok(await page.locator('#app').evaluate(el=>el.inert));
+  }
   const driver=await start('chofer');
   const gate=driver.locator('#noticeGate');
   await gate.waitFor();
@@ -115,8 +124,8 @@ try {
   await driver.evaluate(()=>sim.change('denied'));
   await gate.waitFor();
   assert.ok(await driver.evaluate(()=>document.querySelector('#app').inert));
-  await openSettings(driver);
   await driver.locator('#gateSteps').waitFor();
+  assert.equal(await driver.evaluate(()=>sim.requests),2);
   await driver.keyboard.press('Escape');
   assert.ok(await gate.isVisible());
   await driver.evaluate(()=>{sim.permission='granted';window.dispatchEvent(new Event('focus'));});
@@ -137,8 +146,8 @@ try {
   console.log('Bloqueo, rechazo, alta, revocación, segunda activación y chat de lectura OK');
   const blocked=await start('chofer','denied',apple,360);
   await blocked.locator('#noticeGate').waitFor();
-  await openSettings(blocked);
   await blocked.locator('#gateSteps').waitFor();
+  assert.equal(await blocked.getByRole('button',{name:'Abrir configuración'}).count(),0);
   assert.match(await blocked.locator('#gateSteps').innerText(),apple?/Buscá EXPLORA/:/Controles del sitio/);
   assert.equal(await blocked.evaluate(()=>sim.requests),0);
   await screenshot(blocked,'settings');
@@ -148,18 +157,21 @@ try {
   await blocked.close();
   const pending=await start('chofer');
   await pending.locator('#noticeGate').waitFor();
-  await pending.evaluate(()=>{sim.answer='pending';});
+  await pending.evaluate(()=>{sim.answer='pending';sim.pauseRegistration=true;});
   await openSettings(pending);
-  await pending.getByText('Esperando permiso…').waitFor();
-  assert.equal(await pending.locator('#gateAction').isDisabled(),true);
+  await pending.getByText('Elegí «Permitir»',{exact:true}).waitFor();
+  await assertStaticStatus(pending);
   assert.equal(await pending.evaluate(()=>sim.requests),1);
   await pending.evaluate(()=>sim.change('granted'));
+  await pending.waitForFunction(()=>!!sim.resumeRegistration);
+  await assertStaticStatus(pending);
+  await pending.evaluate(()=>sim.resumeRegistration());
   await pending.locator('#noticeGate').waitFor({state:'hidden'});
   await pending.evaluate(()=>sim.complete('denied'));
   assert.equal(await pending.evaluate(()=>sim.calls.filter(c=>c.action==='subscribe').length),1);
   assert.equal(await pending.locator('#noticeGate').isVisible(),false);
   await pending.close();
-  console.log('Permiso con un toque, configuración tras bloqueo y regreso desde Ajustes OK');
+  console.log('Un toque, estados sin animación, pasos directos tras bloqueo y regreso desde Ajustes OK');
   const retry=await start('chofer');
   await retry.locator('#noticeGate').waitFor();
   await retry.evaluate(()=>{sim.fail=true;});
@@ -172,9 +184,9 @@ try {
   if (apple) {
     const safari=await start('chofer','default',false,320);
     await safari.locator('#noticeGate').waitFor();
-    assert.match(await safari.locator('#gateDetail').textContent(),/Agregar a inicio/);
-    await safari.getByRole('button',{name:'Ver cómo instalar'}).tap();
     await safari.locator('#gateSteps').waitFor();
+    assert.match(await safari.locator('#gateSteps').textContent(),/Agregar a inicio/);
+    await assertStaticStatus(safari);
     assert.equal(await safari.evaluate(()=>sim.requests),0);
     await screenshot(safari,'install');
     await safari.close();

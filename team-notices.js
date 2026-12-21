@@ -1,4 +1,4 @@
-import {readyForAlerts} from './closure-alerts.js?v=20261221-configurar';
+import {readyForAlerts} from './closure-alerts.js?v=20261221-avisos-directos';
 
 const $ = id=>document.getElementById(id);
 const dateFormat = new Intl.DateTimeFormat('es-AR',{
@@ -26,7 +26,7 @@ function driverGate({uid,call,current,signal,unlocked}) {
   const live=()=>current() && !leaving;
   button.addEventListener('click',activate,{signal});
 
-  function show(title,detail,label='Reintentar',disabled=false,instructions=[],note='') {
+  function show(title,detail,label='Reintentar',instructions=[],note='') {
     if (!live()) return;
     locked=true;
     app.inert=true;
@@ -44,8 +44,8 @@ function driverGate({uid,call,current,signal,unlocked}) {
     back.textContent=note;
     gate.classList.toggle('gate-help',!!instructions.length);
     button.setAttribute('aria-describedby',instructions.length?'gateSteps gateReturn':'gateDetail');
-    $('gateLabel').textContent=label;
-    button.disabled=disabled;
+    $('gateLabel').textContent=label || '';
+    button.hidden=button.disabled=!label;
     if (!gate.open) {
       if (gate.showModal) gate.showModal();
       else gate.setAttribute('open','');
@@ -53,25 +53,18 @@ function driverGate({uid,call,current,signal,unlocked}) {
   }
   // Web apps can open the permission prompt directly, but they cannot deep-link
   // to a denied site's system settings. Keep the correct route visible on return.
-  function guide(expand=false,checked=false) {
+  function guide(promptDismissed=false,checked=false) {
     if (install) {
-      if (!expand && steps.hidden) return show('Agregá EXPLORA a inicio',
-        'En Safari, tocá Compartir y «Agregar a inicio». Para recibir avisos, abrí EXPLORA desde su ícono.',
-        'Ver cómo instalar');
-      return show('Instalá EXPLORA','En iPhone y iPad necesitás iOS 16.4 o posterior.',
-        'Verificar instalación',false,[
+      return show('Agregá EXPLORA a inicio','En iPhone y iPad necesitás iOS 16.4 o posterior.',null,[
           ['Abrí esta página en Safari','Tocá el botón Compartir.'],
           ['Elegí «Agregar a inicio»','Si aparece «Abrir como app web», dejalo activado y tocá Agregar.'],
           ['Usá el ícono de EXPLORA','Abrí la app desde el ícono y tocá «Abrir configuración».']
-        ],checked?'Esta ventana sigue en el navegador. Abrí el ícono de EXPLORA.':'Los avisos se activan desde la app instalada.');
+        ],'Los avisos se activan desde la app instalada.');
     }
     if (!supported) return show('Necesitás un navegador compatible',
-      apple?'Actualizá iOS y abrí EXPLORA desde la pantalla de inicio.':'Abrí EXPLORA en Chrome actualizado, fuera del modo incógnito.');
+      apple?'Actualizá iOS y abrí EXPLORA desde la pantalla de inicio.':'Abrí EXPLORA en Chrome actualizado, fuera del modo incógnito.',null);
     const denied=Notification.permission==='denied';
-    if (denied && !expand && steps.hidden) return show('Notificaciones bloqueadas',
-      'Te mostramos dónde activar los avisos de EXPLORA en '+(apple?'Configuración.':android?'Android.':'tu navegador.'),
-      'Abrir configuración');
-    if (denied || expand) {
+    if (denied || promptDismissed) {
       const route=apple ? [
         ['Abrí Configuración','En el teléfono, entrá en Notificaciones.'],
         ['Buscá EXPLORA','Tocá el nombre de la app en la lista.'],
@@ -87,7 +80,7 @@ function driverGate({uid,call,current,signal,unlocked}) {
       ];
       return show(apple?'Notificaciones en iOS':android?'Notificaciones en Android':'Permisos del sitio',
         denied?'El permiso se bloqueó. Podés cambiarlo en tu dispositivo.':'Si no aparece la solicitud, revisá estos pasos.',
-        denied?'Verificar permiso':'Volver a pedir permiso',false,route,
+        denied?'Verificar permiso':'Volver a pedir permiso',route,
         checked?'El permiso sigue bloqueado. Revisá los pasos y volvé a EXPLORA.':'Al volver a EXPLORA, el permiso se verifica solo.');
     }
     show('Activá las notificaciones','Para recibir avisos de administración, tocá el botón y elegí «Permitir» cuando te lo pida el dispositivo.','Abrir configuración');
@@ -113,7 +106,7 @@ function driverGate({uid,call,current,signal,unlocked}) {
     const attempt=++revision;
     const valid=()=>live() && attempt===revision && permitted();
     busy=true;
-    if (locked) show('Comprobando avisos','Estamos vinculando este dispositivo con EXPLORA.','Un momento…',true);
+    if (locked) show('Verificando notificaciones','EXPLORA comprueba que este dispositivo pueda recibir avisos.',null);
     try {
       registration=await readyForAlerts(true);
       if (!valid()) return;
@@ -181,7 +174,7 @@ function driverGate({uid,call,current,signal,unlocked}) {
   let asking=false,promptVersion=0;
   async function activate() {
     if (!live() || asking || busy) return;
-    if (install || !supported || Notification.permission==='denied') return guide(true,!steps.hidden);
+    if (install || !supported || Notification.permission==='denied') return guide(false,true);
     if (!permitted()) {
       const version=++promptVersion;
       asking=true;
@@ -189,7 +182,7 @@ function driverGate({uid,call,current,signal,unlocked}) {
         // Do not await a network call or an animation before this native request.
         const prompt=Notification.requestPermission();
         show('Elegí «Permitir»',android?'Buscá la solicitud de notificaciones en la parte superior o en el centro de la pantalla.':
-          'Aceptá la solicitud de notificaciones de EXPLORA en este dispositivo.','Esperando permiso…',true);
+          'Aceptá la solicitud de notificaciones de EXPLORA en este dispositivo.',null);
         await prompt;
         if (version!==promptVersion || !live()) return;
         if (!permitted()) return guide(true);

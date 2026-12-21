@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "8dcd7706055af8b70df697d031f3368ec20a38488d719c586b3045302572b46c",
-      "reason": "Se actualiza la caché con el botón Abrir configuración que permite a los choferes solicitar las notificaciones con un toque en lugar del arrastre anterior."
+      "hash": "66a75f18e553f9b10be8444b7de8c694ba17b71db2b33820d6bac57e50f06644",
+      "reason": "Se actualiza la caché del aviso para choferes sin animación de carga, con los pasos de activación visibles desde el primer momento si el permiso está bloqueado."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
