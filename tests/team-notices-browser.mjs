@@ -14,8 +14,6 @@ const base='http://127.0.0.1:'+server.address().port;
 const apple=process.env.CASHBOX_BROWSER==='webkit';
 const screenshot=async(page,name)=>{
   if (!process.env.SCREEN_DIR) return;
-  await page.locator('#gateThumb,#gateLabel').evaluateAll(elements=>
-    Promise.all(elements.flatMap(el=>el.getAnimations().map(a=>a.finished.catch(()=>{})))));
   await page.screenshot({path:path.join(process.env.SCREEN_DIR,(apple?'ios-':'android-')+name+'.png')});
 };
 const id='ca836321-88f4-4b09-a217-26e3ca5b60df';
@@ -33,12 +31,12 @@ try {
       const stub=(object,name,value)=>Object.defineProperty(object,name,{value,configurable:true});
       const state=window.sim={permission,answer:'granted',requests:0,calls:[],messages:[{id,createdAtMs:Date.now()-5000,text:'Primer aviso <b>para el equipo</b>'}]};
       stub(navigator,'standalone',installed);
-      let releasing=false;
-      window.addEventListener('pointerup',()=>{releasing=true;},true);
-      window.addEventListener('pointerup',()=>{releasing=false;});
+      let opening=false;
+      window.addEventListener('click',event=>{opening=event.isTrusted && !!event.target.closest('#gateAction');},true);
+      window.addEventListener('click',()=>{opening=false;});
       stub(window,'Notification',{get permission(){return state.permission;},async requestPermission(){
         state.requests++;
-        state.requestAtRelease=releasing;
+        state.requestOnClick=opening;
         if (state.answer==='pending') return new Promise(resolve=>{state.complete=resolve;});
         return state.permission=state.answer;
       }});
@@ -81,26 +79,7 @@ try {
     await page.goto(base+'/?demo='+role);
     return page;
   }
-  async function slide(page,fraction=1) {
-    await page.locator('#gateThumb').evaluate(thumb=>Promise.all(thumb.getAnimations().map(a=>a.finished)));
-    const track=await page.locator('#gateTrack').boundingBox(),thumb=await page.locator('#gateThumb').boundingBox();
-    const x=thumb.x+thumb.width/2,y=thumb.y+thumb.height/2;
-    if (!apple) {
-      // Exercise the actual browser touch sequence, including pointer capture.
-      const session=await page.context().newCDPSession(page);
-      const touch=(type,points)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:points});
-      try {
-        await touch('touchStart',[{x,y}]);
-        for (let i=1;i<=10;i++) await touch('touchMove',[{x:x+(track.width-thumb.width-12)*fraction*i/10,y}]);
-        await touch('touchEnd',[]);
-      } finally { await session.detach(); }
-      return;
-    }
-    await page.mouse.move(x,y);
-    await page.mouse.down();
-    await page.mouse.move(x+(track.width-thumb.width-12)*fraction,y,{steps:10});
-    await page.mouse.up();
-  }
+  const openSettings=page=>page.getByRole('button',{name:'Abrir configuración',exact:true}).tap();
   const driver=await start('chofer');
   const gate=driver.locator('#noticeGate');
   await gate.waitFor();
@@ -108,24 +87,25 @@ try {
   assert.equal(await driver.locator('#app').evaluate(el=>el.inert),true);
   await driver.keyboard.press('Escape');
   await driver.touchscreen.tap(10,10);
-  await driver.locator('#gateTrack').tap();
-  await slide(driver,.4);
+  assert.equal(await gate.getByRole('slider').count(),0);
+  assert.equal(await gate.getByRole('button').count(),1);
+  await driver.locator('#gateDetail').tap();
   assert.equal(await driver.evaluate(()=>sim.requests),0);
   assert.ok(await gate.isVisible());
   await driver.evaluate(()=>{sim.answer='denied';});
-  await slide(driver);
+  await openSettings(driver);
   assert.equal(await driver.evaluate(()=>sim.requests),1);
-  assert.equal(await driver.evaluate(()=>sim.requestAtRelease),true);
+  assert.equal(await driver.evaluate(()=>sim.requestOnClick),true);
   await driver.locator('#gateSteps').waitFor();
   assert.equal(await driver.locator('#gateSteps li').count(),3);
   assert.match(await driver.locator('#gateSteps').innerText(),apple?/Configuración/:/Información de la app/);
   assert.ok(await gate.isVisible());
   await screenshot(driver,'denied');
-  await slide(driver);
+  await driver.getByRole('button',{name:'Verificar permiso'}).tap();
   assert.equal(await driver.evaluate(()=>sim.requests),1);
   assert.match(await driver.locator('#gateReturn').innerText(),/sigue bloqueado/);
   await driver.evaluate(()=>{sim.change('default');sim.answer='granted';});
-  await slide(driver);
+  await openSettings(driver);
   await gate.waitFor({state:'hidden'});
   assert.equal(await driver.evaluate(()=>sim.calls.filter(c=>c.action==='subscribe').length),1);
   await driver.locator('#cbOpenService').waitFor();
@@ -135,7 +115,7 @@ try {
   await driver.evaluate(()=>sim.change('denied'));
   await gate.waitFor();
   assert.ok(await driver.evaluate(()=>document.querySelector('#app').inert));
-  await slide(driver);
+  await openSettings(driver);
   await driver.locator('#gateSteps').waitFor();
   await driver.keyboard.press('Escape');
   assert.ok(await gate.isVisible());
@@ -157,7 +137,7 @@ try {
   console.log('Bloqueo, rechazo, alta, revocación, segunda activación y chat de lectura OK');
   const blocked=await start('chofer','denied',apple,360);
   await blocked.locator('#noticeGate').waitFor();
-  await slide(blocked);
+  await openSettings(blocked);
   await blocked.locator('#gateSteps').waitFor();
   assert.match(await blocked.locator('#gateSteps').innerText(),apple?/Buscá EXPLORA/:/Controles del sitio/);
   assert.equal(await blocked.evaluate(()=>sim.requests),0);
@@ -169,29 +149,31 @@ try {
   const pending=await start('chofer');
   await pending.locator('#noticeGate').waitFor();
   await pending.evaluate(()=>{sim.answer='pending';});
-  await slide(pending);
+  await openSettings(pending);
   await pending.getByText('Esperando permiso…').waitFor();
+  assert.equal(await pending.locator('#gateAction').isDisabled(),true);
+  assert.equal(await pending.evaluate(()=>sim.requests),1);
   await pending.evaluate(()=>sim.change('granted'));
   await pending.locator('#noticeGate').waitFor({state:'hidden'});
   await pending.evaluate(()=>sim.complete('denied'));
   assert.equal(await pending.evaluate(()=>sim.calls.filter(c=>c.action==='subscribe').length),1);
   assert.equal(await pending.locator('#noticeGate').isVisible(),false);
   await pending.close();
-  console.log('Permiso directo al soltar, guía bloqueada y regreso desde Ajustes OK');
+  console.log('Permiso con un toque, configuración tras bloqueo y regreso desde Ajustes OK');
   const retry=await start('chofer');
   await retry.locator('#noticeGate').waitFor();
   await retry.evaluate(()=>{sim.fail=true;});
-  await slide(retry);
-  await retry.getByText('Deslizá para reintentar',{exact:true}).waitFor();
+  await openSettings(retry);
+  await retry.getByRole('button',{name:'Reintentar',exact:true}).waitFor();
   await retry.evaluate(()=>{sim.fail=false;});
-  await slide(retry);
+  await retry.getByRole('button',{name:'Reintentar',exact:true}).tap();
   await retry.locator('#noticeGate').waitFor({state:'hidden'});
   await retry.close();
   if (apple) {
     const safari=await start('chofer','default',false,320);
     await safari.locator('#noticeGate').waitFor();
     assert.match(await safari.locator('#gateDetail').textContent(),/Agregar a inicio/);
-    await slide(safari);
+    await safari.getByRole('button',{name:'Ver cómo instalar'}).tap();
     await safari.locator('#gateSteps').waitFor();
     assert.equal(await safari.evaluate(()=>sim.requests),0);
     await screenshot(safari,'install');

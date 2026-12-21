@@ -55,7 +55,7 @@ test('La campana renueva los registros existentes, pero ofrece activar los aviso
   const subscription={endpoint:'test',toJSON:()=>({endpoint:'test'}),unsubscribe:async()=>calls.push('removed')};
   let previous=null;
   const pushManager={getSubscription:async()=>previous,subscribe:async()=>subscription};
-  const workerUrl=new URL('../service-worker.js?v=20261221-permisos',import.meta.url).href;
+  const workerUrl=new URL('../service-worker.js?v=20261221-configurar',import.meta.url).href;
   const registration={pushManager,active:{scriptURL:workerUrl+'-viejo',state:'activated'}};
   const browser={userAgent:'Desktop',serviceWorker:{ready:Promise.resolve(registration)}};
   provide('navigator',browser);

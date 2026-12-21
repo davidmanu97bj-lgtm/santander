@@ -1,4 +1,4 @@
-import {readyForAlerts} from './closure-alerts.js?v=20261221-permisos';
+import {readyForAlerts} from './closure-alerts.js?v=20261221-configurar';
 
 const $ = id=>document.getElementById(id);
 const dateFormat = new Intl.DateTimeFormat('es-AR',{
@@ -11,59 +11,8 @@ function save(key,value) {
 }
 const permitted = ()=>window.Notification?.permission==='granted';
 
-// Capture the pointer on the thumb. A tap on the track or an interrupted
-// drag cannot request permission. Keep the permission call in the user gesture.
-export function bindNoticeSlider(track,thumb,activate,signal) {
-  let drag,progress=0;
-  function move(value) {
-    progress=Math.max(0,Math.min(value,1));
-    track.style.setProperty('--slide',String(progress));
-    track.setAttribute('aria-valuenow',String(Math.round(progress*100)));
-  }
-  function reset() {
-    drag=null;
-    track.classList.remove('dragging');
-    move(0);
-  }
-  function finish() {
-    const complete=progress>=.88;
-    reset();
-    if (complete && track.getAttribute('aria-disabled')!=='true') activate();
-  }
-  thumb.addEventListener('pointerdown',event=>{
-    if (drag || event.button!==0 || !event.isPrimary || track.getAttribute('aria-disabled')==='true') return;
-    const width=track.clientWidth-thumb.offsetWidth-12;
-    if (width<=0) return;
-    drag={id:event.pointerId,x:event.clientX,width};
-    thumb.setPointerCapture(drag.id);
-    track.classList.add('dragging');
-    track.style.setProperty('--travel',width+'px');
-    move(0);
-  },{signal});
-  thumb.addEventListener('pointermove',event=>{
-    if (drag?.id===event.pointerId) move((event.clientX-drag.x)/drag.width);
-  },{signal});
-  thumb.addEventListener('pointerup',event=>{
-    if (drag?.id!==event.pointerId) return;
-    move((event.clientX-drag.x)/drag.width);
-    finish();
-  },{signal});
-  for (const type of ['pointercancel','lostpointercapture']) {
-    thumb.addEventListener(type,event=>{if (drag?.id===event.pointerId) reset();},{signal});
-  }
-  track.addEventListener('keydown',event=>{
-    if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key) || drag) return;
-    event.preventDefault();
-    if (track.getAttribute('aria-disabled')==='true') return;
-    move(event.key==='Home'?0:event.key==='End'?1:progress+(event.key==='ArrowRight' ? .25 : -.25));
-    if (progress>=1) finish();
-  },{signal});
-  track.addEventListener('blur',reset,{signal});
-  return reset;
-}
-
 function driverGate({uid,call,current,signal,unlocked}) {
-  const gate=$('noticeGate'),track=$('gateTrack'),app=$('app');
+  const gate=$('noticeGate'),button=$('gateAction'),app=$('app');
   const apple=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   const android=/Android/i.test(navigator.userAgent);
@@ -75,9 +24,9 @@ function driverGate({uid,call,current,signal,unlocked}) {
   const deviceKey='explora:notice-device:v1';
   let busy=false,leaving=false,locked=true,registration,sub,keyPromise,verified=false,revision=0;
   const live=()=>current() && !leaving;
-  const reset=bindNoticeSlider(track,$('gateThumb'),activate,signal);
+  button.addEventListener('click',activate,{signal});
 
-  function show(title,detail,label='Deslizá para verificar',disabled=false,instructions=[],note='') {
+  function show(title,detail,label='Reintentar',disabled=false,instructions=[],note='') {
     if (!live()) return;
     locked=true;
     app.inert=true;
@@ -94,11 +43,9 @@ function driverGate({uid,call,current,signal,unlocked}) {
     back.hidden=!note;
     back.textContent=note;
     gate.classList.toggle('gate-help',!!instructions.length);
-    track.setAttribute('aria-describedby',instructions.length?'gateSteps gateReturn':'gateDetail');
+    button.setAttribute('aria-describedby',instructions.length?'gateSteps gateReturn':'gateDetail');
     $('gateLabel').textContent=label;
-    track.setAttribute('aria-label',label);
-    track.setAttribute('aria-disabled',String(disabled));
-    if (disabled) reset();
+    button.disabled=disabled;
     if (!gate.open) {
       if (gate.showModal) gate.showModal();
       else gate.setAttribute('open','');
@@ -110,20 +57,20 @@ function driverGate({uid,call,current,signal,unlocked}) {
     if (install) {
       if (!expand && steps.hidden) return show('Agregá EXPLORA a inicio',
         'En Safari, tocá Compartir y «Agregar a inicio». Para recibir avisos, abrí EXPLORA desde su ícono.',
-        'Deslizá para ver cómo');
+        'Ver cómo instalar');
       return show('Instalá EXPLORA','En iPhone y iPad necesitás iOS 16.4 o posterior.',
-        'Deslizá para verificar',false,[
+        'Verificar instalación',false,[
           ['Abrí esta página en Safari','Tocá el botón Compartir.'],
           ['Elegí «Agregar a inicio»','Si aparece «Abrir como app web», dejalo activado y tocá Agregar.'],
-          ['Usá el ícono de EXPLORA','Desde la pantalla de inicio, abrí la app y deslizá para dar el permiso.']
+          ['Usá el ícono de EXPLORA','Abrí la app desde el ícono y tocá «Abrir configuración».']
         ],checked?'Esta ventana sigue en el navegador. Abrí el ícono de EXPLORA.':'Los avisos se activan desde la app instalada.');
     }
     if (!supported) return show('Necesitás un navegador compatible',
       apple?'Actualizá iOS y abrí EXPLORA desde la pantalla de inicio.':'Abrí EXPLORA en Chrome actualizado, fuera del modo incógnito.');
     const denied=Notification.permission==='denied';
     if (denied && !expand && steps.hidden) return show('Notificaciones bloqueadas',
-      'Deslizá para ver cómo habilitar los avisos de EXPLORA en '+(apple?'Ajustes.':android?'Android.':'tu navegador.'),
-      'Deslizá para ver cómo');
+      'Te mostramos dónde activar los avisos de EXPLORA en '+(apple?'Configuración.':android?'Android.':'tu navegador.'),
+      'Abrir configuración');
     if (denied || expand) {
       const route=apple ? [
         ['Abrí Configuración','En el teléfono, entrá en Notificaciones.'],
@@ -140,10 +87,10 @@ function driverGate({uid,call,current,signal,unlocked}) {
       ];
       return show(apple?'Notificaciones en iOS':android?'Notificaciones en Android':'Permisos del sitio',
         denied?'El permiso se bloqueó. Podés cambiarlo en tu dispositivo.':'Si no aparece la solicitud, revisá estos pasos.',
-        denied?'Deslizá para verificar':'Deslizá para reintentar',false,route,
+        denied?'Verificar permiso':'Volver a pedir permiso',false,route,
         checked?'El permiso sigue bloqueado. Revisá los pasos y volvé a EXPLORA.':'Al volver a EXPLORA, el permiso se verifica solo.');
     }
-    show('Activá las notificaciones','Deslizá la flecha hasta el final y soltala. Cuando aparezca el aviso, tocá «Permitir».','Deslizá para activar');
+    show('Activá las notificaciones','Para recibir avisos de administración, tocá el botón y elegí «Permitir» cuando te lo pida el dispositivo.','Abrir configuración');
   }
   function allow() {
     if (!live() || !locked || !permitted()) return;
@@ -213,7 +160,7 @@ function driverGate({uid,call,current,signal,unlocked}) {
       } else if (locked || !sub) {
         show('Falta activar los avisos',navigator.onLine===false?
           'Conectate a internet para terminar de activar este dispositivo.':
-          'Verificá la conexión y los permisos de notificaciones. Después deslizá para reintentar.','Deslizá para reintentar');
+          'Verificá la conexión y los permisos de notificaciones. Después tocá «Reintentar».');
       }
     } finally {
       if (attempt===revision) {
@@ -294,7 +241,6 @@ function driverGate({uid,call,current,signal,unlocked}) {
     clearInterval(interval);
     app.inert=false;
     if (gate.open) gate.close?.();
-    reset();
   },{once:true});
   if (install || !supported || !permitted()) guide();
   else void setup();

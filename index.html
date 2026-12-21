@@ -31,7 +31,7 @@
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
   <script defer src="./pwa-install.js?v=20261215-instalar"></script>
-  <link rel="modulepreload" href="./app.js?v=20261221-permisos" />
+  <link rel="modulepreload" href="./app.js?v=20261221-configurar" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -149,9 +149,9 @@
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261221-permisos" />
-  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261221-permisos" />
-  <link rel="stylesheet" href="./team-notices.css?v=20261221-permisos" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261221-configurar" />
+  <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261221-configurar" />
+  <link rel="stylesheet" href="./team-notices.css?v=20261221-configurar" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./admin-hub.css?v=20261214-panel" />
   <link rel="stylesheet" href="./pwa-install.css?v=20261215-instalar" />
@@ -1156,11 +1156,13 @@
   <p id="gateDetail" aria-live="polite">Para entrar, activá los avisos de administración en este dispositivo.</p>
   <ol id="gateSteps" aria-label="Pasos para activar las notificaciones" hidden></ol>
   <p id="gateReturn" role="status" hidden></p>
-  <div id="gateTrack" role="slider" aria-label="Deslizá para activar las notificaciones" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0" autofocus>
-    <span id="gateLabel">Deslizá para activar</span>
-    <span id="gateThumb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
-    <svg class="gate-end" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 6 6-6 6m8-12 6 6-6 6"/></svg>
-  </div>
+  <button type="button" id="gateAction" aria-describedby="gateDetail" autofocus>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m10 2-.5 2.4-1.8.8-2.1-1.3-2.8 2.9 1.3 2.1-.7 1.7L1 11v3l2.4.5.8 1.8-1.3 2.1 2.8 2.8 2.1-1.3 1.8.7.4 2.4h4l.5-2.4 1.8-.7 2.1 1.3 2.8-2.8-1.3-2.1.7-1.8L23 14v-3l-2.4-.5-.7-1.8 1.3-2.1-2.8-2.8-2.1 1.3-1.8-.7L14 2Z" transform="translate(0 -.5)"/>
+      <circle cx="12" cy="12" r="3.6"/>
+    </svg>
+    <span id="gateLabel">Abrir configuración</span>
+  </button>
 </dialog>
 
 <dialog id="noticeChat" class="team-dialog" aria-labelledby="chatTitle">
@@ -1183,7 +1185,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261221-permisos");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261221-configurar");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1197,7 +1199,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-panel");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261221-permisos");
+    import("./app.js?v=20261221-configurar");
   }
 </script>
 </body>

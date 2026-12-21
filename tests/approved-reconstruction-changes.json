@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "cf8cb11ac675e6d57371e063c7b8c99dc57a29f2794617eea950afc02e7373f3",
-      "reason": "Se renueva la caché de EXPLORA para que el arrastre muestre el permiso y las instrucciones de notificaciones de iOS y Android también en instalaciones existentes."
+      "hash": "8dcd7706055af8b70df697d031f3368ec20a38488d719c586b3045302572b46c",
+      "reason": "Se actualiza la caché con el botón Abrir configuración que permite a los choferes solicitar las notificaciones con un toque en lugar del arrastre anterior."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
