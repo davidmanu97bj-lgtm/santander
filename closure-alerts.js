@@ -1,5 +1,5 @@
 const dates=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const alertWorker=new URL('./service-worker.js?v=20261221-equipo',import.meta.url).href;
+const alertWorker=new URL('./service-worker.js?v=20261221-permisos',import.meta.url).href;
 
 // serviceWorker.ready can still point to the previous, closure-only worker.
 // Wait only in the bell, never during sign-in or dashboard loading.

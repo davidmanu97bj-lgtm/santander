@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "0f3d5db262843da8c3ff79f9457473a78e833774c72a130413cfe3eb9b16c333",
-      "reason": "Se distinguen las notificaciones generales para choferes de los avisos privados de caja y se abre el chat al tocar un aviso de administración. Se actualizan los recursos sin conexión."
+      "hash": "cf8cb11ac675e6d57371e063c7b8c99dc57a29f2794617eea950afc02e7373f3",
+      "reason": "Se renueva la caché de EXPLORA para que el arrastre muestre el permiso y las instrucciones de notificaciones de iOS y Android también en instalaciones existentes."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
