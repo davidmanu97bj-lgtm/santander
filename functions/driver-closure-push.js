@@ -57,6 +57,11 @@ async function publicKey(ref,db) {
   });
 }
 
+// Only a single Apple mobile subscription can receive the owner's movements.
+// Existing iPhones were registered as "mobile" before the iPhone-only setting.
+const appleMobile = data => data?.deviceType === 'mobile' &&
+  /^https:\/\/(?:[a-z0-9-]+\.)+push\.apple\.com\//.test(data.endpoint);
+
 async function closureAlerts({db,request,assertAdmin,ownerUids}) {
   await assertAdmin(request);
   const uid = request.auth?.uid;
@@ -75,6 +80,17 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
     if (adding) {
       if (deviceType != null && !['mobile','desktop'].includes(deviceType)) invalid();
       if (!(await tx.get(ref)).exists) throw new HttpsError('failed-precondition','Volvé a activar los avisos.');
+      if (deviceType === 'mobile') {
+        if (!appleMobile({deviceType,endpoint:url.href}) || !/\biPhone\b/i.test(request.rawRequest?.headers?.['user-agent'] || '')) {
+          throw new HttpsError('failed-precondition','Activá los avisos desde tu iPhone.');
+        }
+        // Opening the admin panel on a second phone must not take over or
+        // duplicate the first phone's alerts. Unsubscribe there before switching.
+        const devices = await tx.get(ref.collection('subscriptions').where('uid','==',uid));
+        if (devices.docs.some(doc => doc.id !== sub.id && appleMobile(doc.data()))) {
+          throw new HttpsError('already-exists','Ya hay otro iPhone con avisos activos.');
+        }
+      }
       const keys = {p256dh:data.keys.p256dh,auth:data.keys.auth};
       if (!prior || prior.keys.p256dh !== keys.p256dh || prior.keys.auth !== keys.auth) {
         tx.set(sub,{uid,endpoint:url.href,keys,revision:randomUUID(),sinceMs:Date.now(),deviceType:deviceType || 'unknown'});
@@ -225,7 +241,7 @@ async function notifyMovement({db,event,ownerUids}) {
   if (kind === 'service' && data.paymentId !== 'cashbox_' + docId) return;
   if (kind === 'expense' && (typeof data.category !== 'string' || !data.category.trim())) return;
   const notificationId = hash(kind + ':' + docId);
-  return sendToOwner({db,ownerUids,occurredAtMs:data.createdAtMs,makePayload:async () => {
+  return sendToOwner({db,ownerUids,occurredAtMs:data.createdAtMs,iphoneOnly:true,makePayload:async () => {
     const box = (await db.collection('driver_cashboxes').doc(data.driverUid).get()).data();
     return {kind,notificationId,driverName:shortName(box?.driverName),amount:data.amountCents / 100,
       detail:kind === 'expense' ? cashboxExpenseLabel(data.category) : ''};
@@ -266,13 +282,17 @@ async function notify({db,cycleId,data,ownerUids,correctionVersion}) {
   }});
 }
 
-async function sendToOwner({db,ownerUids,occurredAtMs,correctionVersion,makePayload}) {
+async function sendToOwner({db,ownerUids,occurredAtMs,correctionVersion,iphoneOnly=false,makePayload}) {
   try {
     const ref = root(db);
     const vapid = (await ref.get()).data();
     if (!vapid) return;
     const devices = await ref.collection('subscriptions').get();
-    const targets = devices.docs.filter(doc => doc.data().deviceType === 'mobile' && ownerUids.has(doc.data().uid));
+    const targets = devices.docs.filter(doc => {
+      const device = doc.data();
+      return ownerUids.has(device.uid) && (iphoneOnly ? appleMobile(device) : device.deviceType === 'mobile');
+    });
+    if (iphoneOnly && targets.length !== 1) return;
     if (!targets.length) return;
     const payload = await makePayload();
     const results = await Promise.allSettled(targets.map(({ref:sub}) =>

@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261215-avisos';
+const CACHE = PREFIX + '20261221-iphone-caja';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -127,7 +127,7 @@ function movementAlert(payload) {
   const label=typeof detail==='string' && /^[\p{L}\p{M}\d ()/.-]{1,48}$/u.test(detail) ? detail.trim() : '';
   // Do not reuse the cycle as the tag or link a movement to a closure.
   return self.registration.showNotification(detailed ? title+' · '+driverName : title,{
-    body:detailed ? (service?'+$':'−$')+pesos.format(amount)+(label?' · '+label:'') : 'Abrí EXPLORA para ver el movimiento.',
+    body:detailed ? (service?'Ingreso +$':'Gasto −$')+pesos.format(amount)+(label?' · '+label:'') : 'Abrí EXPLORA para ver el movimiento.',
     icon:new URL('icon-192.png',SCOPE).href,
     tag:validId?kind+'-'+notificationId:undefined
   });

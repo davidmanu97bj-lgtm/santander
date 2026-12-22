@@ -217,9 +217,9 @@ test('servicios y gastos muestran montos con signo, no se pisan y no abren una r
   await push(service);
   await push({...service,kind:'expense',amount:10000,detail:'Nafta'});
   assert.equal(notices[0].title,'Nuevo servicio · Gisela');
-  assert.equal(notices[0].body,'+$25.000');
+  assert.equal(notices[0].body,'Ingreso +$25.000');
   assert.equal(notices[3].title,'Nuevo gasto · Gisela');
-  assert.equal(notices[3].body,'−$10.000 · Nafta');
+  assert.equal(notices[3].body,'Gasto −$10.000 · Nafta');
   assert.notEqual(notices[0].tag,notices[1].tag);
   assert.notEqual(notices[0].tag,notices[3].tag);
   assert.equal(notices[0].tag,notices[2].tag);

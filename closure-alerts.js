@@ -1,5 +1,5 @@
 const dates=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const alertWorker=new URL('./service-worker.js?v=20261215-avisos',import.meta.url).href;
+const alertWorker=new URL('./service-worker.js?v=20261221-iphone-caja',import.meta.url).href;
 
 // serviceWorker.ready can still point to the previous, closure-only worker.
 // Wait only in the bell, never during sign-in or dashboard loading.
@@ -30,53 +30,55 @@ export function createClosureAlerts({root,call,open,active}) {
   root.hidden=false;
   const button=root.querySelector('button'),last=root.querySelector('.ca-last'),note=root.querySelector('small');
   const installed=window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const apple=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-  const mobile=apple || /Android/i.test(navigator.userAgent) || navigator.userAgentData?.mobile===true;
-  const deviceType=mobile?'mobile':'desktop';
-  const phoneHint='Activá los avisos desde tu teléfono.';
-  const events='servicios, gastos y cierres de caja';
+  const iphone=/\biPhone\b/i.test(navigator.userAgent);
+  const phoneHint='Los avisos de servicios y gastos se envían solo al iPhone del titular.';
+  const events='nuevos servicios y gastos';
+  const registrationError=error=>error?.code?.endsWith('already-exists')
+    ?'Ya hay otro iPhone activo. Desactivá los avisos en ese iPhone antes de cambiar.'
+    :'No se pudo actualizar el aviso. Verificá la conexión y el permiso de notificaciones.';
   let subscription,registration,stopped=false,rows=[],target='',busy=false;
   const current=()=>!stopped && active();
   function label() {
-    button.hidden=!mobile && !subscription;
-    button.textContent=subscription?(mobile?'Desactivar avisos':'Quitar registro'):
+    button.hidden=!iphone && !subscription;
+    button.textContent=subscription?(iphone?'Desactivar avisos':'Quitar registro'):
       registration?'Activar avisos':'Reintentar';
     button.disabled=busy;
     button.setAttribute('aria-pressed',String(Boolean(subscription)));
   }
   async function register(sub) {
-    await call({action:'subscribe',deviceType,subscription:sub.toJSON()});
+    await call({action:'subscribe',deviceType:'mobile',subscription:sub.toJSON()});
     if(!current())return;
     subscription=sub;
-    note.textContent=mobile?'Vas a recibir avisos de '+events+' en este teléfono.':
-      phoneHint+' Podés quitar el registro anterior de este equipo.';
+    note.textContent='Vas a recibir avisos de '+events+' solo en este iPhone.';
   }
   async function setup() {
-    note.textContent=mobile?'Recibí avisos de '+events+'.':phoneHint;
-    if(apple && !installed){
+    note.textContent=iphone?'Recibí avisos de '+events+'.':phoneHint;
+    if(iphone && !installed){
       button.hidden=true;
       note.textContent='En Safari, tocá Compartir y Agregar a inicio. Abrí EXPLORA desde ese ícono para activar avisos.';
       return;
     }
     if(!navigator.serviceWorker || !window.PushManager || !window.Notification){
       button.hidden=true;
-      if(mobile)note.textContent=apple?'Para recibir avisos en iPhone usá iOS 16.4 o posterior y agregá EXPLORA a inicio.':
-        'Abrí EXPLORA en Chrome para activar los avisos.';
+      note.textContent=iphone?'Para recibir avisos en iPhone usá iOS 16.4 o posterior y agregá EXPLORA a inicio.':phoneHint;
       return;
     }
     try {
-      registration=await readyForAlerts(mobile);
+      registration=await readyForAlerts(iphone);
       if(!current())return;
       const previous=await registration.pushManager.getSubscription();
-      if(previous && current() && Notification.permission==='granted')await register(previous);
-    }catch {
-      note.textContent=!mobile?phoneHint:registration?'No se pudo verificar el registro. Volvé a activar los avisos.':
+      if(previous && current() && !iphone){
+        subscription=previous;
+        note.textContent=phoneHint+' Podés quitar el registro anterior de este equipo.';
+      }else if(previous && current() && Notification.permission==='granted')await register(previous);
+    }catch(error) {
+      note.textContent=!iphone?phoneHint:registration?registrationError(error):
         'EXPLORA todavía no pudo actualizar los avisos. Reintentá con conexión.';
     }
     if(current())label();
   }
   button.onclick=async()=>{
-    if(!current() || busy || (!mobile && !subscription))return;
+    if(!current() || busy || (!iphone && !subscription))return;
     busy=true;label();
     try {
       if(!registration){
@@ -85,7 +87,7 @@ export function createClosureAlerts({root,call,open,active}) {
         await call({action:'unsubscribe',endpoint:subscription.endpoint});
         await subscription.unsubscribe();
         subscription=null;
-        note.textContent=mobile?'Avisos desactivados en este teléfono.':phoneHint;
+        note.textContent=iphone?'Avisos desactivados en este iPhone.':phoneHint;
       }else{
         const permission=await Notification.requestPermission();
         if(permission!=='granted'){
@@ -99,8 +101,8 @@ export function createClosureAlerts({root,call,open,active}) {
           await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
         if(current())await register(sub);
       }
-    } catch {
-      note.textContent='No se pudo actualizar el aviso. Verificá la conexión y el permiso de notificaciones.';
+    } catch(error) {
+      note.textContent=registrationError(error);
     } finally {busy=false;if(current())label();}
   };
   function render() {

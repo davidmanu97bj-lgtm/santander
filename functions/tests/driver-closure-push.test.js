@@ -1,9 +1,39 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {createPublicKey,randomUUID,verify} = require('node:crypto');
+const {createHash,createPublicKey,randomUUID,verify} = require('node:crypto');
 const {memory,browser,apple,decrypt} = require('./push-fixtures');
 const {notifyMovement} = require('../driver-closure-push');
+
+function legacyMobile(data,url) {
+  const {subscription}=browser(url);
+  const id=createHash('sha256').update(url).digest('base64url');
+  data.set('driver_closure_push_private/vapid/subscriptions/'+id,{
+    ...subscription,uid:'owner',deviceType:'mobile',revision:randomUUID(),sinceMs:Date.now()
+  });
+}
+
+test('solo el iPhone ya registrado recibe los ingresos y gastos, incluso con registros viejos',async t=>{
+  const {key,add,call,ownerUids,db,data}=memory();
+  const first=browser(),another=browser(apple+'-2'),android='https://fcm.googleapis.com/fcm/send/token:body';
+  await key();
+  legacyMobile(data,android);
+  await assert.rejects(add(browser(android)),{code:'failed-precondition'});
+  await assert.rejects(call({action:'subscribe',subscription:first.subscription,deviceType:'mobile'},
+    'owner',undefined,'Mozilla/5.0 (iPad)'),{code:'failed-precondition'});
+  await add(first);
+  await assert.rejects(add(another),{code:'already-exists'});
+  await add(first);
+  const calls=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  for(const action of ['service','expense']){
+    const row={action,driverUid:'chofer',createdAtMs:Date.now(),amountCents:150000,
+      settlementModel:'driver_net_half_v1',paymentId:'cashbox_service',category:'combustible'};
+    await notifyMovement({db,ownerUids,event:{params:{docId:action},data:{data:()=>row}}});
+  }
+  assert.deepEqual(calls.mock.calls.map(c=>c.arguments[0]),[apple,apple]);
+  await call({action:'unsubscribe',endpoint:apple});
+  assert.deepEqual(await add(another),{subscribed:true});
+});
 
 test('solo un teléfono actualizado recibe movimientos, sin filtrar datos de pasajeros ni duplicar el cierre',async t=>{
   const {key,call,ownerUids,db,data,close}=memory(),device=browser();
@@ -256,7 +286,8 @@ test('no reenvía a dispositivos ya entregados y retira solo los vencidos',async
   const {key,add,close,data} = memory();
   await key();
   const cycle = randomUUID(), fcm='https://fcm.googleapis.com/fcm/send/token:body', firefox='https://updates.push.services.mozilla.com/wpush/v2/test';
-  for (const url of [apple,fcm,firefox]) await add(browser(url));
+  await add(browser(apple));
+  for (const url of [fcm,firefox]) legacyMobile(data,url);
   let attempt = 0;
   const send = t.mock.method(globalThis,'fetch',async url=>{
     if (url===apple) {

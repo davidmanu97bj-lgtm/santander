@@ -6,7 +6,7 @@ const functions = require('../index');
 
 const retired = [
   'sendDailyDriverSummary', 'notifyCalendarTrip', 'notifyExpenseV2', 'availabilityTelegram',
-  'notifyBillingRecordV2', 'notifyArcaInvoiceTelegramV1', 'notifyDriverProofCorrection',
+  'notifyBillingRecordV2', 'notifyArcaInvoiceTelegramV1', 'notifyDriverCashboxClosure', 'notifyDriverProofCorrection',
   'notifyAdminDebtPaymentTelegramV1', 'notifyAdminDriverDebtTelegramV1',
   'notifyGroupDebtTelegram', 'notifyClosureTelegramGroupV1', 'notifyUberClosureTelegramGroupV1',
   'notifyAdvanceTelegramV1', 'notifyAdvanceDecisionTelegramV1', 'notifyAdminAuditTelegramV1'

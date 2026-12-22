@@ -29,7 +29,8 @@ function memory() {
     },
     where(field,op,value) {
       assert.equal(op,'==');
-      return {select:(...keys)=>({get:async()=>{
+      return {get:async()=>({docs:(await this.get()).docs.filter(doc=>doc.data()[field]===value)}),
+        select:(...keys)=>({get:async()=>{
         const {docs}=await this.get();
         return {docs:docs.filter(doc=>doc.data()[field]===value).map(doc=>({
           data:()=>Object.fromEntries(keys.map(key=>[key,doc.data()[key]]))
@@ -49,8 +50,8 @@ function memory() {
     return result;
   }
   const db = {collection,runTransaction};
-  const call = (data,uid='owner',assertAdmin=async()=>uid) =>
-    closureAlerts({db,ownerUids,request:{auth:{uid},data},assertAdmin});
+  const call = (data,uid='owner',assertAdmin=async()=>uid,userAgent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)') =>
+    closureAlerts({db,ownerUids,request:{auth:{uid},data,rawRequest:{headers:{'user-agent':userAgent}}},assertAdmin});
   const add = dev=>call({action:'subscribe',subscription:dev.subscription,deviceType:'mobile'});
   const key = ()=>call({action:'key'});
   const close = (cycleId=randomUUID(),overrides={},owners=ownerUids)=>{
