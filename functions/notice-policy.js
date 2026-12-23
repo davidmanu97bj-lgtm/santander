@@ -1,4 +1,5 @@
 'use strict';
+const {settlementCents}=require('./driver-cashbox');
 const {selectableCashboxMonthlyExpenses}=require('./monthly-expense-policy.mjs');
 
 const days={seguro_auto:2,licencia:8,patente:15,canon:24};
@@ -41,14 +42,41 @@ function firstName(raw) {
   return word.slice(0,1).toUpperCase()+word.slice(1).toLowerCase();
 }
 
-// Only funds the driver actually collected count. Do not treat the amount due
-// to the owner as cash, or use a single balance to fund two recommendations.
+// The driver receives every fare (cash and digital). Deduct only their expenses
+// and remittances. Settlement shares are not a second source of funds.
 function usable(box) {
-  const incoming=box.driverRevenueCents??box.revenueCents;
+  const incoming=box.revenueCents;
   const outgoing=box.driverExpensesCents??box.expensesCents;
   const sent=box.remittedCents??0;
   if(![incoming,outgoing,sent].every(n=>Number.isSafeInteger(n)&&n>=0))return 0;
   return Math.max(0,incoming-outgoing-sent);
+}
+
+// Mirror the open-cashbox summary. Keep figures and profiles inside Firebase.
+function financialState(box) {
+  const gross=box.revenueCents??0,spent=box.expensesCents??0;
+  const valid=[gross,spent,box.driverExpensesCents??spent,box.remittedCents??0]
+    .every(n=>Number.isSafeInteger(n)&&n>=0) && (box.driverExpensesCents??spent)<=spent;
+  const moving=gross>0||spent>0;
+  if(!valid||!moving)return {activity:false,net:'empty',closing:'none',available:0};
+  // Use the actual settlement only to check which Friday action the app offers.
+  const {netCents,toDavid}=settlementCents({...box,revenueCents:gross,expensesCents:spent});
+  return {activity:true,net:netCents>0?'positive':netCents<0?'negative':'even',
+    closing:gross<=0||netCents<0||(netCents===0&&toDavid<=0)?'check':toDavid>0?'remit':'clear',
+    available:usable(box)};
+}
+
+// Summaries are visible only to the owner. Never infer a missing payment from a low ratio.
+function why(e){
+  if(!e)return 'Sin recordatorios pendientes por ahora.';
+  if(e.kind==='ready')return 'Sigue pendiente y la caja ya alcanza, descontando gastos y rendiciones.';
+  if(e.kind==='pending')return e.charge==='canon'?'Es momento de separar para el canon.':'Sigue pendiente. Solo corresponde un recordatorio.';
+  if(e.kind==='close')return e.closing==='check'?'Conviene revisar la caja antes de cerrar.':
+    e.closing==='clear'?'Cierre sin saldo para rendir.':'Cierre con saldo pendiente de rendición.';
+  if(e.kind==='limit')return 'Último día del mes y el canon sigue pendiente.';
+  if(e.kind==='review')return 'El rendimiento está bajo. Puede haber algún cobro sin cargar.';
+  if(e.kind==='manual')return 'Mensaje escrito por administración.';
+  return 'Recordatorio semanal por los servicios registrados.';
 }
 
 function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name}) {
@@ -63,24 +91,26 @@ function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name
   if(direct)return {id:direct.id,kind:'manual',title:'Mensaje de administración',body:direct.body,date:t.date};
   const today=history.filter(x=>x.date===t.date&&x.kind!=='manual'&&x.kind!=='limit');
   const allowed=e=>unseen(e)&&(today.length<config.maxDaily||today.some(x=>x.id===e.id));
-  const close={id:'close-'+t.date,kind:'close',title:'Cierre de caja',date:t.date};
-  if(t.weekday===5&&config.closing&&(box.revenueCents>0||box.expensesCents>0)&&unseen(close))return close;
+  const state=financialState(box);
+  const close={id:'close-'+t.date,kind:'close',title:state.closing==='check'?'Revisar la caja':'Cierre de caja',
+    date:t.date,net:state.net,closing:state.closing};
+  if(t.weekday===5&&config.closing&&state.activity&&unseen(close))return close;
   const pending=config.charges.filter(c=>c.enabled&&!paid[c.id]&&t.day>=c.day&&!(c.id==='canon'&&t.last))
     .sort((a,b)=>a.day-b.day);
-  let free=usable(box),first=null;
+  let free=state.available,first=null;
   // Reserve older charges first, but show a new due date before an older reminder.
   for(const c of pending) {
     const ready=free>=c.amount*100;
     free=Math.max(0,free-c.amount*100);
     const kind=ready?'ready':'pending';
-    const e={id:[kind,c.id,t.month].join('-'),kind,charge:c.id,title:c.label,date:t.date};
+    const e={id:[kind,c.id,t.month].join('-'),kind,charge:c.id,title:c.label,date:t.date,net:state.net,covered:ready};
     if(allowed(e)&&!accepted.has('ready-'+c.id+'-'+t.month)) {
       if(c.day===t.day)return e;
       if(!first||(!history.some(r=>r.id===e.id)&&history.some(r=>r.id===first.id)))first=e;
     }
   }
-  if(first)return first;
-  const check={id:'review-'+t.week,kind:'review',title:'Revisar cobros',date:t.date};
+  if(first?.kind==='ready')return first;
+  const check={id:'review-'+t.week,kind:'review',title:'Revisar cobros',date:t.date,net:state.net};
   if(config.efficiency&&allowed(check)&&box.serviceCount>=3&&box.revenueCents>0&&box.expensesCents>0) {
     let total=0,cost=0;
     for(const e of expenses) {
@@ -90,7 +120,8 @@ function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name
     }
     if(total===box.expensesCents && Math.round((box.revenueCents-cost)*1000/box.revenueCents)<config.threshold*10)return check;
   }
-  const log={id:'payment-'+t.week,kind:'payment',title:'Registro de cobros',date:t.date};
+  if(first)return first;
+  const log={id:'payment-'+t.week,kind:'payment',title:'Registro de cobros',date:t.date,net:state.net};
   if(config.collection&&t.weekday===1&&box.serviceCount>0&&allowed(log))return log;
   return null;
 }
@@ -113,7 +144,13 @@ function variants(e) {
     case 'limit':return [
       '{nombre}, hoy es el último día para pagar el canon. Los números sin pagar quedan fuera hasta que se abone.'
     ];
-    case 'close':return [
+    case 'close':return e.closing==='check'?[
+      '{nombre}, hoy toca revisar la caja. Fijate si queda algún cobro por cargar y avisame si algo no te cierra.',
+      'Cuando puedas, {nombre}, repasá los cobros y los gastos de hoy antes del cierre. Si hay algo raro, avisame.'
+    ]:e.closing==='clear'?[
+      '{nombre}, hoy toca cerrar caja. Revisá si te quedó algún cobro pendiente. Por ahora no tenés saldo para rendir.',
+      'Hoy cerramos caja, {nombre}. Fijate si te falta cargar algún cobro y, si está todo, ya podés cerrar.'
+    ]:[
       '{nombre}, hoy cerramos caja. Revisá si te queda algo por cobrar y, si tenés saldo a rendir, depositá o transferí por alias antes de cerrar.',
       'Hoy toca cerrar caja, {nombre}. Hacé los cobros pendientes y, si queda algo por rendir, podés depositar o pasar por alias.'
     ];
@@ -141,4 +178,4 @@ function manualText(text) {
   if(!body.includes('{nombre}'))return '{nombre}, '+body;
   return body.split('{nombre}').length===2?body:'';
 }
-module.exports={initial,settings,calendar,firstName,usable,choose,variants,localText,manualText,forbidden,articles};
+module.exports={financialState,why,initial,settings,calendar,firstName,usable,choose,variants,localText,manualText,forbidden,articles};

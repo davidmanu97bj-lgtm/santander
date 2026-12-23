@@ -31,7 +31,7 @@
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
   <script defer src="./pwa-install.js?v=20261215-instalar"></script>
-  <link rel="modulepreload" href="./app.js?v=20261222-avisos-ia" />
+  <link rel="modulepreload" href="./app.js?v=20261222-avisos-caja" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -149,12 +149,12 @@
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261222-avisos-ia" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261222-avisos-caja" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261215-avisos" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./admin-hub.css?v=20261214-panel" />
   <link rel="stylesheet" href="./pwa-install.css?v=20261215-instalar" />
-  <link rel="stylesheet" href="./driver-notices.css?v=20261222-avisos-ia" />
+  <link rel="stylesheet" href="./driver-notices.css?v=20261222-avisos-caja" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -1146,7 +1146,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261222-avisos-ia");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261222-avisos-caja");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1160,7 +1160,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-panel");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261222-avisos-ia");
+    import("./app.js?v=20261222-avisos-caja");
   }
 </script>
 </body>

@@ -21,6 +21,74 @@ function make(extra={}){
   const enable=()=>admin({action:'save',config:{...initial,live:true},version:0,confirmLive:true});
   return {db,admin,inbox,enable,invoke};
 }
+test('la IA ve el resultado y la cobertura, sin el nombre, los movimientos ni cifras',async()=>{
+  const {db,admin}=make();
+  const req={action:'preview',driver:'d',kind:'auto'};
+  const contexts=[];
+  const writer=async props=>{
+    const input=JSON.parse(requestBody(props.event,props.config.tone,props.history).input);
+    assert.doesNotMatch(JSON.stringify(input),/Valeria|driver|Gómez|\d|%|\$/);
+    contexts.push(input.resumenInterno);
+    return writeNotice(props);
+  };
+  const a=await admin(req,{writer});
+  assert.equal(a.item.kind,'ready');
+  assert.match(a.explanation,/ya alcanza/);
+  db.data.set('driver_cashboxes/driver',{...box,expensesCents:3500000,driverExpensesCents:3500000,remittedCents:2000000});
+  const b=await admin(req,{writer});
+  assert.equal(b.item.kind,'pending');
+  assert.doesNotMatch(b.item.body,/ya te alcanza/);
+  assert.match(contexts[0].disponible,/Alcanza/);
+  assert.match(contexts[1].disponible,/no se recomienda/);
+  assert.equal(db.data.has('explora_notice_boxes/driver'),false);
+});
+
+test('el viernes se decide si rendir, cerrar o revisar con el mismo resumen de la caja',async()=>{
+  const {db,admin}=make();
+  const preview=async cash=>{
+    db.data.set('driver_cashboxes/driver',cash);
+    return admin({action:'preview',driver:'d',kind:'auto'},{now:at('2026-12-04')});
+  };
+  const empty={...box,serviceCount:0,revenueCents:0};
+  assert.equal((await preview(empty)).item.kind,'pending');
+  assert.equal((await preview({...empty,expenseMonth:'2026-12',monthlyExpenses:full})).item,null);
+  const remit=await preview(box);
+  assert.match(remit.item.body,/alias/);
+  for(const remittedCents of [4750000,5000000]){
+    const clear=await preview({...box,remittedCents});
+    assert.match(clear.explanation,/sin saldo/);
+    assert.doesNotMatch(clear.item.body,/alias|deposit|transfer/);
+    assert.match(clear.item.body,/cerr/);
+  }
+  const review=await preview({...box,expensesCents:9900000});
+  assert.match(review.item.body,/revis|repas/i);
+  assert.doesNotMatch(review.item.body,/alias|deposit|transfer|cerrá/i);
+  for(const closing of ['check','clear']){
+    assert.equal(acceptable('{nombre}, hoy revisá los cobros y cerrá caja, si queda algo depositá o pasá por alias.',{kind:'close',closing},[]),false);
+  }
+});
+
+test('una rendición sugerida cambia si se sincronizan movimientos antes de aceptar',async()=>{
+  const {db,enable,inbox,invoke}=make();await enable();
+  const friday={now:at('2026-12-04')};
+  const before=await inbox(friday);
+  assert.match(before.items[0].body,/alias/);
+  db.data.set('driver_cashboxes/driver',{...box,revision:6,remittedCents:4750000});
+  const after=await inbox(friday);
+  assert.equal(after.items.length,1);
+  assert.doesNotMatch(after.items[0].body,/alias/);
+  await invoke('driver',{action:'accept',id:after.currentId},friday);
+  assert.equal((await inbox(friday)).currentId,'');
+});
+
+test('si viene bajo y solo quedaba un gasto sin cobertura se prioriza revisar sin acusar',()=>{
+  const args={now:at('2026-12-03'),config:initial,box:{...box,expensesCents:6000000},name:'Vale',
+    expenses:[{action:'expense',cycleId:box.cycleId,amountCents:6000000,category:'combustible'}]};
+  assert.equal(choose(args).kind,'review');
+  assert.equal(choose({...args,expenses:[]}).kind,'pending');
+  assert.equal(choose({...args,paid:full,expenses:[]}),null);
+});
+
 test('días de Argentina, mes corto, año bisiesto y día final sin fechas fijas',()=>{
   assert.equal(calendar(Date.parse('2028-03-01T02:59:59Z')).date,'2028-02-29');
   assert.equal(calendar(Date.parse('2028-03-01T03:00:00Z')).last,false);
@@ -32,10 +100,12 @@ test('días de Argentina, mes corto, año bisiesto y día final sin fechas fijas
 });
 test('pendientes y disponible neto del chofer. Un mismo saldo no cubre varios conceptos',()=>{
   const run=(date,paid={},options={})=>choose({now:at(date),config:initial,name:'V',paid,box,...options});
-  assert.equal(usable({...box,driverRevenueCents:8000000,driverExpensesCents:1000000,remittedCents:2500000}),4500000);
+  assert.equal(usable({...box,expensesCents:1500000,driverExpensesCents:1000000,remittedCents:2500000}),6000000);
+  assert.equal(usable({...box,driverRevenueCents:0}),box.revenueCents);
+  assert.equal(run('2026-12-02',{}, {box:{...box,driverRevenueCents:0}}).kind,'ready');
   assert.equal(run('2026-12-01'),null);
   assert.equal(run('2026-12-02').kind,'ready');
-  assert.equal(run('2026-12-02',{}, {box:{...box,driverRevenueCents:4500000}}).kind,'pending');
+  assert.equal(run('2026-12-02',{}, {box:{...box,revenueCents:4500000}}).kind,'pending');
   assert.equal(run('2026-12-08',{seguro_auto:1}).charge,'licencia');
   assert.equal(run('2026-12-15',{seguro_auto:1,licencia:1}).charge,'patente');
   assert.equal(run('2026-12-24',{...full,canon:0}).charge,'canon');

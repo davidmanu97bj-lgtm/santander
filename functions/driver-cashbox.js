@@ -721,4 +721,4 @@ async function recordCashbox({db,request,command,actorUid,isEligibleDriver,now,b
   return result;
 }
 
-module.exports = {driverCashbox,adminDriverCashbox,readDriver,adminPaidExpenses};
+module.exports = {driverCashbox,adminDriverCashbox,readDriver,adminPaidExpenses,settlementCents};

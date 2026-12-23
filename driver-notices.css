@@ -19,7 +19,7 @@ dialog.an-dialog[open]{display:flex;flex-direction:column}
 dialog.an-dialog.an-admin{width:min(720px,calc(100vw - 26px))}
 .an-dialog::backdrop{background:#112d2a80;backdrop-filter:blur(4px)}
 body:has(.an-dialog[open]){overflow:hidden}
-.an-dialog #anScroll{overflow:auto;overscroll-behavior:contain;padding:20px 26px 26px}
+.an-dialog :is(#anScroll,.an-demo-body){overflow:auto;overscroll-behavior:contain;padding:20px 26px 26px}
 .an-dialog .an-head{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--an-line);padding:19px 26px}
 .an-dialog .an-head>span{flex:none;display:grid;place-items:center;background:#e0f2e9;border-radius:15px;width:46px;height:46px;color:var(--an-green)}
 .an-dialog svg{width:25px;height:25px}
@@ -30,7 +30,7 @@ body:has(.an-dialog[open]){overflow:hidden}
 .an-dialog button{width:auto;border:0;border-radius:12px;background:#e9f3ed;color:var(--an-ink);margin:0;padding:10px 14px;box-shadow:none;cursor:pointer;min-height:42px;letter-spacing:0;font:inherit;font-weight:650}
 .an-dialog button:disabled{cursor:not-allowed;opacity:.5}
 .an-dialog button:focus-visible,.an-dialog :is(input,textarea,select):focus-visible{outline:3px solid #34876955;outline-offset:2px}
-.an-dialog #anClose{margin-left:auto;flex:none;min-width:40px;background:#f3f6f4;font-size:24px;line-height:1;padding:5px}
+.an-dialog :is(#anClose,.an-demo-close){margin-left:auto;flex:none;min-width:40px;background:#f3f6f4;font-size:24px;line-height:1;padding:5px}
 .an-dialog .an-mode{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;padding:12px 14px;background:#eff7f2;color:#165844;border-radius:13px;font-size:13px}
 .an-dialog nav{display:flex;background:#f1f5f3;padding:4px;border-radius:14px;margin:16px 0 18px;gap:2px}
 .an-dialog nav button{flex:1;min-width:0;padding:8px 4px;min-height:37px;background:none;border-radius:10px;font-size:13px;color:var(--an-gray)}
@@ -45,7 +45,15 @@ body:has(.an-dialog[open]){overflow:hidden}
 .an-dialog .an-prices{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:8px 12px;align-items:center;margin:16px 0}
 .an-dialog .an-prices span{font-size:12px;font-weight:680;color:var(--an-gray)}
 .an-dialog .an-line{display:flex;align-items:center;gap:12px;justify-content:space-between;border-bottom:1px solid var(--an-line);background:transparent;border-radius:0;font-weight:530;width:100%;text-align:left;padding:14px 2px}
-.an-dialog .an-line span{color:var(--an-green);font-size:13px;text-align:right}
+.an-dialog .an-line>div{min-width:0;overflow-wrap:anywhere}
+.an-dialog .an-line small{margin-top:4px;font-weight:450}
+.an-dialog button.an-try{color:var(--an-green);width:100%;margin-top:9px}
+.an-dialog.an-demo{width:min(360px,calc(100vw - 24px))}
+.an-dialog.an-demo .an-demo-body{padding:14px 15px 20px}
+.an-dialog.an-demo .an-head{padding:15px 16px;gap:9px}
+.an-dialog.an-demo .an-head>span{width:36px;height:36px;border-radius:11px}
+.an-dialog.an-demo h2{font-size:18px}
+.an-dialog .an-line span{flex:0 0 33%;color:var(--an-green);font-size:13px;text-align:right}
 .an-dialog .an-line:hover{background:#f4f9f6}
 .an-dialog button.an-main{margin-top:12px;background:var(--an-green);color:#fff;padding:12px 18px;width:100%;min-height:46px}
 .an-dialog button.an-main:hover{background:#074d38}
@@ -65,7 +73,7 @@ body:has(.an-dialog[open]){overflow:hidden}
   .an-dialog .an-head{padding:15px 16px;gap:9px}
   .an-dialog .an-head>span{width:36px;height:36px;border-radius:11px}
   .an-dialog h2{font-size:18px}
-  .an-dialog #anScroll{padding:14px 15px 20px}
+  .an-dialog :is(#anScroll,.an-demo-body){padding:14px 15px 20px}
   .an-dialog .an-prices{gap:6px;grid-template-columns:minmax(94px,1.25fr) minmax(52px,.7fr) minmax(82px,1fr)}
   .an-dialog .an-prices .an-check{font-size:12px;gap:5px}
   .an-dialog .an-prices input[type=number]{padding:7px}

@@ -15,8 +15,8 @@ import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operacione
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-panel";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-panel";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261222-avisos-ia";
-import { mountNotices } from "./driver-notices.js?v=20261222-avisos-ia";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261222-avisos-caja";
+import { mountNotices } from "./driver-notices.js?v=20261222-avisos-caja";
 import { mountDriverService } from "./driver-service.js?v=20261214-ayuda";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -1099,7 +1099,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261222-avisos-ia")
+    navigator.serviceWorker.register("./service-worker.js?v=20261222-avisos-caja")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();

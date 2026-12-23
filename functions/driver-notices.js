@@ -3,7 +3,7 @@ const {HttpsError}=require('firebase-functions/v2/https');
 const {randomUUID}=require('node:crypto');
 const {isTrialDriver}=require('./trial-driver');
 const {readDriver,adminPaidExpenses}=require('./driver-cashbox');
-const {initial,settings,calendar,firstName,choose,manualText}=require('./notice-policy');
+const {initial,settings,calendar,firstName,choose,manualText,why}=require('./notice-policy');
 const {writeNotice}=require('./notice-writer');
 
 function fail(code,message){throw new HttpsError(code,message);}
@@ -51,7 +51,7 @@ async function readSituation({db,driver,box,config,manual,history,now}) {
   if(missing.length)Object.assign(paid,await adminPaidExpenses(reader,db,uid,id,t.month,missing));
   const args={now,config,history,manual:manual.filter(m=>m.target==='all'||m.target===id),name,box,paid};
   const selected=choose(args);
-  if(!selected||selected.kind==='payment'){
+  if(!selected||selected.kind==='payment'||selected.kind==='pending'){
     if(config.efficiency&&box.serviceCount>=3&&box.expensesCents>0&&box.cycleId){
       const current=await db.collection('driver_cashbox_operations').where('driverUid','==',uid)
         .where('cycleId','==',box.cycleId).orderBy('createdAtMs','desc').limit(500)
@@ -86,7 +86,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
         if(err.code==='permission-denied')return null;
         throw err;
       }
-      return {id:d.id,full:d.full,name:d.name,next:event?.title||'Sin aviso',
+      return {id:d.id,full:d.full,name:d.name,next:event?.title||'Sin aviso',reason:why(event),
         items:history.slice(0,30).map(toUser)};
     }));
     return {drivers:drivers.filter(Boolean).sort((a,b)=>a.full.localeCompare(b.full,'es')),config,version,today:t.date,
@@ -142,8 +142,9 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
     items:items.filter(r=>r.acceptedAt||r.id===event?.id).slice(0,30).map(toUser)});
   const event=admin&&input.kind&&input.kind!=='auto'?example(input.kind,input.charge):
     await readSituation({db,driver,box,history,config,manual,now});
-  if(!event)return admin?{item:null}:inbox(null,history);
-  const found=history.find(i=>i.id===event.id);
+  if(!event)return admin?{item:null,explanation:why(null)}:inbox(null,history);
+  // A new balance may invalidate a previously shown Friday action before acceptance.
+  const found=history.find(i=>i.id===event.id&&(event.kind!=='close'||i.closing===event.closing));
   if(!admin&&found)return inbox(event,history);
   const lease=randomUUID();
   // A single delivery per event, even on two phones. No API calls inside a transaction.
@@ -151,7 +152,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
     const result=await db.runTransaction(async tx=>{
       const state=profileData(await tx.get(ref));
       const items=state.items||[];
-      if(items.some(r=>r.id===event.id))return inbox(event,items);
+      if(items.some(r=>r.id===event.id&&(r.acceptedAt||event.kind!=='close'||r.closing===event.closing)))return inbox(event,items);
       if((state.until||0)>now)return {...inbox(null,items),retry:true};
       tx.set(ref,{...state,lease,until:now+17000});
       return null;
@@ -160,8 +161,8 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
   }
   const result=await writer({event,config,history,key});
   const row={id:event.id||'sample',kind:event.kind,charge:event.charge||'',date:t.date,title:event.title,
-    ...result,body:result.template.replace('{nombre}',name),createdAt:now,acceptedAt:0};
-  if(admin)return {item:{...toUser(row),source:row.source,reason:row.reason}};
+    ...(event.closing?{closing:event.closing}:{}),...result,body:result.template.replace('{nombre}',name),createdAt:now,acceptedAt:0};
+  if(admin)return {item:{...toUser(row),source:row.source,reason:row.reason},explanation:event.id?why(event):''};
   return db.runTransaction(async tx=>{
     const locked=profileData(await tx.get(ref)),items=locked.items||[];
     if(locked.lease!==lease)return {...inbox(null,items),retry:true};
@@ -174,7 +175,8 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
       tx.set(ref,{items});
       return {live:false,items:[],retry:state.config.live};
     }
-    const next=[row,...items].slice(0,120);
+    if(items.some(i=>i.id===row.id&&i.acceptedAt)){tx.set(ref,{items});return inbox(null,items);}
+    const next=[row,...items.filter(i=>i.id!==row.id)].slice(0,120);
     tx.set(ref,{items:next});
     return inbox(event,next);
   });

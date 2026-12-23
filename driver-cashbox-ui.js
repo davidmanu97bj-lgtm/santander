@@ -764,8 +764,17 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
     panel.hidden = false;
     if (kind === 'success') noticeTimer=setTimeout(()=>{panel.hidden=true;},3000);
   }
+  let lastConfirmedBox;
   function paint(state) {
     const {pending,busy} = state;
+    if(state.snapshot&&state.connected&&!busy&&!pending&&!state.syncing&&!state.queued.length&&!state.authError&&!state.storageError){
+      const stamp=state.snapshot.cycleId+':'+state.snapshot.revision;
+      const previous=lastConfirmedBox;
+      lastConfirmedBox=stamp;
+      if(previous&&previous!==stamp&&root.dispatchEvent&&typeof CustomEvent!=='undefined'){
+        root.dispatchEvent(new CustomEvent('cb-summary-updated'));
+      }
+    }
     const snapshot=projectedCashbox(openCosts.resolve(state),state.queued);
     const {canClose,amountDue}=openCashboxBalance(snapshot);
     const due=amountDue>0;

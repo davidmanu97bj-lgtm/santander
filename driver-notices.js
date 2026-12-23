@@ -5,6 +5,10 @@ const badge=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="cur
 const historyList=(list)=>list.length?list.map(item=>`<article class="an-record"><strong>${esc(item.title)}</strong>
   <small>${stamp(item.createdAt)} · ${item.acceptedAt?'Aceptado el '+stamp(item.acceptedAt):'Sin aceptar'}</small>
   <p>${esc(item.body)}</p></article>`).join(''):'<p class="an-muted">Todavía no hay avisos para mostrar.</p>';
+function driverCard(row,simulation=false){
+  return `<article class="an-sample"><small>${esc(row.title)}</small><p>${esc(row.body)}</p></article>
+    <button type="button" ${simulation?'data-dismiss-demo':'data-accept="'+esc(row.id)+'"'} class="an-main">Aceptar</button>`;
+}
 function options(drivers){
   return drivers.map(d=>`<option value="${esc(d.id)}">${esc(d.full)}</option>`).join('');
 }
@@ -61,13 +65,14 @@ function panelMarkup({drivers,config,manual,today}){
       <button data-tab="rules">Ajustes</button><button data-tab="log">Historial</button>
     </nav>
     <section data-page="preview">
+      <p class="an-muted">EXPLORA elige el aviso de cada chofer según su caja. Los ejemplos son opcionales. Solo tenés que escribir si querés agregar un mensaje propio.</p>
       <div class="an-fields"><label>Chofer<select id="anDriver">${names}</select></label>
       <label>Situación<select id="anEvent">${exampleOptions(config)}</select></label></div>
       <button class="an-main" id="anGenerate" ${drivers.length?'':'disabled'}>Generar vista previa</button>
       <div id="anSample" aria-live="polite"></div>
       <h3>Resumen de hoy</h3>
-      <p class="an-muted">Primer aviso que corresponde según la caja sincronizada de cada chofer.</p>
-      ${drivers.map(d=>`<button class="an-line" data-person="${esc(d.id)}"><strong>${esc(d.full)}</strong><span>${esc(d.next)} ›</span></button>`).join('')||'<p>No hay choferes activos.</p>'}
+      <p class="an-muted">Decisión automática según los últimos movimientos sincronizados. Tocá un nombre para probar el aviso.</p>
+      ${drivers.map(d=>`<button class="an-line" data-person="${esc(d.id)}"><div><strong>${esc(d.full)}</strong><small>${esc(d.reason||"")}</small></div><span>${esc(d.next)} ›</span></button>`).join('')||'<p>No hay choferes activos.</p>'}
     </section>
     <section data-page="manual" hidden><form id="anCompose">
       <label>Destinatarios<select name="target"><option value="all">Todos los choferes activos</option>${names}</select></label>
@@ -76,6 +81,7 @@ function panelMarkup({drivers,config,manual,today}){
       <div class="an-fields"><label>Desde<input required name="start" type="date" min="${today}" value="${today}"></label>
       <label>Hasta<input required name="end" type="date" min="${today}" value="${today}"></label></div>
       <div id="anManualExample" class="an-muted" aria-live="polite"></div>
+      <button class="an-try" type="button" data-manual-demo hidden>Ver como chofer</button>
       <button class="an-main" ${config.live&&drivers.length?'':'disabled'}>Publicar aviso</button>
       ${config.live?'':'<p class="an-muted">En vista previa podés probar el texto sin publicarlo.</p>'}
     </form>
@@ -102,6 +108,7 @@ export function mountNotices({admin,active,call,ready}){
   const status=$('#anStatus'),content=$('#anContent'),scroll=$('#anScroll');
   const controller=new AbortController(),signal=controller.signal;
   const current=()=>active()&&!signal.aborted;
+  let demo,lastSample;
   let panel,revision=0,tab='preview',pending=false,timer,displayed='',lastRequest=0;
   const show=()=>{
     if(!dialog.open)dialog.showModal();
@@ -153,20 +160,41 @@ export function mountNotices({admin,active,call,ready}){
       renderPanel();announce(done);
     });
   }
+  function simulate(sample=lastSample){
+    if(!sample||demo?.open||!admin)return;
+    demo=document.createElement('dialog');
+    demo.className='an-dialog an-demo';
+    demo.setAttribute('aria-labelledby','anPreviewTitle');
+    demo.innerHTML=`<div class="an-head"><span>${badge}</span><div><small>Vista previa · Chofer</small>
+      <h2 id="anPreviewTitle">Avisos</h2></div><button class="an-demo-close" type="button" aria-label="Cerrar simulación">×</button></div>
+      <div class="an-demo-body">${driverCard(sample,true)}</div>`;
+    const simulation=demo;
+    simulation.addEventListener('click',e=>{
+      if(e.target.closest('.an-demo-close,[data-dismiss-demo]'))simulation.close();
+    });
+    simulation.addEventListener('close',()=>simulation.remove(),{once:true});
+    document.body.append(simulation);
+    simulation.showModal();
+  }
   function generate(){
     if(!$('#anDriver').value)return;
     const [kind,charge]=$('#anEvent').value.split('/');
     const sample=$('#anSample');
+    lastSample=null;
     sample.innerHTML='<p class="an-muted">Preparando el mensaje…</p>';
-    run({action:'preview',driver:$('#anDriver').value,kind,...(charge?{charge}:{})},({item})=>{
+    run({action:'preview',driver:$('#anDriver').value,kind,...(charge?{charge}:{})},({item,explanation})=>{
+      lastSample=item;
       sample.innerHTML=item?`<article class="an-sample"><small>${kind==='auto'?'Según la caja':'Ejemplo'} · ${esc(item.title)}</small>
-        <p>${esc(item.body)}</p><small>${esc(sourceLabels[item.reason||item.source]||'Vista previa')} · Sin enviar</small></article>`:
+        <p>${esc(item.body)}</p><small>${esc(sourceLabels[item.reason||item.source]||'Vista previa')} · Sin enviar</small></article>
+        ${explanation?'<p class="an-muted">'+esc(explanation)+'</p>':''}
+        <button type="button" class="an-try" data-simulate>Ver como chofer</button>`:
         '<p class="an-muted">No corresponde ningún aviso por ahora. Podés elegir un ejemplo en Situación.</p>';
     });
   }
   function previewManual(){
     const form=$('#anCompose'),d=panel.drivers.find(x=>x.id===form.elements.target.value)||panel.drivers[0];
     const text=form.elements.body.value.trim();
+    $('[data-manual-demo]').hidden=!d||!text||/[\p{N}\p{Sc}%‰<>]/u.test(text);
     $('#anManualExample').textContent=!d||!text?'':(text.includes('{nombre}')?text.replace('{nombre}',d.name):d.name+', '+text);
   }
   function adminSubmit(event){
@@ -195,8 +223,7 @@ export function mountNotices({admin,active,call,ready}){
     button.classList.toggle('an-unread',!!row);
     if(!force&&(!row||row.id===displayed||!available()))return;
     if(row)displayed=row.id;
-    content.innerHTML=`${row?`<article class="an-sample"><small>${esc(row.title)}</small><p>${esc(row.body)}</p></article>
-      <button type="button" data-accept="${esc(row.id)}" class="an-main">Aceptar</button>`:''}
+    content.innerHTML=`${row?driverCard(row):''}
       ${force?'<h3>Historial</h3>'+historyList(data.items.filter(i=>i.acceptedAt)):''}`;
     show();
   }
@@ -232,6 +259,8 @@ export function mountNotices({admin,active,call,ready}){
     }
     if(b.dataset.tab)switchTab(b.dataset.tab);
     if(b.id==='anGenerate')generate();
+    if(b.hasAttribute('data-simulate'))simulate();
+    if(b.hasAttribute('data-manual-demo'))simulate({title:'Mensaje de administración',body:$('#anManualExample').textContent});
     if(b.dataset.person){
       $('#anDriver').value=b.dataset.person;$('#anEvent').value='auto';scroll.scrollTop=0;generate();
     }
@@ -252,6 +281,17 @@ export function mountNotices({admin,active,call,ready}){
     const resume=()=>{
       if(document.visibilityState!=='hidden'&&Date.now()-lastRequest>60000)check();
     };
+    // Re-evaluate confirmed changes once the driver has finished entering a fare or expense.
+    document.getElementById('driverCashbox')?.addEventListener('cb-summary-updated',()=>{
+      if(button.hidden||!current())return;
+      clearTimeout(timer);
+      const afterSync=()=>{
+        if(!current()||button.hidden)return;
+        if(pending||dialog.open){timer=setTimeout(afterSync,4500);return;}
+        check();
+      };
+      timer=setTimeout(afterSync,3200);
+    },{signal});
     document.addEventListener('visibilitychange',resume,{signal});
     window.addEventListener('online',resume,{signal});
     timer=setTimeout(()=>check(),1600);
@@ -259,6 +299,8 @@ export function mountNotices({admin,active,call,ready}){
   const refresh=admin?null:setInterval(()=>{if(Date.now()-lastRequest>=240000&&available())check();},60000);
   return {dispose(){
     controller.abort();clearTimeout(timer);clearInterval(refresh);
+    if(demo?.open)demo.close();
+    demo?.remove();
     if(dialog.open)dialog.close();
     dialog.remove();button.hidden=true;button.classList.remove('an-unread');
   }};
