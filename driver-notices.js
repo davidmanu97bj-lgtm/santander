@@ -2,11 +2,13 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const stamp=ms=>new Date(ms).toLocaleString('es-AR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'America/Argentina/Buenos_Aires'});
 const checked=value=>value?' checked':'';
 const badge=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16h16l-2-3V9a6 6 0 0 0-12 0v4zm6 3c1 2 3 2 4 0"/></svg>`;
+const envelope='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3 6 8 6a1.7 1.7 0 0 0 2 0l8-6"/></svg>';
+const messageHeading=(id,preview=false)=>`<h2 id="${id}">Mensaje</h2><small>De: <strong>David</strong>${preview?' · Vista previa':''}</small>`;
 const historyList=(list)=>list.length?list.map(item=>`<article class="an-record"><strong>${esc(item.title)}</strong>
   <small>${stamp(item.createdAt)} · ${item.acceptedAt?'Aceptado el '+stamp(item.acceptedAt):'Sin aceptar'}</small>
   <p>${esc(item.body)}</p></article>`).join(''):'<p class="an-muted">Todavía no hay avisos para mostrar.</p>';
 function driverCard(row,simulation=false){
-  return `<article class="an-sample"><small>${esc(row.title)}</small><p>${esc(row.body)}</p></article>
+  return `<article class="an-sample">${row.kind==='manual'?'':'<small>'+esc(row.title)+'</small>'}<p>${esc(row.body)}</p></article>
     <button type="button" ${simulation?'data-dismiss-demo':'data-accept="'+esc(row.id)+'"'} class="an-main">Aceptar</button>`;
 }
 function options(drivers){
@@ -54,7 +56,8 @@ function configData(form,config){
 }
 const sourceLabels={ai:'Redactado con IA',fixed:'Texto de vencimiento',admin:'Mensaje manual',
   disabled:'Texto de respaldo · IA desactivada',unavailable:'Texto de respaldo · IA no disponible',
-  invalid:'Texto de respaldo · La propuesta de IA no pasó la revisión',quota:'Texto de respaldo · Revisá el saldo de la API de OpenAI'};
+  coverage:'Texto de respaldo · La IA no indicó con claridad que la caja alcanza',
+  invalid:'Texto de respaldo · Se usó el mensaje guardado para respetar las reglas del aviso',quota:'Texto de respaldo · Revisá el saldo de la API de OpenAI'};
 function panelMarkup({drivers,config,manual,today}){
   const names=options(drivers);
   const feed=drivers.flatMap(d=>d.items.map(i=>({...i,driver:d.full}))).sort((a,b)=>b.createdAt-a.createdAt);
@@ -99,13 +102,14 @@ export function mountNotices({admin,active,call,ready}){
   const dialog=document.createElement('dialog');
   dialog.className='an-dialog'+(admin?' an-admin':'');
   dialog.setAttribute('aria-labelledby','anTitle');
-  dialog.innerHTML=`<div class="an-head"><span>${badge}</span><div><small>EXPLORA · ${admin?'Administración':'Chofer'}</small>
+  dialog.innerHTML=`<div class="an-head"><span>${badge}</span><div class="an-heading"><small>EXPLORA · ${admin?'Administración':'Chofer'}</small>
     <h2 id="anTitle">${admin?'Avisos inteligentes':'Avisos'}</h2></div>
     <button type="button" id="anClose" aria-label="Cerrar avisos">×</button></div>
     <div id="anScroll"><div id="anContent"></div><div role="status" id="anStatus"></div></div>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
   const status=$('#anStatus'),content=$('#anContent'),scroll=$('#anScroll');
+  const heading=$('.an-heading'),originalHeading=heading.innerHTML;
   const controller=new AbortController(),signal=controller.signal;
   const current=()=>active()&&!signal.aborted;
   let demo,lastSample;
@@ -165,8 +169,7 @@ export function mountNotices({admin,active,call,ready}){
     demo=document.createElement('dialog');
     demo.className='an-dialog an-demo';
     demo.setAttribute('aria-labelledby','anPreviewTitle');
-    demo.innerHTML=`<div class="an-head"><span>${badge}</span><div><small>Vista previa · Chofer</small>
-      <h2 id="anPreviewTitle">Avisos</h2></div><button class="an-demo-close" type="button" aria-label="Cerrar simulación">×</button></div>
+    demo.innerHTML=`<div class="an-head"><span>${envelope}</span><div>${messageHeading('anPreviewTitle',true)}</div><button class="an-demo-close" type="button" aria-label="Cerrar simulación">×</button></div>
       <div class="an-demo-body">${driverCard(sample,true)}</div>`;
     const simulation=demo;
     simulation.addEventListener('click',e=>{
@@ -223,6 +226,8 @@ export function mountNotices({admin,active,call,ready}){
     button.classList.toggle('an-unread',!!row);
     if(!force&&(!row||row.id===displayed||!available()))return;
     if(row)displayed=row.id;
+    heading.innerHTML=row?messageHeading('anTitle'):originalHeading;
+    $('.an-head>span').innerHTML=row?envelope:badge;
     content.innerHTML=`${row?driverCard(row):''}
       ${force?'<h3>Historial</h3>'+historyList(data.items.filter(i=>i.acceptedAt)):''}`;
     show();
@@ -240,7 +245,10 @@ export function mountNotices({admin,active,call,ready}){
       }
       return;
     }
-    if(force){content.innerHTML='<p class="an-muted">Consultando avisos…</p>';show();}
+    if(force){
+      heading.innerHTML=originalHeading;$('.an-head>span').innerHTML=badge;
+      content.innerHTML='<p class="an-muted">Consultando avisos…</p>';show();
+    }
     lastRequest=Date.now();
     run({action:'inbox'},data=>driverDisplay(data,force));
   }
@@ -260,7 +268,7 @@ export function mountNotices({admin,active,call,ready}){
     if(b.dataset.tab)switchTab(b.dataset.tab);
     if(b.id==='anGenerate')generate();
     if(b.hasAttribute('data-simulate'))simulate();
-    if(b.hasAttribute('data-manual-demo'))simulate({title:'Mensaje de administración',body:$('#anManualExample').textContent});
+    if(b.hasAttribute('data-manual-demo'))simulate({kind:'manual',title:'Mensaje de administración',body:$('#anManualExample').textContent});
     if(b.dataset.person){
       $('#anDriver').value=b.dataset.person;$('#anEvent').value='auto';scroll.scrollTop=0;generate();
     }

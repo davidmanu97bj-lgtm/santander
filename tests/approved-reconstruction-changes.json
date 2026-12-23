@@ -234,7 +234,7 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "c3ad0a038c2547a074371819b9ed73ec5aa14a924097e67f6ff95b62b0984499",
+      "hash": "acb6a8874e328e0a18b6055daf2baf6ad7f8a663d11487ecc162a5a7d019218b",
       "reason": "Se actualiza la versión de caché para que las instalaciones carguen los avisos de la app y se conservan los avisos del titular."
     },
     "firestore.indexes.json": {

@@ -89,6 +89,26 @@ test('si viene bajo y solo quedaba un gasto sin cobertura se prioriza revisar si
   assert.equal(choose({...args,paid:full,expenses:[]}),null);
 });
 
+test('cada recomendación con cobertura mantiene el dato esencial y cambia su redacción',async()=>{
+  const event={kind:'ready',charge:'seguro_auto',net:'positive',covered:true};
+  const history=[];
+  const seen=new Set();
+  for(let n=0;n<4;n++){
+    const {motivo}=JSON.parse(requestBody(event,'cercano',history).input);
+    const phrase=motivo.match(/«(.+?)»/)[1];
+    const template='{nombre}, '+phrase+' el seguro del auto. Si podés, aprovechá.';
+    assert.equal(acceptable(template,event,history),true);
+    assert.equal(acceptable(template,{...event,kind:'pending'},[]),false);
+    seen.add(phrase);history.unshift({kind:'ready',template});
+  }
+  assert.equal(seen.size,4);
+  const request=async()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',
+    content:[{type:'output_text',text:'{nombre}, cuando puedas pagá el seguro del auto.'}]}]})});
+  const result=await writeNotice({event,config:initial,key:'test',request});
+  assert.equal(result.reason,'coverage');
+  assert.match(result.template,/ya te alcanza/i);
+});
+
 test('días de Argentina, mes corto, año bisiesto y día final sin fechas fijas',()=>{
   assert.equal(calendar(Date.parse('2028-03-01T02:59:59Z')).date,'2028-02-29');
   assert.equal(calendar(Date.parse('2028-03-01T03:00:00Z')).last,false);
