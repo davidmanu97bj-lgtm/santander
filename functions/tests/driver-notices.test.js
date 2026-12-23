@@ -43,42 +43,80 @@ test('la IA ve el resultado y la cobertura, sin el nombre, los movimientos ni ci
   assert.equal(db.data.has('explora_notice_boxes/driver'),false);
 });
 
-test('el viernes se decide si rendir, cerrar o revisar con el mismo resumen de la caja',async()=>{
-  const {db,admin}=make();
-  const preview=async cash=>{
-    db.data.set('driver_cashboxes/driver',cash);
-    return admin({action:'preview',driver:'d',kind:'auto'},{now:at('2026-12-04')});
-  };
-  const empty={...box,serviceCount:0,revenueCents:0};
-  assert.equal((await preview(empty)).item.kind,'pending');
-  assert.equal((await preview({...empty,expenseMonth:'2026-12',monthlyExpenses:full})).item,null);
-  const remit=await preview(box);
-  assert.match(remit.item.body,/alias/);
-  for(const remittedCents of [4750000,5000000]){
-    const clear=await preview({...box,remittedCents});
-    assert.match(clear.explanation,/sin saldo/);
-    assert.doesNotMatch(clear.item.body,/alias|deposit|transfer/);
-    assert.match(clear.item.body,/cerr/);
+test('ningún día dispara un cierre ni un recordatorio por calendario semanal',async()=>{
+  const old={...initial,live:true,closing:true,efficiency:true,collection:true,maxDaily:3,
+    charges:initial.charges.map(c=>({...c,enabled:true}))};
+  const {admin,db,inbox}=make({'explora_notice_settings/current':{config:old,version:1}});
+  db.data.set('driver_cashboxes/driver',{...box,expenseMonth:'2026-12',monthlyExpenses:full});
+  for(const date of ['2026-12-04','2026-12-05','2026-12-06','2026-12-07','2026-12-08','2026-12-09','2026-12-10']){
+    assert.equal((await inbox({now:at(date)})).currentId,'');
   }
-  const review=await preview({...box,expensesCents:9900000});
-  assert.match(review.item.body,/revis|repas/i);
-  assert.doesNotMatch(review.item.body,/alias|deposit|transfer|cerrá/i);
-  for(const closing of ['check','clear']){
-    assert.equal(acceptable('{nombre}, hoy revisá los cobros y cerrá caja, si queda algo depositá o pasá por alias.',{kind:'close',closing},[]),false);
-  }
+  await assert.rejects(admin({action:'preview',driver:'d',kind:'close'}),/Revisá/);
+  const panel=await admin({action:'panel'});
+  assert.equal(panel.config.live,true);assert.ok(!panel.config.closing);
+  assert.equal(panel.config.charges[0].amount,old.charges[0].amount);
+  assert.equal(acceptable('{nombre}, registrá el cobro apenas te paga el pasajero y cerrá caja hoy.',{kind:'payment'},[]),false);
 });
 
-test('una rendición sugerida cambia si se sincronizan movimientos antes de aceptar',async()=>{
-  const {db,enable,inbox,invoke}=make();await enable();
-  const friday={now:at('2026-12-04')};
-  const before=await inbox(friday);
-  assert.match(before.items[0].body,/alias/);
-  db.data.set('driver_cashboxes/driver',{...box,revision:6,remittedCents:4750000});
-  const after=await inbox(friday);
-  assert.equal(after.items.length,1);
-  assert.doesNotMatch(after.items[0].body,/alias/);
-  await invoke('driver',{action:'accept',id:after.currentId},friday);
-  assert.equal((await inbox(friday)).currentId,'');
+test('sin aceptar se puede releer pero el aviso ya visto no interrumpe otra vez',async()=>{
+  const {enable,inbox,invoke}=make();await enable();
+  const item=(await inbox()).items[0];assert.equal(item.seenAt,0);
+  await assert.rejects(invoke('second',{action:'seen',id:item.id}),/No se encontró/);
+  await invoke('driver',{action:'seen',id:item.id});
+  const again=(await inbox()).items[0];
+  assert.ok(again.seenAt);assert.equal(again.acceptedAt,0);
+  await invoke('driver',{action:'accept',id:item.id});
+  assert.equal((await inbox()).currentId,'');
+});
+
+test('una pausa real de 48 horas se aplica entre gastos, salvo canon al límite o mensajes del dueño',()=>{
+  const createdAt=at('2026-12-22'),history=[{id:'ready-seguro_auto-2026-12',kind:'ready',createdAt,acceptedAt:createdAt}];
+  const args={name:'Vale',config:initial,history,box};
+  assert.equal(choose({...args,now:createdAt+48*3600000-1}),null);
+  assert.equal(choose({...args,now:createdAt+48*3600000}).charge,'canon');
+  const manual=[{id:'manual-x',start:'2026-12-22',end:'2026-12-23',body:'Un mensaje'}];
+  assert.equal(choose({...args,now:createdAt+60000,manual}).kind,'manual');
+  const last=at('2026-12-31'),recent=[{...history[0],createdAt:last-1000}];
+  assert.equal(choose({...args,now:last,history:recent}).kind,'limit');
+  assert.equal(choose({...args,now:last,history:recent,paid:{canon:1}}),null);
+  assert.equal(choose({...args,now:last,history:[{id:'limit-2026-12',kind:'limit',createdAt:last,acceptedAt:last}]}),null);
+});
+
+test('rendimiento bajo se avisa una vez por caja y con siete días de intervalo',()=>{
+  const args={config:initial,paid:full,name:'Vale',box:{...box,expensesCents:6000000},
+    expenses:[{cycleId:'cycle',action:'expense',category:'combustible',amountCents:6000000}]};
+  const now=at('2026-12-04'),e=choose({...args,now});
+  assert.equal(e.kind,'review');
+  const history=[{...e,createdAt:now,acceptedAt:now}];
+  assert.equal(choose({...args,history,now:at('2026-12-18')}),null);
+  const other={...args,box:{...args.box,cycleId:'fresh'},expenses:[{...args.expenses[0],cycleId:'fresh'}]};
+  assert.equal(choose({...other,history,now:at('2026-12-10')}),null);
+  assert.equal(choose({...other,history,now:at('2026-12-11')}).kind,'review');
+});
+
+test('solo se recuerda cuándo registrar si hay varios servicios juntos, sin insistir ni acusar',()=>{
+  const run=(now,minutes,history=[])=>choose({name:'Vale',config:initial,box,paid:full,now,history,
+    expenses:minutes.map(m=>({action:'service',cycleId:'cycle',createdAtMs:now-m*60000}))});
+  const now=at('2026-12-16');
+  for(const list of [[1,3],[2,10,19],[1,1,1],[1500,1503,1506]])assert.equal(run(now,list),null);
+  const payment=run(now,[2,5,10]);assert.equal(payment.kind,'payment');
+  const history=[{...payment,createdAt:now,acceptedAt:now}];
+  assert.equal(run(at('2026-12-29'),[1,4,8],history),null);
+  assert.equal(run(at('2026-12-30'),[1,4,8],history).kind,'payment');
+});
+
+test('la bandeja decide por los movimientos confirmados y deja de avisar al cambiar el ciclo',async()=>{
+  const now=at('2026-12-18'),uid=driver.uid;
+  const active={...box,expenseMonth:'2026-12',monthlyExpenses:full};
+  const operations=Object.fromEntries([2,4,6].map(m=>['driver_cashbox_operations/s'+m,
+    {driverUid:uid,action:'service',cycleId:active.cycleId,createdAtMs:now-60000*m}]));
+  const {enable,inbox,db}=make({'driver_cashboxes/driver':active,...operations});
+  await enable();
+  const message=await inbox({now});
+  assert.equal(message.items[0].kind,'payment');
+  assert.equal((await inbox({now})).currentId,message.currentId);
+  db.data.set('driver_cashboxes/driver',{...active,cycleId:'new',revision:0,serviceCount:0,revenueCents:0});
+  assert.equal((await inbox({now})).currentId,'');
 });
 
 test('si viene bajo y solo quedaba un gasto sin cobertura se prioriza revisar sin acusar',()=>{
@@ -131,9 +169,9 @@ test('pendientes y disponible neto del chofer. Un mismo saldo no cubre varios co
   assert.equal(run('2026-12-24',{...full,canon:0}).charge,'canon');
   const next=run('2026-12-08',{}, {history:[{id:'ready-seguro_auto-2026-12',acceptedAt:1}]});
   assert.equal(next.charge,'licencia');assert.equal(next.kind,'pending');
-  assert.equal(run('2026-12-04').kind,'close');
+  assert.equal(run('2026-12-04').kind,'ready');
   assert.equal(run('2026-12-04',full,{box:{}}),null);
-  assert.equal(run('2026-12-07',full).kind,'payment');
+  assert.equal(run('2026-12-07',full),null);
   assert.equal(settings({...initial,threshold:101}),null);
 });
 test('un recordatorio anterior sin aceptar no tapa gastos nuevos ni usa dos veces el saldo',()=>{
@@ -202,7 +240,7 @@ test('mensajes manuales personalizados, alcance, vigencia, control de versión y
   assert.notEqual((await invoke('second',{action:'inbox'})).items[0].kind,'manual');
   await assert.rejects(admin(m),/cambió/);
   await admin({action:'withdraw',version:saved.version,id:saved.manual[0].id});
-  assert.notEqual((await inbox()).items[0].kind,'manual');
+  assert.deepEqual((await inbox()).items,[]); // Withdrawal cannot trigger another pop-up immediately.
 });
 test('la IA recibe solo la situación y se descartan montos, textos repetidos o instrucciones de registrar al subir',async()=>{
   const e={kind:'payment',title:'Registrar el cobro'};

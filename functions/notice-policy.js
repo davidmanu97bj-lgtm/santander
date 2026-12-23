@@ -1,30 +1,28 @@
 'use strict';
-const {settlementCents}=require('./driver-cashbox');
 const {selectableCashboxMonthlyExpenses}=require('./monthly-expense-policy.mjs');
 
 const days={seguro_auto:2,licencia:8,patente:15,canon:24};
 const labels={seguro_auto:'Seguro del auto',licencia:'Licencia',patente:'Patente',canon:'Canon'};
 const articles={seguro_auto:'el seguro del auto',licencia:'la licencia',patente:'la patente',canon:'el canon'};
+const hour=3600000;
 const initial={
-  live:false, ai:true, threshold:55, maxDaily:1,
+  live:false,ai:true,threshold:55,tone:'cercano',
   charges:Object.keys(days).map(id=>({id,label:labels[id],day:days[id],
-    amount:selectableCashboxMonthlyExpenses.find(x=>x.category===id).amount,enabled:true})),
-  efficiency:true, collection:true, closing:true, tone:'cercano'
+    amount:selectableCashboxMonthlyExpenses.find(x=>x.category===id).amount}))
 };
 const whole=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 function settings(input) {
-  if(!input || !['cercano','directo'].includes(input.tone) ||
-     ['live','ai','efficiency','collection','closing'].some(k=>typeof input[k]!=='boolean') ||
-     !whole(input.threshold,1,99)||!whole(input.maxDaily,1,3)||
-     !Array.isArray(input.charges)||input.charges.length!==4) return null;
+  if(!input||!['cercano','directo'].includes(input.tone)||typeof input.live!=='boolean'||
+    !whole(input.threshold,1,99)||!Array.isArray(input.charges)||input.charges.length!==4)return null;
+  // Carry forward prices and the master switch. Retired calendar switches never schedule a reminder.
   const charges=[];
-  for(const {id,label} of initial.charges) {
-    const item=input.charges.find(x=>x?.id===id);
-    if(!item||!whole(item.amount,1,999999999)||!whole(item.day,1,28)||typeof item.enabled!=='boolean')return null;
-    charges.push({id,label,amount:item.amount,day:item.day,enabled:item.enabled});
+  for(const rule of initial.charges){
+    const item=input.charges.find(x=>x?.id===rule.id);
+    if(!item||!whole(item.amount,1,999999999))return null;
+    charges.push({...rule,amount:item.amount});
   }
-  const {live,ai,threshold,maxDaily,efficiency,collection,closing,tone}=input;
-  return {live,ai,threshold,maxDaily,efficiency,collection,closing,tone,charges};
+  const {live,threshold,tone}=input;
+  return {live,ai:true,threshold,tone,charges};
 }
 
 const dateFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -58,12 +56,9 @@ function financialState(box) {
   const valid=[gross,spent,box.driverExpensesCents??spent,box.remittedCents??0]
     .every(n=>Number.isSafeInteger(n)&&n>=0) && (box.driverExpensesCents??spent)<=spent;
   const moving=gross>0||spent>0;
-  if(!valid||!moving)return {activity:false,net:'empty',closing:'none',available:0};
-  // Use the actual settlement only to check which Friday action the app offers.
-  const {netCents,toDavid}=settlementCents({...box,revenueCents:gross,expensesCents:spent});
-  return {activity:true,net:netCents>0?'positive':netCents<0?'negative':'even',
-    closing:gross<=0||netCents<0||(netCents===0&&toDavid<=0)?'check':toDavid>0?'remit':'clear',
-    available:usable(box)};
+  if(!valid||!moving)return {net:'empty',available:0};
+  const net=gross-spent;
+  return {net:net>0?'positive':net<0?'negative':'even',available:usable(box)};
 }
 
 // Summaries are visible only to the owner. Never infer a missing payment from a low ratio.
@@ -71,12 +66,40 @@ function why(e){
   if(!e)return 'Sin recordatorios pendientes por ahora.';
   if(e.kind==='ready')return 'Sigue pendiente y la caja ya alcanza, descontando gastos y rendiciones.';
   if(e.kind==='pending')return e.charge==='canon'?'Es momento de separar para el canon.':'Sigue pendiente. Solo corresponde un recordatorio.';
-  if(e.kind==='close')return e.closing==='check'?'Conviene revisar la caja antes de cerrar.':
-    e.closing==='clear'?'Cierre sin saldo para rendir.':'Cierre con saldo pendiente de rendición.';
   if(e.kind==='limit')return 'Último día del mes y el canon sigue pendiente.';
   if(e.kind==='review')return 'El rendimiento está bajo. Puede haber algún cobro sin cargar.';
   if(e.kind==='manual')return 'Mensaje escrito por administración.';
-  return 'Recordatorio semanal por los servicios registrados.';
+  return 'Se registraron varios cobros juntos. Es un recordatorio, no una falta.';
+}
+
+function recently(row,now,span){
+  const time=Number.isFinite(row.createdAt)?row.createdAt:Date.parse(row.date+'T12:00:00-03:00');
+  return Number.isFinite(time)&&now-time<span;
+}
+function recentBatch(operations,box,now){
+  // Sync time alone cannot prove late entry. Only use distinct recent services as a gentle cue.
+  const times=operations.filter(x=>x.action==='service'&&x.cycleId===box.cycleId&&
+    Number.isSafeInteger(x.createdAtMs)&&now>=x.createdAtMs&&now-x.createdAtMs<=24*hour)
+    .map(x=>x.createdAtMs).sort((a,b)=>b-a);
+  return times.some((t,i)=>i>=2&&times[i-2]-t<=10*60000&&times[i-2]-t>=60000);
+}
+function canReview(history,now,box){
+  return !history.some(r=>r.kind==='review'&&(r.cycleId===box.cycleId||recently(r,now,7*24*hour)));
+}
+function canRemind(history,now){
+  return !history.some(r=>['payment','review'].includes(r.kind)&&recently(r,now,14*24*hour));
+}
+
+function needsActivity({history,box,now},selected){
+  if(!box.cycleId||box.serviceCount<3||!(box.revenueCents>0))return false;
+  if(selected&&selected.kind!=='pending')return false;
+  // Skip the ledger read while routine notices are paused, unless a still-unread
+  // notice must be rechecked before the driver can open it from the inbox.
+  const current=r=>r.cycleId===box.cycleId&&!r.acceptedAt&&recently(r,now,7*24*hour);
+  if(history.some(r=>recently(r,now,48*hour)&&r.kind!=='close')&&
+    !history.some(r=>current(r)&&['payment','review'].includes(r.kind)))return false;
+  return (box.expensesCents>0&&(canReview(history,now,box)||history.some(r=>r.kind==='review'&&current(r))))||
+    (!selected&&(canRemind(history,now)||history.some(r=>r.kind==='payment'&&current(r))));
 }
 
 function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name}) {
@@ -86,16 +109,14 @@ function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name
   const unseen=event=>!accepted.has(event.id);
   const canon=config.charges.find(i=>i.id==='canon');
   const urgent={id:'limit-'+t.month,kind:'limit',title:'Último día para el canon',date:t.date};
-  if(t.last&&canon.enabled&&!paid.canon&&unseen(urgent))return urgent;
+  if(t.last&&canon&&!paid.canon&&unseen(urgent))return urgent;
   const direct=manual.find(m=>m.start<=t.date&&m.end>=t.date&&unseen(m));
   if(direct)return {id:direct.id,kind:'manual',title:'Mensaje de administración',body:direct.body,date:t.date};
-  const today=history.filter(x=>x.date===t.date&&x.kind!=='manual'&&x.kind!=='limit');
-  const allowed=e=>unseen(e)&&(today.length<config.maxDaily||today.some(x=>x.id===e.id));
+  // Do not stack reminders when the last-day warning or a personal message just appeared.
+  const recent=history.filter(r=>r.kind!=='close'&&recently(r,now,48*hour));
+  const allowed=e=>unseen(e)&&(!recent.length||recent.some(r=>r.id===e.id));
   const state=financialState(box);
-  const close={id:'close-'+t.date,kind:'close',title:state.closing==='check'?'Revisar la caja':'Cierre de caja',
-    date:t.date,net:state.net,closing:state.closing};
-  if(t.weekday===5&&config.closing&&state.activity&&unseen(close))return close;
-  const pending=config.charges.filter(c=>c.enabled&&!paid[c.id]&&t.day>=c.day&&!(c.id==='canon'&&t.last))
+  const pending=config.charges.filter(c=>!paid[c.id]&&t.day>=c.day&&!(c.id==='canon'&&t.last))
     .sort((a,b)=>a.day-b.day);
   let free=state.available,first=null;
   // Reserve older charges first, but show a new due date before an older reminder.
@@ -104,14 +125,16 @@ function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name
     free=Math.max(0,free-c.amount*100);
     const kind=ready?'ready':'pending';
     const e={id:[kind,c.id,t.month].join('-'),kind,charge:c.id,title:c.label,date:t.date,net:state.net,covered:ready};
-    if(allowed(e)&&!accepted.has('ready-'+c.id+'-'+t.month)) {
+    const coveredBefore=history.some(r=>r.id==='ready-'+c.id+'-'+t.month);
+    if(allowed(e)&&(ready||!coveredBefore)) {
       if(c.day===t.day)return e;
       if(!first||(!history.some(r=>r.id===e.id)&&history.some(r=>r.id===first.id)))first=e;
     }
   }
   if(first?.kind==='ready')return first;
-  const check={id:'review-'+t.week,kind:'review',title:'Revisar cobros',date:t.date,net:state.net};
-  if(config.efficiency&&allowed(check)&&box.serviceCount>=3&&box.revenueCents>0&&box.expensesCents>0) {
+  const check={id:'review-'+t.week,kind:'review',title:'Revisar cobros',date:t.date,net:state.net,cycleId:box.cycleId};
+  const sameCheck=history.some(r=>r.id===check.id&&r.cycleId===box.cycleId);
+  if((sameCheck||canReview(history,now,box))&&allowed(check)&&box.cycleId&&box.serviceCount>=3&&box.revenueCents>0&&box.expensesCents>0) {
     let total=0,cost=0;
     for(const e of expenses) {
       if(e.action!=='expense'||e.cycleId!==box.cycleId||!Number.isSafeInteger(e.amountCents)||e.amountCents<=0)continue;
@@ -121,8 +144,9 @@ function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name
     if(total===box.expensesCents && Math.round((box.revenueCents-cost)*1000/box.revenueCents)<config.threshold*10)return check;
   }
   if(first)return first;
-  const log={id:'payment-'+t.week,kind:'payment',title:'Registro de cobros',date:t.date,net:state.net};
-  if(config.collection&&t.weekday===1&&box.serviceCount>0&&allowed(log))return log;
+  const log={id:'payment-'+t.week,kind:'payment',title:'Registro de cobros',date:t.date,net:state.net,cycleId:box.cycleId};
+  const sameLog=history.some(r=>r.id===log.id&&r.cycleId===box.cycleId);
+  if(allowed(log)&&(sameLog||canRemind(history,now))&&box.serviceCount>=3&&box.revenueCents>0&&box.cycleId&&recentBatch(expenses,box,now))return log;
   return null;
 }
 
@@ -131,7 +155,7 @@ function variants(e) {
   switch(e.kind) {
     case 'ready':return [
       '{nombre}, ya te alcanza para pagar '+what+'. Si podés, aprovechá así te queda resuelto.',
-      'Ya te da para cubrir '+what+', {nombre}. Si podés, pagalo ahora así no se te junta después.',
+      'Cuando puedas, {nombre}, ya te da para pagar '+what+'. Así te queda resuelto.',
       '{nombre}, con lo que hay en caja ya podés pagar '+what+'. Así te queda una cosa menos pendiente.'
     ];
     case 'pending':return e.charge==='canon'?[
@@ -144,23 +168,13 @@ function variants(e) {
     case 'limit':return [
       '{nombre}, hoy es el último día para pagar el canon. Los números sin pagar quedan fuera hasta que se abone.'
     ];
-    case 'close':return e.closing==='check'?[
-      '{nombre}, hoy toca revisar la caja. Fijate si queda algún cobro por cargar y avisame si algo no te cierra.',
-      'Cuando puedas, {nombre}, repasá los cobros y los gastos de hoy antes del cierre. Si hay algo raro, avisame.'
-    ]:e.closing==='clear'?[
-      '{nombre}, hoy toca cerrar caja. Revisá si te quedó algún cobro pendiente. Por ahora no tenés saldo para rendir.',
-      'Hoy cerramos caja, {nombre}. Fijate si te falta cargar algún cobro y, si está todo, ya podés cerrar.'
-    ]:[
-      '{nombre}, hoy cerramos caja. Revisá si te queda algo por cobrar y, si tenés saldo a rendir, depositá o transferí por alias antes de cerrar.',
-      'Hoy toca cerrar caja, {nombre}. Hacé los cobros pendientes y, si queda algo por rendir, podés depositar o pasar por alias.'
-    ];
     case 'payment':return [
       '{nombre}, acordate de registrar el cobro apenas te paga el pasajero, así después no se te mezclan los cobros.',
       'Apenas te pague el pasajero, {nombre}, cargá el cobro así no te queda todo para el final del día.'
     ];
     case 'review':return [
-      '{nombre}, el rendimiento viene un poco bajo. Cuando puedas, fijate si quedó algún cobro sin cargar.',
-      '¿Puede ser que haya quedado algún viaje sin cargar, {nombre}? El rendimiento de la caja viene bajo.'
+      '{nombre}, cuando tengas un rato, fijate si quedó algún cobro sin cargar. El rendimiento viene un poco bajo.',
+      '¿Podés revisar si te quedó algún cobro por cargar, {nombre}? El rendimiento viene un poquito bajo.'
     ];
     default:return [e.body];
   }
@@ -178,4 +192,4 @@ function manualText(text) {
   if(!body.includes('{nombre}'))return '{nombre}, '+body;
   return body.split('{nombre}').length===2?body:'';
 }
-module.exports={financialState,why,initial,settings,calendar,firstName,usable,choose,variants,localText,manualText,forbidden,articles};
+module.exports={needsActivity,financialState,why,initial,settings,calendar,firstName,usable,choose,variants,localText,manualText,forbidden,articles};

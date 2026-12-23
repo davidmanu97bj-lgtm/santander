@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261223-mensaje-david';
+const CACHE = PREFIX + '20261223-avisos-automaticos';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {

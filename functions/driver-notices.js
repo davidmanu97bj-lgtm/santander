@@ -3,7 +3,7 @@ const {HttpsError}=require('firebase-functions/v2/https');
 const {randomUUID}=require('node:crypto');
 const {isTrialDriver}=require('./trial-driver');
 const {readDriver,adminPaidExpenses}=require('./driver-cashbox');
-const {initial,settings,calendar,firstName,choose,manualText,why}=require('./notice-policy');
+const {initial,settings,calendar,firstName,choose,manualText,why,needsActivity}=require('./notice-policy');
 const {writeNotice}=require('./notice-writer');
 
 function fail(code,message){throw new HttpsError(code,message);}
@@ -31,33 +31,31 @@ function validDay(d){
 }
 function toUser(row){
   const {id,title,body,createdAt,acceptedAt,kind}=row;
-  return {id,title,body,createdAt,acceptedAt,kind};
+  return {id,title,body,createdAt,acceptedAt,kind,seenAt:row.seenAt||0};
 }
 function example(kind,charge){
-  if(!['ready','pending','payment','close','limit','review'].includes(kind))invalid();
+  if(!['ready','pending','payment','limit','review'].includes(kind))invalid();
   const type=initial.charges.find(c=>c.id===charge);
   if(['ready','pending'].includes(kind)){
     if(!type)invalid();
     return {kind,charge,title:type.label};
   }
-  return {kind,title:{payment:'Registro de cobros',close:'Cierre de caja',limit:'Último día para el canon',review:'Revisar cobros'}[kind]};
+  return {kind,title:{payment:'Registro de cobros',limit:'Último día para el canon',review:'Revisar cobros'}[kind]};
 }
 async function readSituation({db,driver,box,config,manual,history,now}) {
   const {uid,id,name}=driver;
   if((box.driverUid&&box.driverUid!==uid)||(box.driverProfileId&&box.driverProfileId!==id)||box.nonFiscalTrial)deny();
   const t=calendar(now);
   const paid=box.expenseMonth===t.month?{...box.monthlyExpenses}:{};
-  const missing=['canon','patente'].filter(c=>!paid[c] && config.charges.some(item=>item.id===c&&item.enabled));
+  const missing=['canon','patente'].filter(c=>!paid[c]&&config.charges.some(item=>item.id===c&&item.day<=t.day));
   if(missing.length)Object.assign(paid,await adminPaidExpenses(reader,db,uid,id,t.month,missing));
   const args={now,config,history,manual:manual.filter(m=>m.target==='all'||m.target===id),name,box,paid};
   const selected=choose(args);
-  if(!selected||selected.kind==='payment'||selected.kind==='pending'){
-    if(config.efficiency&&box.serviceCount>=3&&box.expensesCents>0&&box.cycleId){
-      const current=await db.collection('driver_cashbox_operations').where('driverUid','==',uid)
-        .where('cycleId','==',box.cycleId).orderBy('createdAtMs','desc').limit(500)
-        .select('action','cycleId','category','amountCents').get();
-      return choose({...args,expenses:current.docs.map(d=>d.data())});
-    }
+  if(needsActivity(args,selected)){
+    const rows=await db.collection('driver_cashbox_operations').where('driverUid','==',uid)
+      .where('cycleId','==',box.cycleId).orderBy('createdAtMs','desc').limit(500)
+      .select('action','cycleId','category','amountCents','createdAtMs').get();
+    return choose({...args,expenses:rows.docs.map(d=>d.data())});
   }
   return selected;
 }
@@ -67,7 +65,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
   const actor=request.auth?.uid;
   if(!validId(actor))fail('unauthenticated','Iniciá sesión.');
   const input=request.data||{},action=input.action;
-  const admin=!['inbox','accept'].includes(action);
+  const admin=!['inbox','accept','seen'].includes(action);
   if(admin)await assertAdmin(request);
   const control=db.collection('explora_notice_settings').doc('current');
   const historyRef=uid=>db.collection('explora_notice_boxes').doc(uid);
@@ -117,7 +115,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
       return result;
     });
   }
-  if(!['preview','inbox','accept'].includes(action))invalid();
+  if(!['preview','inbox','accept','seen'].includes(action))invalid();
   if(admin&&!validId(input.driver))invalid();
   const profile=admin?await profiles.doc(input.driver).get():await readDriver(reader,db,actor);
   const driver=person(profile,isEligibleDriver);
@@ -126,13 +124,18 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
   const [admin1,admin2]=await Promise.all(['admins','administradores'].map(collection=>db.collection(collection).doc(uid).get()));
   if(admin1.exists||admin2.exists)deny();
   const ref=historyRef(uid);
-  if(action==='accept'){
+  if(action==='accept'||action==='seen'){
     return db.runTransaction(async tx=>{
       const log=profileData(await tx.get(ref)),items=log.items||[];
-      const accepted=items.find(i=>i.id===input.id);
-      if(!accepted)fail('not-found','No se encontró el aviso.');
-      if(!accepted.acceptedAt){accepted.acceptedAt=now;tx.set(ref,{...log,items});}
-      return {acceptedAt:accepted.acceptedAt};
+      const row=items.find(i=>i.id===input.id);
+      if(!row)fail('not-found','No se encontró el aviso.');
+      const field=action==='seen'?'seenAt':'acceptedAt';
+      if(!row[field]){
+        row.seenAt=row.seenAt||now;
+        row[field]=now;
+        tx.set(ref,{...log,items});
+      }
+      return {seenAt:row.seenAt,acceptedAt:row.acceptedAt};
     });
   }
   const boxRef=db.collection('driver_cashboxes').doc(uid);
@@ -143,8 +146,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
   const event=admin&&input.kind&&input.kind!=='auto'?example(input.kind,input.charge):
     await readSituation({db,driver,box,history,config,manual,now});
   if(!event)return admin?{item:null,explanation:why(null)}:inbox(null,history);
-  // A new balance may invalidate a previously shown Friday action before acceptance.
-  const found=history.find(i=>i.id===event.id&&(event.kind!=='close'||i.closing===event.closing));
+  const found=history.find(i=>i.id===event.id);
   if(!admin&&found)return inbox(event,history);
   const lease=randomUUID();
   // A single delivery per event, even on two phones. No API calls inside a transaction.
@@ -152,7 +154,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
     const result=await db.runTransaction(async tx=>{
       const state=profileData(await tx.get(ref));
       const items=state.items||[];
-      if(items.some(r=>r.id===event.id&&(r.acceptedAt||event.kind!=='close'||r.closing===event.closing)))return inbox(event,items);
+      if(items.some(r=>r.id===event.id))return inbox(event,items);
       if((state.until||0)>now)return {...inbox(null,items),retry:true};
       tx.set(ref,{...state,lease,until:now+17000});
       return null;
@@ -161,7 +163,7 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
   }
   const result=await writer({event,config,history,key});
   const row={id:event.id||'sample',kind:event.kind,charge:event.charge||'',date:t.date,title:event.title,
-    ...(event.closing?{closing:event.closing}:{}),...result,body:result.template.replace('{nombre}',name),createdAt:now,acceptedAt:0};
+    ...(event.cycleId?{cycleId:event.cycleId}:{}),...result,body:result.template.replace('{nombre}',name),createdAt:now,acceptedAt:0};
   if(admin)return {item:{...toUser(row),source:row.source,reason:row.reason},explanation:event.id?why(event):''};
   return db.runTransaction(async tx=>{
     const locked=profileData(await tx.get(ref)),items=locked.items||[];

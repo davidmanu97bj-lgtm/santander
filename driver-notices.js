@@ -5,7 +5,7 @@ const badge=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="cur
 const envelope='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3 6 8 6a1.7 1.7 0 0 0 2 0l8-6"/></svg>';
 const messageHeading=(id,preview=false)=>`<h2 id="${id}">Mensaje</h2><small>De: <strong>David</strong>${preview?' · Vista previa':''}</small>`;
 const historyList=(list)=>list.length?list.map(item=>`<article class="an-record"><strong>${esc(item.title)}</strong>
-  <small>${stamp(item.createdAt)} · ${item.acceptedAt?'Aceptado el '+stamp(item.acceptedAt):'Sin aceptar'}</small>
+  <small>${stamp(item.createdAt)} · ${item.acceptedAt?'Aceptado el '+stamp(item.acceptedAt):item.seenAt?'Visto · Sin aceptar':'Sin aceptar'}</small>
   <p>${esc(item.body)}</p></article>`).join(''):'<p class="an-muted">Todavía no hay avisos para mostrar.</p>';
 function driverCard(row,simulation=false){
   return `<article class="an-sample">${row.kind==='manual'?'':'<small>'+esc(row.title)+'</small>'}<p>${esc(row.body)}</p></article>
@@ -20,38 +20,32 @@ function exampleOptions(config){
     ${config.charges.map(c=>`<option value="pending/${c.id}">${esc(c.label)} pendiente</option>
       <option value="ready/${c.id}">${esc(c.label)} con caja suficiente</option>`).join('')}
     <option value="review">Rendimiento bajo</option><option value="payment">Registrar el cobro</option>
-    <option value="close">Cierre del viernes</option><option value="limit">Último día del canon</option></optgroup>`;
+    <option value="limit">Último día del canon</option></optgroup>`;
 }
 function configMarkup(c){
-  const toggle=(id,label)=>`<label class="an-check"><input type="checkbox" name="${id}"${checked(c[id])}>${label}</label>`;
   return `<form id="anConfig">
     <h3>Gastos mensuales</h3>
-    <p class="an-muted">Estos valores en pesos son internos y solo sirven para los avisos. Los pagos registrados conservan sus importes.</p>
-    <div class="an-prices"><span>Concepto</span><span>Desde el día</span><span>Importe en $</span>
-    ${c.charges.map(g=>`<label class="an-check"><input type="checkbox" name="on-${g.id}"${checked(g.enabled)}>${esc(g.label)}</label>
-      <input required aria-label="Día de ${esc(g.label)}" type="number" min="1" max="28" inputmode="numeric" name="day-${g.id}" value="${g.day}">
+    <p class="an-muted">EXPLORA revisa los pagos y la caja de cada chofer. Solo ajustá los importes si cambian. Estos valores no modifican la liquidación.</p>
+    <div class="an-prices"><span>Concepto</span><span>Desde</span><span>Importe en $</span>
+    ${c.charges.map(g=>`<strong>${esc(g.label)}</strong><span>Día ${g.day}</span>
       <input required aria-label="Importe de ${esc(g.label)}" type="number" min="1" max="999999999" inputmode="numeric" name="amount-${g.id}" value="${g.amount}">`).join('')}</div>
-    <p class="an-muted">El aviso de vencimiento del canon aparece solo el último día del mes si sigue pendiente.</p>
-    <h3>Reglas y tono</h3>
-    ${toggle('ai','Redactar con IA cuando esté disponible')}
-    ${toggle('closing','Cierre de los viernes si la caja tiene movimientos')}
-    ${toggle('collection','Los lunes, recordar que se registra al pagar el pasajero')}
-    ${toggle('efficiency','Revisar rendimiento a partir de tres viajes')}
+    <h3>Avisos automáticos</h3>
+    <p class="an-muted">Cada chofer elige cuándo cerrar su caja. EXPLORA revisa el rendimiento a partir de tres viajes. Si se cargan varios cobros juntos, puede recordar cuándo registrarlos.</p>
     <div class="an-fields">
       <label>Rendimiento mínimo (%)<input required name="threshold" type="number" inputmode="numeric" min="1" max="99" value="${c.threshold}"></label>
-      <label>Avisos diarios de rutina<input required name="maxDaily" type="number" inputmode="numeric" min="1" max="3" value="${c.maxDaily}"></label>
       <label>Tono<select name="tone"><option value="cercano">Cercano</option><option value="directo"${c.tone==='directo'?' selected':''}>Directo</option></select></label>
     </div>
-    <p class="an-muted">El cierre, el vencimiento y los mensajes manuales tienen prioridad sobre el límite diario.</p>
-    <label class="an-check an-mode"><input type="checkbox" name="live"${checked(c.live)}>Habilitar avisos en la app de los choferes</label>
+    <p class="an-muted">Como máximo, un aviso de rutina cada 48 horas. Tus mensajes y el último día del canon, si sigue pendiente, tienen prioridad.</p>
+    <label class="an-check an-mode"><input type="checkbox" name="live"${checked(c.live)}>Avisos automáticos para choferes activos</label>
     <button class="an-main">Guardar configuración</button></form>`;
 }
 function configData(form,config){
   const data=new FormData(form),c={...config};
-  for(const k of ['live','ai','efficiency','closing','collection'])c[k]=data.has(k);
-  for(const k of ['threshold','maxDaily'])c[k]=Number(data.get(k));
+  c.live=data.has('live');
+  c.ai=true;
+  c.threshold=Number(data.get('threshold'));
   c.tone=data.get('tone');
-  c.charges=c.charges.map(g=>({...g,enabled:data.has('on-'+g.id),amount:Number(data.get('amount-'+g.id)),day:Number(data.get('day-'+g.id))}));
+  c.charges=c.charges.map(g=>({...g,amount:Number(data.get('amount-'+g.id))}));
   return c;
 }
 const sourceLabels={ai:'Redactado con IA',fixed:'Texto de vencimiento',admin:'Mensaje manual',
@@ -61,8 +55,8 @@ const sourceLabels={ai:'Redactado con IA',fixed:'Texto de vencimiento',admin:'Me
 function panelMarkup({drivers,config,manual,today}){
   const names=options(drivers);
   const feed=drivers.flatMap(d=>d.items.map(i=>({...i,driver:d.full}))).sort((a,b)=>b.createdAt-a.createdAt);
-  return `<div class="an-mode"><b>${config.live?'Envíos habilitados':'Solo vista previa'}</b>
-    <span>${config.live?'Los choferes pueden ver sus avisos al abrir la app.':'Los choferes no reciben mensajes.'}</span></div>
+  return `<div class="an-mode"><b>${config.live?'Avisos automáticos activos':'Solo vista previa'}</b>
+    <span>${config.live?'La app elige el mensaje según cada caja. No requiere aprobación.':'Los choferes no reciben mensajes.'}</span></div>
     <nav aria-label="Administrar avisos">
       <button data-tab="preview">Vista previa</button><button data-tab="manual">Escribir</button>
       <button data-tab="rules">Ajustes</button><button data-tab="log">Historial</button>
@@ -224,13 +218,15 @@ export function mountNotices({admin,active,call,ready}){
     if(!data.live){if(dialog.open)dialog.close();return;}
     const row=data.items.find(i=>i.id===data.currentId&&!i.acceptedAt);
     button.classList.toggle('an-unread',!!row);
-    if(!force&&(!row||row.id===displayed||!available()))return;
+    if(!force&&(!row||row.seenAt||row.id===displayed||!available()))return;
     if(row)displayed=row.id;
     heading.innerHTML=row?messageHeading('anTitle'):originalHeading;
     $('.an-head>span').innerHTML=row?envelope:badge;
     content.innerHTML=`${row?driverCard(row):''}
       ${force?'<h3>Historial</h3>'+historyList(data.items.filter(i=>i.acceptedAt)):''}`;
     show();
+    // Closing with × leaves the message in Avisos without another automatic pop-up.
+    if(row&&!row.seenAt)call({action:'seen',id:row.id}).catch(()=>{});
   }
   function available(){
     return current()&&document.visibilityState!=='hidden'&&navigator.onLine!==false&&ready()&&
