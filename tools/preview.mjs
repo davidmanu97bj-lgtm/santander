@@ -70,6 +70,11 @@ async function api(body,request) {
   if(action==='inspect')return {records:Object.fromEntries(db.data),uploads:[...uploads.keys()]};
   if(action==='reset'){db.data=new Map(Object.entries(structuredClone(seed)));uploads.clear();return {};}
   if(action==='call') {
+    if(body.name==='exploraNotices'){
+      return require('../functions/driver-notices.js').notices({db,request:{auth:{uid},data:body.input},
+        assertAdmin:async()=>{if(!previewAdmin)throw new Error('Solo para administración.');return uid;},
+        isEligibleDriver:(_,p)=>p.role!=='admin'&&p.active!==false});
+    }
     if(body.name==='adminDriverCashbox'){
       const {adminDriverCashbox}=require('../functions/driver-cashbox.js');
       return adminDriverCashbox({db,request:{auth:{uid,token:{}},data:body.input},expensePin,

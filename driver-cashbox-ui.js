@@ -1074,7 +1074,11 @@ export function mountDriverCashbox({root,uid,name,call,watch,maps,mountPicker,to
   bind(window,'online',renderHistory);
   startWatch();
   session.load().then(watchConfirmed);
-  return {clearRecentDestinations:internalPicker.clearRecent,dispose() {
+  return {clearRecentDestinations:internalPicker.clearRecent,
+    readyForNotice:()=>Boolean(session.state.snapshot && session.state.connected && !session.state.busy &&
+      !session.state.syncing && !session.state.pending && !session.state.queued.length && !session.state.authError &&
+      !session.state.storageError && !enteringPin && !root.hidden),
+    dispose() {
     remittance?.close();
     stopWatching?.();
     session.outbox.dispose();

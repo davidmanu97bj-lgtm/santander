@@ -51,5 +51,5 @@ export function openRentalPractice() {
       await drafts.update(box=>{box.entries=[];box.snapshot=null;box.monthly=null;});
     } finally { location.reload(); }
   };
-  navigator.serviceWorker?.register('./service-worker.js?v=20261221-iphone-caja').catch(()=>{});
+  navigator.serviceWorker?.register('./service-worker.js?v=20261222-avisos-ia').catch(()=>{});
 }

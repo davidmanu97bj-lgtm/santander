@@ -31,7 +31,7 @@
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
   <script defer src="./pwa-install.js?v=20261215-instalar"></script>
-  <link rel="modulepreload" href="./app.js?v=20261221-iphone-caja" />
+  <link rel="modulepreload" href="./app.js?v=20261222-avisos-ia" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -149,11 +149,12 @@
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261221-iphone-caja" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261222-avisos-ia" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261215-avisos" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./admin-hub.css?v=20261214-panel" />
   <link rel="stylesheet" href="./pwa-install.css?v=20261215-instalar" />
+  <link rel="stylesheet" href="./driver-notices.css?v=20261222-avisos-ia" />
 </head>
 <body>
 <style id="explora-boot-splash">#splashScreen{position:fixed;inset:0;z-index:4000;box-sizing:border-box;height:100%;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));background:var(--bg,#f3f5f7);color:var(--ink,#0e1116);font:650 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#splashScreen.hidden,#splashScreen[hidden]{display:none!important}#splashMessage{flex:none;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}</style>
@@ -243,6 +244,7 @@
         <header class="admin-workspace-heading">
           <div><span id="hubMode" class="admin-eyebrow">Administración</span><h1 id="adminWorkspaceTitle" tabindex="-1">Tu equipo</h1><p id="adminWorkspaceSubtitle"></p></div>
           <div class="ah-header-tools"><time id="hubDate"></time>
+            <button type="button" id="adminNoticeBtn" aria-haspopup="dialog" hidden>Avisos</button>
             <details id="hubAlerts"><summary aria-label="Avisos de caja" title="Avisos de caja"><span data-hub-icon="bell"></span></summary><div id="closureAlerts" hidden></div></details>
             <button id="adminLogoutBtn" type="button" class="admin-exit">Salir</button></div>
         </header>
@@ -332,6 +334,7 @@
       </defs></svg>
       <header class="cb-header">
         <img src="./assets/explora-marca-1200.webp" alt="Explora · Iguazú Viajes y Servicios" width="1942" height="809">
+        <button type="button" id="driverNoticeBtn" aria-haspopup="dialog" hidden>Avisos</button>
         <div class="cb-identity"><span class="cb-avatar"><svg aria-hidden="true"><use href="#cb-person"/></svg></span><div>
           <strong data-cb="name"></strong>
           <span data-cb="trialLabel" hidden>Prueba · Sin facturas</span>
@@ -1143,7 +1146,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261221-iphone-caja");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261222-avisos-ia");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1157,7 +1160,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261214-panel");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261221-iphone-caja");
+    import("./app.js?v=20261222-avisos-ia");
   }
 </script>
 </body>

@@ -61,6 +61,12 @@ const PAGE_SIZE = 180;
 
 const DRIVER_CASHBOX_CLOSE_PIN = defineSecret("DRIVER_CASHBOX_CLOSE_PIN");
 const DRIVER_CASHBOX_EXPENSE_PIN = defineSecret("DRIVER_CASHBOX_EXPENSE_PIN");
+const AVISOS_OPENAI = defineSecret("EXPLORA_AVISOS_OPENAI");
+exports.exploraNotices = onCall({region:"southamerica-east1",invoker:"public",memory:"512MiB",
+  timeoutSeconds:45,maxInstances:4,secrets:[AVISOS_OPENAI]},request =>
+  require("./driver-notices").notices({db,request,assertAdmin,key:AVISOS_OPENAI.value(),
+    isEligibleDriver:(id,data)=>teamRealtimeDriverIsActive(data)&&!teamRealtimeDriverIsAdmin(id,data)})
+);
 exports.driverCashbox = onCall({region:"southamerica-east1",invoker:"public",memory:"512MiB",concurrency:8,
   secrets:[DRIVER_CASHBOX_CLOSE_PIN]}, request =>
   require("./driver-cashbox").driverCashbox({db,request,businessId:PROJECT_ID,

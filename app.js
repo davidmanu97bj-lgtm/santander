@@ -15,7 +15,8 @@ import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operacione
 import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-panel";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-panel";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261214-caja";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261222-avisos-ia";
+import { mountNotices } from "./driver-notices.js?v=20261222-avisos-ia";
 import { mountDriverService } from "./driver-service.js?v=20261214-ayuda";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -131,6 +132,7 @@ navigator.serviceWorker?.addEventListener('message',event=>{
   }
 });
 let driverCashboxView = null;
+let noticeCenter=null;
 function openDriverCashbox(user, isCurrent) {
   const box = mountDriverCashbox({
     root:$("driverCashbox"), uid:user.uid, name:currentDriverName(), isCurrent, newId:randomOperationToken,
@@ -172,7 +174,7 @@ function openDriverCashbox(user, isCurrent) {
     },()=>{}),
     receive:service.setVehicle
   });
-  return {dispose() { stopCar();cacheCar(user.uid,null);service.dispose();box.dispose(); }};
+  return {readyForNotice:box.readyForNotice,dispose() { stopCar();cacheCar(user.uid,null);service.dispose();box.dispose(); }};
 }
 let uberFleetWorkspace = null;
 let adminUberLiquidationWorkspace = null;
@@ -1097,7 +1099,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261221-iphone-caja")
+    navigator.serviceWorker.register("./service-worker.js?v=20261222-avisos-ia")
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();
@@ -4610,6 +4612,8 @@ $("adminManageClosuresBtn")?.addEventListener("click", () => {
 });
 
 onAuthStateChanged(auth, async user => {
+  noticeCenter?.dispose();
+  noticeCenter=null;
   driverCashboxView?.dispose();
   driverCashboxView = null;
   tripCalendar.reset();
@@ -4712,6 +4716,14 @@ onAuthStateChanged(auth, async user => {
   if (isAdminProfile()) renderAdminDashboardUpdates();
   else driverCashboxView = openDriverCashbox(user, isCurrent);
   await finishSplash("app");
+  if (isCurrent()) {
+    const admin=isAdminProfile();
+    const callNotices=httpsCallable(functions,'exploraNotices',{timeout:42000});
+    noticeCenter=mountNotices({
+      admin,active:isCurrent,ready:()=>driverCashboxView?.readyForNotice?.(),
+      call:async input=>(await callNotices(input)).data
+    });
+  }
   if (isCurrent() && isAdminProfile() && !dashboardLoad?.compact) {
     if ($("teamRealtimeList")) subscribeTeamRealtimeDashboard();
     if (typeof ensureOpsSalidasBoard === "function") ensureOpsSalidasBoard()?.start();

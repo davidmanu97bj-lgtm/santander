@@ -1,0 +1,74 @@
+/* Independent of the owner's push / cashbox controls and the cash entry dialogs. */
+#adminHub #adminNoticeBtn,#driverCashbox #driverNoticeBtn {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;gap:6px;
+  min-height:40px;min-width:56px;width:auto;padding:8px 13px;border:1px solid #b8d5c8;
+  border-radius:13px;background:#ecf6f0;color:#145543;line-height:1.15;
+  font-family:inherit;font-weight:680;font-size:13px;cursor:pointer;box-shadow:0 2px 5px #11443108
+}
+#adminHub #adminNoticeBtn[hidden],#driverCashbox #driverNoticeBtn[hidden],.an-dialog [hidden]{display:none!important}
+#driverCashbox #driverNoticeBtn.an-unread:after{content:'';height:7px;width:7px;border-radius:100%;background:#068761}
+.an-dialog,.an-dialog *{box-sizing:border-box}
+dialog.an-dialog{
+  --an-ink:#112f2b;--an-gray:#506862;--an-line:#d7e5df;--an-green:#096549;
+  color:var(--an-ink);background:white;width:min(428px,calc(100vw - 24px));max-width:none;
+  max-height:min(88dvh,800px);padding:0;border:0;border-radius:24px;margin:auto;
+  box-shadow:0 28px 76px #061f2759;color-scheme:light;overflow:hidden;
+  font:500 14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-align:left
+}
+dialog.an-dialog[open]{display:flex;flex-direction:column}
+dialog.an-dialog.an-admin{width:min(720px,calc(100vw - 26px))}
+.an-dialog::backdrop{background:#112d2a80;backdrop-filter:blur(4px)}
+body:has(.an-dialog[open]){overflow:hidden}
+.an-dialog #anScroll{overflow:auto;overscroll-behavior:contain;padding:20px 26px 26px}
+.an-dialog .an-head{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--an-line);padding:19px 26px}
+.an-dialog .an-head>span{flex:none;display:grid;place-items:center;background:#e0f2e9;border-radius:15px;width:46px;height:46px;color:var(--an-green)}
+.an-dialog svg{width:25px;height:25px}
+.an-dialog h2,.an-dialog h3,.an-dialog p{color:inherit;letter-spacing:normal;padding:0;margin:0}
+.an-dialog h2{font-size:22px;letter-spacing:-.6px;line-height:1.25}
+.an-dialog h3{font-size:16px;margin:18px 0 5px}
+.an-dialog small{display:block;font-size:12px;line-height:1.5;color:var(--an-gray);font-weight:540}
+.an-dialog button{width:auto;border:0;border-radius:12px;background:#e9f3ed;color:var(--an-ink);margin:0;padding:10px 14px;box-shadow:none;cursor:pointer;min-height:42px;letter-spacing:0;font:inherit;font-weight:650}
+.an-dialog button:disabled{cursor:not-allowed;opacity:.5}
+.an-dialog button:focus-visible,.an-dialog :is(input,textarea,select):focus-visible{outline:3px solid #34876955;outline-offset:2px}
+.an-dialog #anClose{margin-left:auto;flex:none;min-width:40px;background:#f3f6f4;font-size:24px;line-height:1;padding:5px}
+.an-dialog .an-mode{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;padding:12px 14px;background:#eff7f2;color:#165844;border-radius:13px;font-size:13px}
+.an-dialog nav{display:flex;background:#f1f5f3;padding:4px;border-radius:14px;margin:16px 0 18px;gap:2px}
+.an-dialog nav button{flex:1;min-width:0;padding:8px 4px;min-height:37px;background:none;border-radius:10px;font-size:13px;color:var(--an-gray)}
+.an-dialog nav button[aria-pressed=true]{background:white;box-shadow:0 2px 5px #112d2a17;color:var(--an-green)}
+.an-dialog form,.an-dialog section{display:block;margin:0;padding:0;border:none;background:none;box-shadow:none}
+.an-dialog label{display:grid;gap:6px;color:var(--an-gray);font:620 13px/1.4 Inter,system-ui,sans-serif;margin:10px 0;min-width:0}
+.an-dialog .an-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:4px 12px}
+.an-dialog .an-fields label{margin:1px 0 5px}
+.an-dialog :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;min-width:0;min-height:43px;margin:0;padding:9px 10px;color:var(--an-ink);background:#fff;box-shadow:none;font-weight:510;line-height:1.35;font-family:inherit;font-size:15px;border:1px solid #c6d8ce;border-radius:11px}
+.an-dialog .an-check{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:550;color:var(--an-ink)}
+.an-dialog .an-check input{appearance:auto;width:18px;height:18px;min-height:0;margin:0;flex:none;accent-color:var(--an-green)}
+.an-dialog .an-prices{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:8px 12px;align-items:center;margin:16px 0}
+.an-dialog .an-prices span{font-size:12px;font-weight:680;color:var(--an-gray)}
+.an-dialog .an-line{display:flex;align-items:center;gap:12px;justify-content:space-between;border-bottom:1px solid var(--an-line);background:transparent;border-radius:0;font-weight:530;width:100%;text-align:left;padding:14px 2px}
+.an-dialog .an-line span{color:var(--an-green);font-size:13px;text-align:right}
+.an-dialog .an-line:hover{background:#f4f9f6}
+.an-dialog button.an-main{margin-top:12px;background:var(--an-green);color:#fff;padding:12px 18px;width:100%;min-height:46px}
+.an-dialog button.an-main:hover{background:#074d38}
+.an-dialog .an-muted{font-size:13px;line-height:1.5;color:var(--an-gray);margin:6px 0 10px}
+.an-dialog :is(.an-record,.an-sample){background:#f6f9f7;overflow-wrap:anywhere;border:1px solid var(--an-line);border-radius:16px;padding:14px 17px;margin-top:12px}
+.an-dialog .an-sample{background:#f0f8f4;border-color:#c9e4d7}
+.an-dialog:not(.an-admin) .an-sample{margin-top:0}
+.an-dialog .an-sample p{font-size:17px;line-height:1.5;margin:8px 0;white-space:pre-line}
+.an-dialog .an-record p{margin:7px 0;white-space:pre-line}
+.an-dialog #anStatus:not(:empty){margin-top:12px;color:var(--an-green);font-weight:600}
+.an-dialog #anStatus.an-error:not(:empty){color:#9a3926}
+.an-dialog[aria-busy=true] #anContent{opacity:.68}
+@media(max-width:590px){
+  #adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading{flex-wrap:wrap;gap:8px}
+  #adminHub #adminNoticeBtn,#driverCashbox #driverNoticeBtn{padding:7px 9px;font-size:12px}
+  #driverCashbox .cb-header:has(#driverNoticeBtn:not([hidden])) img{max-width:29%}
+  .an-dialog .an-head{padding:15px 16px;gap:9px}
+  .an-dialog .an-head>span{width:36px;height:36px;border-radius:11px}
+  .an-dialog h2{font-size:18px}
+  .an-dialog #anScroll{padding:14px 15px 20px}
+  .an-dialog .an-prices{gap:6px;grid-template-columns:minmax(94px,1.25fr) minmax(52px,.7fr) minmax(82px,1fr)}
+  .an-dialog .an-prices .an-check{font-size:12px;gap:5px}
+  .an-dialog .an-prices input[type=number]{padding:7px}
+  .an-dialog nav button{font-size:12px;line-height:1.15}
+  .an-dialog :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+}

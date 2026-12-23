@@ -1,0 +1,130 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {initial,settings,calendar,choose,usable,manualText,localText}=require('../notice-policy');
+const {notices}=require('../driver-notices');
+const {writeNotice,acceptable,requestBody}=require('../notice-writer');
+const {MemoryStore}=require('../../tools/preview/memory-store.mjs');
+const at=d=>Date.parse(d+'T15:00:00Z');
+const driver={uid:'driver',authUid:'driver',displayName:'valeria Gómez'};
+const box={driverUid:driver.uid,driverProfileId:'d',cycleId:'cycle',revenueCents:9500000,expensesCents:0,revision:5,serviceCount:5};
+const full={seguro_auto:1,licencia:1,patente:1,canon:1};
+function make(extra={}){
+  const db=new MemoryStore({'choferes/d':driver,'choferes/n':{uid:'second',nombre:'Javier'},
+    'choferes/retired':{active:false,nombre:'Old'},'choferes/owner':{role:'admin',nombre:'Admin'},
+    'driver_cashboxes/driver':box,...extra});
+  const invoke=(uid,data,props={})=>notices({db,request:{auth:{uid},data},now:at('2026-12-02'),
+    assertAdmin:async r=>{if(r.auth.uid!=='owner')throw Error('No autorizado');return uid;},
+    isEligibleDriver:(id,p)=>p.active!==false&&p.role!=='admin',...props});
+  const admin=(data,p)=>invoke('owner',data,p);
+  const inbox=(props)=>invoke('driver',{action:'inbox'},props);
+  const enable=()=>admin({action:'save',config:{...initial,live:true},version:0,confirmLive:true});
+  return {db,admin,inbox,enable,invoke};
+}
+test('días de Argentina, mes corto, año bisiesto y día final sin fechas fijas',()=>{
+  assert.equal(calendar(Date.parse('2028-03-01T02:59:59Z')).date,'2028-02-29');
+  assert.equal(calendar(Date.parse('2028-03-01T03:00:00Z')).last,false);
+  for(const date of ['2027-02-28','2028-02-29','2026-04-30','2026-12-31']){
+    assert.equal(choose({now:at(date),config:initial,name:'Vale'}).kind,'limit');
+    assert.notEqual(choose({now:at(date)-86400000,config:initial,name:'Vale'})?.kind,'limit');
+    assert.equal(choose({now:at(date),config:initial,paid:full,name:'Vale'}),null);
+  }
+});
+test('pendientes y disponible neto del chofer. Un mismo saldo no cubre varios conceptos',()=>{
+  const run=(date,paid={},options={})=>choose({now:at(date),config:initial,name:'V',paid,box,...options});
+  assert.equal(usable({...box,driverRevenueCents:8000000,driverExpensesCents:1000000,remittedCents:2500000}),4500000);
+  assert.equal(run('2026-12-01'),null);
+  assert.equal(run('2026-12-02').kind,'ready');
+  assert.equal(run('2026-12-02',{}, {box:{...box,driverRevenueCents:4500000}}).kind,'pending');
+  assert.equal(run('2026-12-08',{seguro_auto:1}).charge,'licencia');
+  assert.equal(run('2026-12-15',{seguro_auto:1,licencia:1}).charge,'patente');
+  assert.equal(run('2026-12-24',{...full,canon:0}).charge,'canon');
+  const next=run('2026-12-08',{}, {history:[{id:'ready-seguro_auto-2026-12',acceptedAt:1}]});
+  assert.equal(next.charge,'licencia');assert.equal(next.kind,'pending');
+  assert.equal(run('2026-12-04').kind,'close');
+  assert.equal(run('2026-12-04',full,{box:{}}),null);
+  assert.equal(run('2026-12-07',full).kind,'payment');
+  assert.equal(settings({...initial,threshold:101}),null);
+});
+test('un recordatorio anterior sin aceptar no tapa gastos nuevos ni usa dos veces el saldo',()=>{
+  const args={config:initial,box,name:'Vale',history:[{id:'ready-seguro_auto-2026-12',date:'2026-12-02',acceptedAt:0}]};
+  const license=choose({...args,now:at('2026-12-08')});
+  assert.equal(license.charge,'licencia');
+  assert.equal(license.kind,'pending');
+  assert.equal(choose({...args,now:at('2026-12-09')}).charge,'licencia');
+  assert.equal(choose({...args,now:at('2026-12-24')}).charge,'canon');
+});
+test('se revisa solo el ciclo vigente con tres viajes y gastos comprobados',()=>{
+  const args={now:at('2026-12-02'),config:initial,paid:full,name:'Vale',box:{...box,expensesCents:6000000}};
+  const item={cycleId:'cycle',action:'expense',category:'combustible',amountCents:6000000};
+  assert.equal(choose({...args,expenses:[item]}).kind,'review');
+  assert.equal(choose({...args,expenses:[item],box:{...args.box,serviceCount:2}}),null);
+  for(const change of [{category:'patente'},{cycleId:'old'},{amountCents:5000000}]){
+    assert.equal(choose({...args,expenses:[{...item,...change}]}),null);
+  }
+});
+test('vista previa predeterminada, acceso de administrador y protección de datos',async()=>{
+  const {db,admin,inbox,invoke}=make();
+  assert.deepEqual(await inbox(),{live:false,items:[]});
+  for(const action of ['panel','save','publish','preview','withdraw'])await assert.rejects(invoke('driver',{action}),/No autorizado/);
+  const panel=await admin({action:'panel'});
+  assert.equal(panel.drivers.length,2);
+  assert.equal(panel.config.live,false);
+  assert.equal(panel.drivers.find(d=>d.id==='d').next,'Seguro del auto');
+  const sample=await admin({action:'preview',driver:'d',kind:'auto'});
+  assert.match(sample.item.body,/Valeria/);
+  assert.doesNotMatch(sample.item.body,/[%$\d]/);
+  assert.equal(db.data.has('explora_notice_boxes/driver'),false);
+  await assert.rejects(admin({action:'publish',target:'all',body:'Hola',version:0}),/vista previa/);
+  await assert.rejects(admin({action:'save',config:{...initial,live:true},version:0}),/datos/);
+});
+test('evita duplicados, respeta la aceptación y descarta avisos de gastos pagados',async()=>{
+  const {admin,db,invoke,enable,inbox}=make();
+  await enable();
+  const [a,b]=await Promise.all([inbox(),inbox()]);
+  const current=(a.items[0]||b.items[0]);
+  assert.ok(current.body.includes('Valeria'));
+  assert.ok(!JSON.stringify(current).includes('9500000'));
+  assert.equal((await inbox()).items.length,1);
+  await assert.rejects(invoke('second',{action:'accept',id:current.id}),/No se encontró/);
+  await invoke('driver',{action:'accept',id:current.id});
+  assert.equal((await inbox()).currentId,'');
+  assert.ok((await admin({action:'panel'})).drivers.find(d=>d.id==='d').items[0].acceptedAt);
+  const next=await inbox({now:at('2027-01-02')});assert.ok(next.currentId);
+  db.data.set('driver_cashboxes/driver',{...box,expenseMonth:'2027-01',monthlyExpenses:{seguro_auto:100}});
+  assert.equal((await inbox({now:at('2027-01-02')})).currentId,'');
+});
+test('una caja modificada durante la generación nunca muestra la recomendación anterior',async()=>{
+  const {enable,inbox,db}=make();await enable();
+  const reply=await inbox({writer:async props=>{
+    db.data.set('driver_cashboxes/driver',{...box,revision:6,revenueCents:0});
+    return writeNotice(props);
+  }});
+  assert.ok(reply.retry);assert.deepEqual(reply.items,[]);
+  assert.equal((await inbox()).items[0].kind,'pending');
+});
+test('mensajes manuales personalizados, alcance, vigencia, control de versión y retiro',async()=>{
+  const {enable,admin,inbox,invoke}=make();await enable();
+  assert.equal(manualText('Monto $100'), '');assert.equal(manualText('caja al 25%'),'');
+  const m={action:'publish',version:1,body:'Hoy revisá la caja, {nombre}.',target:'d',start:'2026-12-02',end:'2026-12-02'};
+  const saved=await admin(m);
+  assert.equal((await inbox()).items[0].body,'Hoy revisá la caja, Valeria.');
+  assert.notEqual((await invoke('second',{action:'inbox'})).items[0].kind,'manual');
+  await assert.rejects(admin(m),/cambió/);
+  await admin({action:'withdraw',version:saved.version,id:saved.manual[0].id});
+  assert.notEqual((await inbox()).items[0].kind,'manual');
+});
+test('la IA recibe solo la situación y se descartan montos, textos repetidos o instrucciones de registrar al subir',async()=>{
+  const e={kind:'payment',title:'Registrar el cobro'};
+  const text='{nombre}, registrá el cobro apenas te paga el pasajero así no se te junta.';
+  const payload=requestBody({...e,uid:driver.uid,amount:123456,name:'Valeria'},'cercano',[{kind:'manual',body:'Privado',template:'Privado'}]);
+  assert.doesNotMatch(JSON.stringify(payload),/Valeria|123456|Privado/);
+  for(const bad of [text+' $50',text+' 5%',text+' al subir',text.replace('{nombre}','Javi')])assert.equal(acceptable(bad,e,[]),false);
+  assert.equal(acceptable(text,e,[{template:text}]),false);
+  const model=async()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})});
+  const args={event:e,config:initial,key:'test'};
+  assert.equal((await writeNotice({...args,request:model})).source,'ai');
+  const quota=await writeNotice({...args,request:async()=>({ok:false,json:async()=>({error:{code:'credit_balance_exhausted'}})})});
+  assert.equal(quota.reason,'quota');
+  assert.notEqual(localText(e,[{kind:'payment',charge:'',template:quota.template}]),quota.template);
+});

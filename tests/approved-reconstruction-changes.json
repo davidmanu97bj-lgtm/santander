@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "7440a49c4498be0153bae1a779ce826acdf8f9cad8142cbaa7dc62ed17f403b4",
-      "reason": "Los avisos de servicio y gasto indican el nombre, el tipo de movimiento y el importe con signo. Se renueva la caché de la aplicación instalada."
+      "hash": "42ec636e8795ec4bdaa6c105b5e76bfe979cc956088817b704002037ce847577",
+      "reason": "Se actualiza la versión de caché para que las instalaciones carguen los avisos de la app y se conservan los avisos del titular."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",
@@ -254,8 +254,8 @@
       "reason": "Pedido del usuario 07/10/2026: canon y patente mensuales con reparto seleccionable 50/50 o 100% chofer. Agrega canon_compartido y patente_chofer sin modificar IDs ni porcentajes históricos; pruebas de ledger/cierre y permisos."
     },
     "functions/index.js": {
-      "hash": "f452cbdaffd218519def65c9e2bc0c46d00a345c67eed3f339bc5e38f97c92ad",
-      "reason": "El titular pidió recibir únicamente nuevos servicios y gastos en su iPhone. Se mantiene la ruta de cierre sin envío, igual que la corrección de comprobantes. Telegram permanece desactivado."
+      "hash": "9db5361d0df8de75ae0eadb56ed4894947d562ac716fa08b95aa758abf25ab6d",
+      "reason": "Se agrega el servicio de avisos con acceso propio a la IA y vista previa inicial. Se mantienen intactas las notificaciones del titular."
     },
     "functions/telegram-billing-balance.js": {
       "hash": "8178727de6b83874c8c505492d807ba3019e28986587bdc3ce15d1ebc1e03e1f",
