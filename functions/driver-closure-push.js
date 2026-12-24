@@ -75,8 +75,10 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
   const {action,subscription:data,endpoint:address,deviceType} = request.data || {};
   const ref = root(db);
   if (action === 'key') return {publicKey:await publicKey(ref,db)};
-  if (!['subscribe','unsubscribe','test'].includes(action)) invalid();
-  const adding = action === 'subscribe';
+  if (!['subscribe','replace','unsubscribe','test'].includes(action)) invalid();
+  const replacing = action === 'replace';
+  if (replacing && deviceType !== 'mobile') invalid();
+  const adding = action === 'subscribe' || replacing;
   const url = adding ? subscription(data).url : endpoint(address);
   const sub = ref.collection('subscriptions').doc(hash(url.href));
   if (action === 'test') {
@@ -92,11 +94,16 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
       if (!(await tx.get(ref)).exists) throw new HttpsError('failed-precondition','Volvé a activar los avisos.');
       if (deviceType === 'mobile') {
         requireIPhone(request,url);
-        // Opening the admin panel on a second phone must not take over or
-        // duplicate the first phone's alerts. Unsubscribe there before switching.
+        // Opening a second installation cannot switch phones. Bind an explicit
+        // transfer to the exact previous registration and the proposed one.
         const devices = await tx.get(ref.collection('subscriptions').where('uid','==',uid));
-        if (devices.docs.some(doc => doc.id !== sub.id && appleMobile(doc.data()))) {
-          throw new HttpsError('already-exists','Ya hay otro iPhone con avisos activos.');
+        const others = devices.docs.filter(doc => doc.id !== sub.id && appleMobile(doc.data()));
+        if (others.length) {
+          const conflict = hash(JSON.stringify([uid,sub.id,others.map(doc=>[doc.id,doc.data().revision]).sort()]));
+          if (!replacing || request.data.conflict !== conflict) {
+            throw new HttpsError('already-exists','Ya hay otro registro de iPhone activo.',{conflict});
+          }
+          for (const old of others) tx.delete(old.ref);
         }
       }
       const keys = {p256dh:data.keys.p256dh,auth:data.keys.auth};

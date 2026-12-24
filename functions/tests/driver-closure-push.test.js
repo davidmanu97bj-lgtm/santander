@@ -102,6 +102,39 @@ test('la cuenta de prueba real mantiene una notificación cifrada del cierre al 
   assert.equal(payload.remitted,150000);
 });
 
+test('el titular puede reemplazar el iPhone anterior solo tras reconocer el conflicto y confirmar el destino',async t=>{
+  const {key,add,call,data,db,ownerUids}=memory();
+  const first=browser(),second=browser(apple+'-2'),third=browser(apple+'-3');
+  await key();
+  await add(first);
+  const current=()=>[...data.entries()].filter(([path])=>path.includes('/subscriptions/')).map(([,v])=>v.endpoint);
+  const conflictFor=async phone=>{
+    let conflict;
+    await assert.rejects(add(phone),error=>{
+      conflict=error.details?.conflict;
+      return error.code==='already-exists' && /^[\w-]{43}$/.test(conflict);
+    });
+    return conflict;
+  };
+  const conflict=await conflictFor(second),stale=await conflictFor(third);
+  const replace={action:'replace',deviceType:'mobile',subscription:second.subscription,conflict};
+  await assert.rejects(call({...replace,deviceType:'desktop'}),{code:'invalid-argument'});
+  await assert.rejects(call({...replace,conflict:undefined}),{code:'already-exists'});
+  await assert.rejects(call({...replace,subscription:third.subscription}),{code:'already-exists'});
+  await assert.rejects(call(replace,'owner',undefined,'Android'),{code:'failed-precondition'});
+  assert.deepEqual(current(),[apple]);
+  assert.deepEqual(await call(replace),{subscribed:true});
+  assert.deepEqual(await add(second),{subscribed:true});
+  await assert.rejects(call({...replace,conflict:stale,subscription:third.subscription}),{code:'already-exists'});
+  await assert.rejects(add(first),{code:'already-exists'});
+  assert.deepEqual(current(),[second.subscription.endpoint]);
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  const row={action:'service',driverUid:'chofer',settlementModel:'driver_net_half_v1',
+    amountCents:3000000,paymentId:'cashbox_ride',createdAtMs:Date.now()};
+  await notifyMovement({db,ownerUids,event:{params:{docId:'ride'},data:{data:()=>row}}});
+  assert.deepEqual(send.mock.calls.map(c=>c.arguments[0]),[second.subscription.endpoint]);
+});
+
 test('la prueba manual usa solo el iPhone registrado y no genera movimientos ni entregas de caja',async t=>{
   const {key,add,call,data}=memory(),device=browser();
   const request={action:'test',endpoint:apple,body:'Privado',amount:5000};
@@ -139,7 +172,7 @@ test('la prueba distingue un registro vencido de un fallo transitorio de Apple',
 test('solo el titular administrador puede acceder a la clave pública, activar o desactivar',async()=>{
   const {call,add,key,data} = memory();
   const device = browser();
-  for (const action of ['key','subscribe','unsubscribe','test']) {
+  for (const action of ['key','subscribe','replace','unsubscribe','test']) {
     await assert.rejects(call({action},'driver'),{code:'permission-denied'});
     await assert.rejects(call({action},'owner',async()=>{throw new Error('NO_ADMIN');}),/NO_ADMIN/);
   }

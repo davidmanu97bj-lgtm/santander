@@ -97,7 +97,7 @@ const periodClose = mountPeriodClose({
 const AUTH_READY_TIMEOUT_MS = 2500;
 
 const $ = id => document.getElementById(id);
-const workerURL = new URL("./service-worker.js?v=20261224-avisos-iphone",import.meta.url).href;
+const workerURL = new URL("./service-worker.js?v=20261224-vincular-iphone",import.meta.url).href;
 let adminWorkspace = null;
 let alertsView,alertsRequest,closureTarget=location.hash.match(/^#cierre=([\da-f-]{36})$/i)?.[1];
 function showAdminClosures(){
@@ -106,7 +106,7 @@ function showAdminClosures(){
   if(!alertsView){
     if(!alertsRequest) {
       const current=()=>user===auth.currentUser && isAdminProfile();
-      const request=import('./closure-alerts.js?v=20261224-avisos-iphone');
+      const request=import('./closure-alerts.js?v=20261224-vincular-iphone');
       alertsRequest=request;
       request.then(({createClosureAlerts})=>{
         if(alertsRequest!==request || !current())return;

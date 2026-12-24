@@ -65,11 +65,12 @@ test('La campana solo activa servicios y gastos en el iPhone y permite quitar re
   provide('navigator',browser);
   provide('Notification',notification);
   provide('window',{matchMedia:()=>({matches:true}),PushManager:{},Notification:notification});
-  const mount=async()=>{
+  const mount=async(conflict=false)=>{
     const button={setAttribute(){}},note={},probe={};
     const root={querySelector:key=>key==='small'?note:key==='button'?button:key==='.ca-test'?probe:{},replaceChildren(){}};
     const alerts=createClosureAlerts({root,active:()=>true,workerURL:workerUrl,call:async input=>{
       calls.push(input);
+      if(conflict && input.action==='subscribe')throw {code:'functions/already-exists',details:{conflict:'id-anterior'}};
       if(input.action==='key')return {publicKey:'AQID'};
       if(input.action==='test')return {status:probe.result||'accepted'};
     }});
@@ -132,6 +133,20 @@ test('La campana solo activa servicios y gastos en el iPhone y permite quitar re
   await newPhone.button.onclick();
   assert.deepEqual(calls,['permission',{action:'key'},{action:'subscribe',deviceType:'mobile',subscription:{endpoint:'test'}}]);
   newPhone.alerts.dispose();
+  calls.length=0;
+  previous=subscription;
+  const reinstall=await mount(true);
+  assert.equal(reinstall.button.textContent,'Usar este iPhone');
+  assert.equal(reinstall.probe.hidden,true);
+  window.confirm=()=>false;
+  await reinstall.button.onclick();
+  assert.deepEqual(calls.map(x=>x.action),['subscribe']);
+  window.confirm=()=>true;
+  await reinstall.button.onclick();
+  assert.deepEqual(calls.at(-1),{action:'replace',deviceType:'mobile',subscription:{endpoint:'test'},conflict:'id-anterior'});
+  assert.equal(reinstall.probe.hidden,false);
+  assert.equal(reinstall.button.textContent,'Desactivar avisos');
+  reinstall.alerts.dispose();
 });
 
 test('El auto se identifica por asignación o perfil, sin compartir la patente con otros choferes',()=>{

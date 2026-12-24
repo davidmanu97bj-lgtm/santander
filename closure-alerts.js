@@ -35,22 +35,30 @@ export function createClosureAlerts({root,call,open,active,workerURL}) {
   const events='nuevos servicios y gastos';
   const settings='En Ajustes → Notificaciones → EXPLORA, activá Permitir notificaciones. Después volvé a abrir la app.';
   const registrationError=error=>error?.code?.endsWith('already-exists')
-    ?'Ya hay otro iPhone activo. Desactivá los avisos en ese iPhone antes de cambiar.'
+    ?'Hay un registro anterior. Para recibir avisos solo acá, tocá Usar este iPhone y confirmá el cambio.'
     :'No se pudo actualizar el aviso. Verificá la conexión y el permiso de notificaciones.';
-  let subscription,registration,stopped=false,rows=[],target='',busy=false;
+  let subscription,registration,transfer,stopped=false,rows=[],target='',busy=false;
   const current=()=>!stopped && active();
   function label() {
     testButton.hidden=!iphone || !subscription;
     testButton.disabled=busy;
     button.hidden=!iphone && !subscription;
     button.textContent=subscription?(iphone?'Desactivar avisos':'Quitar registro'):
-      registration?'Activar avisos':'Reintentar';
+      transfer?'Usar este iPhone':registration?'Activar avisos':'Reintentar';
     button.disabled=busy;
     button.setAttribute('aria-pressed',String(Boolean(subscription)));
   }
-  async function register(sub) {
-    await call({action:'subscribe',deviceType:'mobile',subscription:sub.toJSON()});
+  async function register(sub,conflict) {
+    try {
+      await call({...(conflict?{action:'replace',conflict}:{action:'subscribe'}),deviceType:'mobile',subscription:sub.toJSON()});
+    }catch(error){
+      if(error?.code?.endsWith('already-exists') && error.details?.conflict){
+        transfer={endpoint:sub.endpoint,conflict:error.details.conflict};
+      }
+      throw error;
+    }
     if(!current())return;
+    transfer=null;
     subscription=sub;
     note.textContent='Vas a recibir avisos de '+events+' solo en este iPhone.';
   }
@@ -93,6 +101,15 @@ export function createClosureAlerts({root,call,open,active,workerURL}) {
         await subscription.unsubscribe();
         subscription=null;
         note.textContent=iphone?'Avisos desactivados en este iPhone.':phoneHint;
+      }else if(transfer){
+        if(Notification.permission!=='granted'){note.textContent=settings;return;}
+        if(!window.confirm('¿Querés recibir avisos solo en este iPhone? El registro anterior dejará de recibirlos.'))return;
+        const sub=await registration.pushManager.getSubscription();
+        if(!current())return;
+        if(sub?.endpoint!==transfer.endpoint){
+          transfer=null;
+          await setup();
+        }else await register(sub,transfer.conflict);
       }else{
         const permission=await Notification.requestPermission();
         if(permission!=='granted'){
