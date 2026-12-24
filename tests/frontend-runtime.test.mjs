@@ -17,7 +17,9 @@ test('la entrada actual carga app.js, estilos, manifest y registra su service wo
   const release = html.match(/href="\.\/driver-remittance\.css\?v=([\w-]+)"/)?.[1];
   assert.ok(release, 'La rendición necesita una versión para actualizar la copia sin conexión');
   const worker = './service-worker.js?v=' + release;
-  assert.ok(app.includes('serviceWorker.register("' + worker + '")'));
+  assert.ok(app.includes('const workerURL = new URL("' + worker + '",import.meta.url).href'));
+  assert.ok(app.includes('serviceWorker.register(workerURL)'));
+  assert.match(app,/createClosureAlerts\(\{[^}]*\bworkerURL\s*,/);
   assert.ok(practice.includes("serviceWorker?.register('" + worker + "')"));
 });
 
@@ -201,6 +203,18 @@ test('una alerta no expone información bancaria y abre el cierre correcto en EX
   sw.listeners.notificationclick({notification:{close(){},data:display.options.data},waitUntil});
   await wait;
   assert.equal(launch,sw.scope+'index.html#cierre='+cycleId);
+});
+
+test('la prueba del iPhone se distingue de un movimiento y descarta cualquier dato adicional',async()=>{
+  const sw=shell(),notices=[];
+  sw.self.registration.showNotification=async(title,options)=>{notices.push({title,...options});};
+  await new Promise((resolve,reject)=>sw.listeners.push({
+    data:{json:()=>({kind:'test',driverName:'Privado',amount:15000})},waitUntil:p=>p.then(resolve,reject)
+  }));
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].title,'EXPLORA · Aviso de prueba');
+  assert.equal(notices[0].data,undefined);
+  assert.doesNotMatch(JSON.stringify(notices),/Privado|15000|caja|gasto|servicio/i);
 });
 
 test('servicios y gastos muestran montos con signo, no se pisan y no abren una rendición',async()=>{

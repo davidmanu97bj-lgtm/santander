@@ -62,6 +62,12 @@ async function publicKey(ref,db) {
 const appleMobile = data => data?.deviceType === 'mobile' &&
   /^https:\/\/(?:[a-z0-9-]+\.)+push\.apple\.com\//.test(data.endpoint);
 
+function requireIPhone(request,url) {
+  if (!appleMobile({deviceType:'mobile',endpoint:url.href}) || !/\biPhone\b/i.test(request.rawRequest?.headers?.['user-agent'] || '')) {
+    throw new HttpsError('failed-precondition','Activá los avisos desde tu iPhone.');
+  }
+}
+
 async function closureAlerts({db,request,assertAdmin,ownerUids}) {
   await assertAdmin(request);
   const uid = request.auth?.uid;
@@ -69,10 +75,14 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
   const {action,subscription:data,endpoint:address,deviceType} = request.data || {};
   const ref = root(db);
   if (action === 'key') return {publicKey:await publicKey(ref,db)};
-  if (action !== 'subscribe' && action !== 'unsubscribe') invalid();
+  if (!['subscribe','unsubscribe','test'].includes(action)) invalid();
   const adding = action === 'subscribe';
   const url = adding ? subscription(data).url : endpoint(address);
   const sub = ref.collection('subscriptions').doc(hash(url.href));
+  if (action === 'test') {
+    requireIPhone(request,url);
+    return testAlert({db,ref,sub,uid,url});
+  }
   return db.runTransaction(async tx => {
     const snap = await tx.get(sub);
     const prior = snap.data();
@@ -81,9 +91,7 @@ async function closureAlerts({db,request,assertAdmin,ownerUids}) {
       if (deviceType != null && !['mobile','desktop'].includes(deviceType)) invalid();
       if (!(await tx.get(ref)).exists) throw new HttpsError('failed-precondition','Volvé a activar los avisos.');
       if (deviceType === 'mobile') {
-        if (!appleMobile({deviceType,endpoint:url.href}) || !/\biPhone\b/i.test(request.rawRequest?.headers?.['user-agent'] || '')) {
-          throw new HttpsError('failed-precondition','Activá los avisos desde tu iPhone.');
-        }
+        requireIPhone(request,url);
         // Opening the admin panel on a second phone must not take over or
         // duplicate the first phone's alerts. Unsubscribe there before switching.
         const devices = await tx.get(ref.collection('subscriptions').where('uid','==',uid));
@@ -151,6 +159,37 @@ async function sendPush({url,ua,auth},header,payload,topic,ttl) {
   });
   await result.body?.cancel().catch(()=>{});
   return result.status;
+}
+
+// A manual test uses the already registered device and the production transport.
+// Never accept caller-supplied text, keys or a different destination for a test.
+async function testAlert({db,ref,sub,uid,url}) {
+  const claim = await db.runTransaction(async tx => {
+    const device = (await tx.get(sub)).data();
+    if (!device) return null;
+    if (device.uid !== uid || !appleMobile(device) || device.endpoint !== url.href) {
+      throw new HttpsError('permission-denied','Solo podés probar tu iPhone registrado.');
+    }
+    const now = Date.now();
+    if (device.lastTestAtMs > now-60000) throw new HttpsError('resource-exhausted','Esperá un minuto.');
+    const target = subscription(device);
+    const vapid = (await tx.get(ref)).data();
+    const header = await cachedAuthorization(db,tx,vapid,target.url.origin);
+    tx.set(sub,{...device,lastTestAtMs:now});
+    return {target,header,revision:device.revision};
+  });
+  if (!claim) return {status:'gone'};
+  let code;
+  try { code = await sendPush(claim.target,claim.header,{kind:'test'},'explora-test',60); }
+  catch { return {status:'failed'}; }
+  if (code===404 || code===410) {
+    await db.runTransaction(async tx => {
+      const current = (await tx.get(sub)).data();
+      if (current && current.revision === claim.revision) tx.delete(sub);
+    });
+    return {status:'gone'};
+  }
+  return {status:code>=200 && code<300 ? 'accepted' : 'failed'};
 }
 
 // Retry only unfinished devices. A provider may accept a request just before

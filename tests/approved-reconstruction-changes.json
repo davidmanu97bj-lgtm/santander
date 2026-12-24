@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "d494fd8750d8f83123a788dd50bf2c2f7be49b8f594da269f88589d3df8d0b7f",
-      "reason": "Se actualiza la versión de caché para que las instalaciones carguen los avisos de la app y se conservan los avisos del titular."
+      "hash": "4b08e2041082044b4399dfb99a32f3eb4b458129c687b698d53d1e1f576a8aa9",
+      "reason": "La campana y la app comparten la versión del worker. La prueba manual del iPhone se muestra por separado de los movimientos y cierres."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

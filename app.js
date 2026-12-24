@@ -97,6 +97,7 @@ const periodClose = mountPeriodClose({
 const AUTH_READY_TIMEOUT_MS = 2500;
 
 const $ = id => document.getElementById(id);
+const workerURL = new URL("./service-worker.js?v=20261224-avisos-iphone",import.meta.url).href;
 let adminWorkspace = null;
 let alertsView,alertsRequest,closureTarget=location.hash.match(/^#cierre=([\da-f-]{36})$/i)?.[1];
 function showAdminClosures(){
@@ -105,11 +106,11 @@ function showAdminClosures(){
   if(!alertsView){
     if(!alertsRequest) {
       const current=()=>user===auth.currentUser && isAdminProfile();
-      const request=import('./closure-alerts.js?v=20261221-iphone-caja');
+      const request=import('./closure-alerts.js?v=20261224-avisos-iphone');
       alertsRequest=request;
       request.then(({createClosureAlerts})=>{
         if(alertsRequest!==request || !current())return;
-        alertsView=createClosureAlerts({root:$('closureAlerts'),active:current,
+        alertsView=createClosureAlerts({root:$('closureAlerts'),active:current,workerURL,
           call:async input=>(await httpsCallable(functions,'closureAlerts')(input)).data,
           open:(uid,cycleId)=>adminWorkspace?.openReview(uid,cycleId)});
         showAdminClosures();
@@ -1099,7 +1100,7 @@ if (document.documentElement.dataset.exploraLoginVisible !== "true") startSplash
 
 if ("serviceWorker" in navigator) {
   const registerWorker = () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261223-avisos-automaticos")
+    navigator.serviceWorker.register(workerURL)
       .catch(err => console.warn("No se pudo registrar el acceso directo:", err));
   };
   if (document.readyState === "complete") registerWorker();

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {assignedVehicle,renderMobileDrivers,reviewFiles,openClosureReview} from '../admin-cashbox-mobile.js';
 import {createClosureAlerts} from '../closure-alerts.js';
@@ -55,21 +56,25 @@ test('La campana solo activa servicios y gastos en el iPhone y permite quitar re
   const subscription={endpoint:'test',toJSON:()=>({endpoint:'test'}),unsubscribe:async()=>calls.push('removed')};
   let previous=null;
   const pushManager={getSubscription:async()=>previous,subscribe:async()=>subscription};
-  const workerUrl=new URL('../service-worker.js?v=20261221-iphone-caja',import.meta.url).href;
+  const appURL=new URL('../app.js',import.meta.url);
+  const path=readFileSync(appURL,'utf8').match(/const workerURL = new URL\("([^"]+)"/)?.[1];
+  assert.ok(path);
+  const workerUrl=new URL(path,appURL).href;
   const registration={pushManager,active:{scriptURL:workerUrl+'-viejo',state:'activated'}};
   const browser={userAgent:'Desktop',serviceWorker:{ready:Promise.resolve(registration)}};
   provide('navigator',browser);
   provide('Notification',notification);
   provide('window',{matchMedia:()=>({matches:true}),PushManager:{},Notification:notification});
   const mount=async()=>{
-    const button={setAttribute(){}},note={};
-    const root={querySelector:key=>key==='small'?note:key==='button'?button:{},replaceChildren(){}};
-    const alerts=createClosureAlerts({root,active:()=>true,call:async input=>{
+    const button={setAttribute(){}},note={},probe={};
+    const root={querySelector:key=>key==='small'?note:key==='button'?button:key==='.ca-test'?probe:{},replaceChildren(){}};
+    const alerts=createClosureAlerts({root,active:()=>true,workerURL:workerUrl,call:async input=>{
       calls.push(input);
       if(input.action==='key')return {publicKey:'AQID'};
+      if(input.action==='test')return {status:probe.result||'accepted'};
     }});
     await new Promise(resolve=>setImmediate(resolve));
-    return {alerts,button,note};
+    return {alerts,button,note,probe};
   };
   const pc=await mount();
   assert.equal(pc.button.hidden,true);
@@ -80,6 +85,8 @@ test('La campana solo activa servicios y gastos en el iPhone y permite quitar re
   const oldPc=await mount();
   assert.deepEqual(calls,[]);
   assert.equal(oldPc.button.hidden,false);
+  assert.equal(oldPc.probe.hidden,true);
+  await oldPc.probe.onclick();
   await oldPc.button.onclick();
   assert.deepEqual(calls,[{action:'unsubscribe',endpoint:'test'},'removed']);
   assert.equal(oldPc.button.hidden,true);
@@ -94,6 +101,15 @@ test('La campana solo activa servicios y gastos en el iPhone y permite quitar re
   assert.match(phone.note.textContent,/nuevos servicios y gastos solo en este iPhone/);
   assert.doesNotMatch(phone.note.textContent,/cierres/);
   assert.equal(phone.button.textContent,'Desactivar avisos');
+  assert.equal(phone.probe.hidden,false);
+  await phone.probe.onclick();
+  assert.deepEqual(calls.at(-1),{action:'test',endpoint:'test'});
+  assert.match(phone.note.textContent,/Apple aceptó/);
+  phone.probe.result='gone';
+  await phone.probe.onclick();
+  assert.equal(calls.at(-1),'removed');
+  assert.equal(phone.probe.hidden,true);
+  assert.equal(phone.button.textContent,'Activar avisos');
   phone.alerts.dispose();
   calls.length=0;
   browser.userAgent='Android';
@@ -105,6 +121,13 @@ test('La campana solo activa servicios y gastos en el iPhone y permite quitar re
   assert.deepEqual(calls,[]);
   android.alerts.dispose();
   browser.userAgent='iPhone';
+  notification.permission='denied';
+  const denied=await mount();
+  assert.equal(denied.probe.hidden,true);
+  assert.match(denied.note.textContent,/Ajustes/);
+  assert.deepEqual(calls,[]);
+  denied.alerts.dispose();
+  notification.permission='granted';
   const newPhone=await mount();
   await newPhone.button.onclick();
   assert.deepEqual(calls,['permission',{action:'key'},{action:'subscribe',deviceType:'mobile',subscription:{endpoint:'test'}}]);

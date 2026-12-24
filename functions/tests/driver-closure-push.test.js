@@ -102,10 +102,44 @@ test('la cuenta de prueba real mantiene una notificación cifrada del cierre al 
   assert.equal(payload.remitted,150000);
 });
 
+test('la prueba manual usa solo el iPhone registrado y no genera movimientos ni entregas de caja',async t=>{
+  const {key,add,call,data}=memory(),device=browser();
+  const request={action:'test',endpoint:apple,body:'Privado',amount:5000};
+  const send=t.mock.method(globalThis,'fetch',async()=>({status:201}));
+  await key();
+  assert.deepEqual(await call(request),{status:'gone'});
+  await add(device);
+  await assert.rejects(call(request,'owner',undefined,'Android'),{code:'failed-precondition'});
+  await assert.rejects(call({...request,endpoint:'https://example.com/push'}),{code:'invalid-argument'});
+  assert.deepEqual(await call({...request,endpoint:apple+'-other'}),{status:'gone'});
+  assert.equal(send.mock.callCount(),0);
+  assert.deepEqual(await call(request),{status:'accepted'});
+  await add(device);
+  await assert.rejects(call(request),{code:'resource-exhausted'});
+  assert.equal(send.mock.callCount(),1);
+  const [url,options]=send.mock.calls[0].arguments;
+  assert.equal(url,apple);
+  assert.equal(options.headers.TTL,'60');
+  assert.deepEqual(decrypt(device,options.body),{kind:'test'});
+  assert.ok([...data.keys()].every(k=>k.startsWith('driver_closure_push_private/')&&!k.includes('/deliveries/')));
+});
+
+test('la prueba distingue un registro vencido de un fallo transitorio de Apple',async t=>{
+  const send=t.mock.method(globalThis,'fetch');
+  for (const [code,status] of [[410,'gone'],[503,'failed']]) {
+    const {key,add,call,data}=memory();
+    await key();
+    await add(browser());
+    send.mock.mockImplementation(async()=>({status:code}));
+    assert.deepEqual(await call({action:'test',endpoint:apple}),{status});
+    assert.equal([...data.keys()].some(k=>k.includes('/subscriptions/')),code!==410);
+  }
+});
+
 test('solo el titular administrador puede acceder a la clave pública, activar o desactivar',async()=>{
   const {call,add,key,data} = memory();
   const device = browser();
-  for (const action of ['key','subscribe','unsubscribe']) {
+  for (const action of ['key','subscribe','unsubscribe','test']) {
     await assert.rejects(call({action},'driver'),{code:'permission-denied'});
     await assert.rejects(call({action},'owner',async()=>{throw new Error('NO_ADMIN');}),/NO_ADMIN/);
   }

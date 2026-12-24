@@ -1,9 +1,8 @@
 const dates=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const alertWorker=new URL('./service-worker.js?v=20261221-iphone-caja',import.meta.url).href;
 
 // serviceWorker.ready can still point to the previous, closure-only worker.
 // Wait only in the bell, never during sign-in or dashboard loading.
-function readyForAlerts(mobile) {
+function readyForAlerts(mobile,workerURL) {
   return new Promise((resolve,reject)=>{
     let timer,expired=false;
     const timeout=setTimeout(()=>{
@@ -14,7 +13,7 @@ function readyForAlerts(mobile) {
     const check=registration=>{
       if(expired)return;
       const worker=registration.active;
-      if(!mobile || (worker?.scriptURL===alertWorker && worker.state==='activated')){
+      if(!mobile || (worker && worker.scriptURL===workerURL && worker.state==='activated')){
         clearTimeout(timeout);
         resolve(registration);
       } else {
@@ -25,20 +24,24 @@ function readyForAlerts(mobile) {
   });
 }
 
-export function createClosureAlerts({root,call,open,active}) {
-  root.innerHTML='<div class="ca-line"><b>Avisos de caja</b><button type="button" hidden disabled>Activar avisos</button></div><small role="status"></small><button type="button" class="ca-last" hidden></button>';
+export function createClosureAlerts({root,call,open,active,workerURL}) {
+  root.innerHTML='<div class="ca-line"><b>Avisos de caja</b><button type="button" hidden disabled>Activar avisos</button></div><small role="status"></small><button type="button" class="ca-test" hidden>Probar aviso</button><button type="button" class="ca-last" hidden></button>';
   root.hidden=false;
   const button=root.querySelector('button'),last=root.querySelector('.ca-last'),note=root.querySelector('small');
+  const testButton=root.querySelector('.ca-test');
   const installed=window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const iphone=/\biPhone\b/i.test(navigator.userAgent);
   const phoneHint='Los avisos de servicios y gastos se envían solo al iPhone del titular.';
   const events='nuevos servicios y gastos';
+  const settings='En Ajustes → Notificaciones → EXPLORA, activá Permitir notificaciones. Después volvé a abrir la app.';
   const registrationError=error=>error?.code?.endsWith('already-exists')
     ?'Ya hay otro iPhone activo. Desactivá los avisos en ese iPhone antes de cambiar.'
     :'No se pudo actualizar el aviso. Verificá la conexión y el permiso de notificaciones.';
   let subscription,registration,stopped=false,rows=[],target='',busy=false;
   const current=()=>!stopped && active();
   function label() {
+    testButton.hidden=!iphone || !subscription;
+    testButton.disabled=busy;
     button.hidden=!iphone && !subscription;
     button.textContent=subscription?(iphone?'Desactivar avisos':'Quitar registro'):
       registration?'Activar avisos':'Reintentar';
@@ -64,12 +67,14 @@ export function createClosureAlerts({root,call,open,active}) {
       return;
     }
     try {
-      registration=await readyForAlerts(iphone);
+      registration=await readyForAlerts(iphone,workerURL);
       if(!current())return;
       const previous=await registration.pushManager.getSubscription();
       if(previous && current() && !iphone){
         subscription=previous;
         note.textContent=phoneHint+' Podés quitar el registro anterior de este equipo.';
+      }else if(iphone && Notification.permission==='denied'){
+        note.textContent=settings;
       }else if(previous && current() && Notification.permission==='granted')await register(previous);
     }catch(error) {
       note.textContent=!iphone?phoneHint:registration?registrationError(error):
@@ -91,7 +96,7 @@ export function createClosureAlerts({root,call,open,active}) {
       }else{
         const permission=await Notification.requestPermission();
         if(permission!=='granted'){
-          note.textContent='Para recibir avisos, permití las notificaciones de EXPLORA en Ajustes.';
+          note.textContent=settings;
           return;
         }
         const {publicKey}=await call({action:'key'});
@@ -104,6 +109,32 @@ export function createClosureAlerts({root,call,open,active}) {
     } catch(error) {
       note.textContent=registrationError(error);
     } finally {busy=false;if(current())label();}
+  };
+  testButton.onclick=async()=>{
+    if(!current() || busy || !iphone || !subscription)return;
+    if(Notification.permission!=='granted'){
+      note.textContent=settings;
+      return;
+    }
+    busy=true;label();
+    note.textContent='Enviando el aviso de prueba…';
+    try {
+      const {status}=await call({action:'test',endpoint:subscription.endpoint});
+      if(!current())return;
+      if(status==='accepted'){
+        note.textContent='Apple aceptó la prueba. Si no la ves, revisá las notificaciones de EXPLORA y el modo Concentración.';
+      }else if(status==='gone'){
+        await subscription.unsubscribe();
+        subscription=null;
+        note.textContent='El registro venció. Tocá Activar avisos para renovarlo.';
+      }else{
+        note.textContent='No se pudo enviar la prueba. Volvé a intentarlo en un minuto.';
+      }
+    }catch(error){
+      note.textContent=error?.code?.endsWith('resource-exhausted')
+        ?'Esperá un minuto antes de repetir la prueba.'
+        :'No se pudo enviar la prueba. Revisá tu conexión y volvé a intentarlo.';
+    }finally{busy=false;if(current())label();}
   };
   function render() {
     if(!current())return;

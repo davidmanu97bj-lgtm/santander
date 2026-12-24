@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261223-avisos-automaticos';
+const CACHE = PREFIX + '20261224-avisos-iphone';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -136,6 +136,13 @@ function movementAlert(payload) {
 self.addEventListener('push', event => {
   let payload;
   try { payload=event.data.json(); } catch { /* Always display a visible alert. */ }
+  if (payload?.kind==='test') {
+    event.waitUntil(self.registration.showNotification('EXPLORA · Aviso de prueba',{
+      body:'Este iPhone recibe las notificaciones de EXPLORA.',
+      icon:new URL('icon-192.png',SCOPE).href,tag:'explora-prueba'
+    }));
+    return;
+  }
   if (payload?.kind==='service' || payload?.kind==='expense') {
     event.waitUntil(movementAlert(payload));
     return;
