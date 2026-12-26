@@ -1,4 +1,4 @@
-import {mountAdminWorkspace} from './admin-workspace.js?v=20261214-panel';
+import {mountAdminWorkspace} from './admin-workspace.js?v=20261225-panel-ia';
 import {vehicleEditor} from './vehicle-editor.js?v=20261214-ayuda';
 import {modelOf} from './fleet.js?v=20261214-tablero';
 import {mountEfficiencyHistory} from './efficiency-history.js?v=20261214-tablero';

@@ -1,7 +1,7 @@
 import {escapeUi as esc,exploraIcon,receiptCycle,currentCycleReceipts} from './explora-ui.js?v=20261204-caja-chofer';
 import {openCashboxBalance} from './cashbox-balance.js?v=20261213-saldo';
 import {renderMobileDrivers,openClosureReview,trialBadge,driverVehicle,driverEfficiencies,openDriverEfficiency} from './admin-cashbox-mobile.js?v=20261214-panel';
-import {mountAdminHub} from './admin-hub.js?v=20261214-panel';
+import {mountAdminHub} from './admin-hub.js?v=20261225-panel-ia';
 
 const moneyFormat=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2});
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit'});
@@ -76,7 +76,7 @@ export function adminProofMarkup(row){
   return '<span class="admin-muted">Sin adjunto</span>';
 }
 
-export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,historyView,openDebt,openDigital,driverBillingMode,remittances,onDriverAction=()=>{}}){
+export function mountAdminWorkspace({getState,consult,loadDocuments,loadEfficiency,historyView,openDebt,openDigital,driverBillingMode,remittances,onDriverAction=()=>{}}){
   const $=id=>document.getElementById(id);
   let view='overview',selectedDriverUid=null,count=50,documentSequence=0,loadedDocumentKey='',documents=null,refreshTimer=null,renderedDriverMarkup='',renderedDriverDOM='';
   const titles={overview:['Tu equipo','Cada acción se aplica al chofer de su tarjeta.'],operations:['Operaciones','Salidas del aeropuerto, control de Uber y calendario.'],movements:['Movimientos','Cobros, gastos, deudas y pagos del chofer seleccionado.'],closures:['Historial de caja','Cierres, pagos y ajustes del chofer seleccionado.'],receipts:['Comprobantes','Los respaldos de los movimientos y cierres del chofer seleccionado.'],accountant:['Contadora','Resumen mensual y factura del chofer seleccionado.']};
@@ -262,7 +262,7 @@ export function mountAdminWorkspace({getState,loadDocuments,loadEfficiency,histo
   }
   document.querySelectorAll('[data-admin-view]').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.adminView)));
   const hubRoot=document.querySelector?.('#adminHub');
-  const hub=hubRoot?mountAdminHub({root:hubRoot,getState,openReview,renderDriverCards,
+  const hub=hubRoot?mountAdminHub({root:hubRoot,getState,consult,openReview,renderDriverCards,
     overview:()=>setView('overview')}):null;
   $('adminBackToDrivers').onclick=()=>setView('overview');
   $('adminDriverList').addEventListener('click',event=>{

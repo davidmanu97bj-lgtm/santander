@@ -24,7 +24,7 @@ function exampleOptions(config){
 }
 function configMarkup(c){
   return `<form id="anConfig">
-    <h3>Gastos mensuales</h3>
+    <h3>Gastos mensuales</h3><p>Los avisos toman el 100% de lo recaudado menos todos los gastos y lo ya rendido. Se reserva primero para los pagos anteriores que sigan pendientes. Los importes son internos.</p>
     <p class="an-muted">EXPLORA revisa los pagos y la caja de cada chofer. Solo ajustá los importes si cambian. Estos valores no modifican la liquidación.</p>
     <div class="an-prices"><span>Concepto</span><span>Desde</span><span>Importe en $</span>
     ${c.charges.map(g=>`<strong>${esc(g.label)}</strong><span>Día ${g.day}</span>

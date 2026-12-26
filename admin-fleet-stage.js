@@ -15,7 +15,7 @@ function assignedCar(driver){
   },true);
 }
 
-export function mountFleetStage(button){
+export function mountFleetStage(button,{allowCompact=false}={}){
   if(!button?.querySelector?.('canvas') || typeof matchMedia!=='function')return {show(){},dispose(){}};
   const mobile=matchMedia('(max-width: 740px), (pointer: coarse) and (max-height: 540px) and (max-width: 980px)');
   const stage=carStage(button,matchMedia('(prefers-reduced-motion: reduce)'),refresh);
@@ -23,7 +23,7 @@ export function mountFleetStage(button){
   let vehicle=null,disposed=false,inView=typeof IntersectionObserver==='undefined';
   function refresh(){
     if(disposed)return;
-    button.hidden=mobile.matches || !vehicle?.model;
+    button.hidden=(!allowCompact&&mobile.matches) || !vehicle?.model;
     if(button.hidden){
       button.removeAttribute('data-fleet-model');
       stage.show(null);

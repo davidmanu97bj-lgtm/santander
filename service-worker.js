@@ -3,7 +3,7 @@
 const SCOPE = self.registration.scope;
 const HOME = new URL('index.html', SCOPE).href;
 const PREFIX = 'explora-shell:' + SCOPE + ':';
-const CACHE = PREFIX + '20261224-vincular-iphone';
+const CACHE = PREFIX + '20261225-panel-ia';
 const SDK = /^https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-(app|auth|firestore|storage|functions)\.js$/;
 
 function publicAsset(href) {
@@ -11,7 +11,7 @@ function publicAsset(href) {
   if (!href.startsWith(SCOPE)) return false;
   const file = href.slice(SCOPE.length);
   // Only version tags can be part of a cache key. No signed download links.
-  return /^(?:[\w-]+\.(?:js|css)|functions\/(?:[\w-]+-policy|tourism-catalog)\.m?js|manifest(?:-prueba)?\.json|icon-\d+\.png|assets\/[\w.-]+\.(?:svg|png|webp))(?:\?v=[\w.-]+)?$/.test(file);
+  return /^(?:[\w-]+\.(?:js|css)|functions\/(?:[\w-]+-policy|tourism-catalog)\.m?js|manifest(?:-prueba)?\.json|icon-\d+\.png|assets\/[\w.-]+\.(?:svg|png|webp|woff2))(?:\?v=[\w.-]+)?$/.test(file);
 }
 
 function references(url, source) {

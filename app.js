@@ -12,11 +12,11 @@ import {
   mountOpsSalidasBoard
 } from "./ops-salidas.js?v=20261211-avisos";
 import { createOpsExitStore } from "./ops-salidas-store.js?v=20260930-operaciones-v3";
-import { mountAdminWorkspace } from "./admin-workspace.js?v=20261214-panel";
+import { mountAdminWorkspace } from "./admin-workspace.js?v=20261225-panel-ia";
 import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-panel";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
-import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261223-avisos-automaticos";
-import { mountNotices } from "./driver-notices.js?v=20261223-avisos-automaticos";
+import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261225-panel-ia";
+import { mountNotices } from "./driver-notices.js?v=20261225-panel-ia";
 import { mountDriverService } from "./driver-service.js?v=20261214-ayuda";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
@@ -97,7 +97,7 @@ const periodClose = mountPeriodClose({
 const AUTH_READY_TIMEOUT_MS = 2500;
 
 const $ = id => document.getElementById(id);
-const workerURL = new URL("./service-worker.js?v=20261224-vincular-iphone",import.meta.url).href;
+const workerURL = new URL("./service-worker.js?v=20261225-panel-ia",import.meta.url).href;
 let adminWorkspace = null;
 let alertsView,alertsRequest,closureTarget=location.hash.match(/^#cierre=([\da-f-]{36})$/i)?.[1];
 function showAdminClosures(){
@@ -106,7 +106,7 @@ function showAdminClosures(){
   if(!alertsView){
     if(!alertsRequest) {
       const current=()=>user===auth.currentUser && isAdminProfile();
-      const request=import('./closure-alerts.js?v=20261224-vincular-iphone');
+      const request=import('./closure-alerts.js?v=20261225-panel-ia');
       alertsRequest=request;
       request.then(({createClosureAlerts})=>{
         if(alertsRequest!==request || !current())return;
@@ -7528,18 +7528,23 @@ function adminWorkspaceState() {
 const fleetViews=new WeakMap();
 function fleetWorkspaceState(){
   const state=adminWorkspaceState();
-  if(!state.ready||state.compact)return state;
+  if(!state.ready)return state;
   const cached=fleetViews.get(state);
   if(cached?.fleet===adminAssignedVehicles)return cached.view;
   const profiles=new Map(adminDrivers.map(d=>[d.id,d]));
+  const linked=new Set();
   const accounts=state.accounts.map(account=>{
     const profile=profiles.get(account.uid);
     const vehicle=findVehicle(profile,adminAssignedVehicles);
+    if(vehicle)linked.add(vehicle.id);
     return {...account,authUid:profile.authUid||profile.uid||account.uid,
       vehicle3d:displayCar(vehicle||profile,Boolean(vehicle)),
       vehicle:assignedVehicle(profile,adminAssignedVehicles)};
   });
-  const view=Object.assign(Object.create(state),{accounts});
+  const otherVehicles=adminAssignedVehicles.filter(v=>!linked.has(v.id)&&v.active!==false&&!v.deletedAt).map(v=>({
+    fleetKey:'vehicle:'+v.id,vehicle3d:displayCar(v,true),vehicle:assignedVehicle({vehicleId:v.id},[v])
+  }));
+  const view=Object.assign(Object.create(state),{accounts,otherVehicles});
   fleetViews.set(state,{fleet:adminAssignedVehicles,view});
   return view;
 }
@@ -7758,6 +7763,13 @@ function ensureOpsSalidasBoard() {
   return opsSalidasBoard;
 }
 adminWorkspace=mountAdminWorkspace({getState:fleetWorkspaceState,remittances,
+  consult:async input=>{
+    const user=auth.currentUser;
+    if(!user||!isAdminProfile())throw Error('Iniciá sesión como administrador.');
+    const {data}=await httpsCallable(functions,'exploraNotices',{timeout:20000})(input);
+    if(user!==auth.currentUser||!isAdminProfile())throw Error('La sesión cambió.');
+    return data;
+  },
   historyView:mountEfficiencyHistory($('efficiencyHistory')),
   loadEfficiency:async()=>{
     const user=auth.currentUser;

@@ -158,7 +158,7 @@ test('días de Argentina, mes corto, año bisiesto y día final sin fechas fijas
 });
 test('pendientes y disponible neto del chofer. Un mismo saldo no cubre varios conceptos',()=>{
   const run=(date,paid={},options={})=>choose({now:at(date),config:initial,name:'V',paid,box,...options});
-  assert.equal(usable({...box,expensesCents:1500000,driverExpensesCents:1000000,remittedCents:2500000}),6000000);
+  assert.equal(usable({...box,expensesCents:1500000,driverExpensesCents:1000000,remittedCents:2500000}),5500000);
   assert.equal(usable({...box,driverRevenueCents:0}),box.revenueCents);
   assert.equal(run('2026-12-02',{}, {box:{...box,driverRevenueCents:0}}).kind,'ready');
   assert.equal(run('2026-12-01'),null);
@@ -255,4 +255,37 @@ test('la IA recibe solo la situación y se descartan montos, textos repetidos o 
   const quota=await writeNotice({...args,request:async()=>({ok:false,json:async()=>({error:{code:'credit_balance_exhausted'}})})});
   assert.equal(quota.reason,'quota');
   assert.notEqual(localText(e,[{kind:'payment',charge:'',template:quota.template}]),quota.template);
+});
+
+test('un seguro de 50 mil se cubre con 50 mil netos, aunque la liquidación sea de 25 mil',async()=>{
+  const {db,admin,inbox,invoke,enable}=make();
+  await enable();
+  const live={...box,revenueCents:8000000,expensesCents:3000000,driverExpensesCents:500000,driverShare:25000,toDavid:25000};
+  db.data.set('driver_cashboxes/driver',live);
+  const status=async()=> (await admin({action:'coverage'})).rows.find(x=>x.id==='d').result;
+  assert.equal(usable(live),5000000);
+  assert.equal((await status()).seguro_auto,'covered');
+  assert.equal((await status()).licencia,'pending');
+  assert.equal((await inbox()).items[0].kind,'ready');
+  assert.equal(usable({...live,expensesCents:9500000}),0);
+  for(const adjust of [{expensesCents:3000001},{remittedCents:1}]){
+    db.data.set('driver_cashboxes/driver',{...live,...adjust});
+    assert.equal((await status()).seguro_auto,'pending');
+    assert.notEqual((await inbox()).items[0]?.kind,'ready');
+  }
+  db.data.set('driver_cashboxes/driver',{...live,expenseMonth:'2026-12',monthlyExpenses:{seguro_auto:50000}});
+  assert.equal((await status()).seguro_auto,'paid');
+  for(const action of ['coverage','question'])await assert.rejects(invoke('driver',{action}),/No autorizado/);
+});
+test('el asistente clasifica palabras generales, no comunica identidad, importes ni texto libre',async()=>{
+  const {interpret}=require('../admin-question');
+  const mock=async(_,request)=>{
+    assert.equal(JSON.parse(request.body).input,'cuanto me falta recibir');
+    assert.equal(JSON.parse(request.body).store,false);
+    return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'balance'}]}]})};
+  };
+  const result=await interpret(['cuanto','me','falta','recibir','Valeria','12345','<texto>'],'test',mock);
+  assert.equal(result.intent,'balance');
+  assert.equal((await interpret(['cierre'],'test',async()=>{throw Error('offline')})).intent,null);
+  assert.equal((await interpret(['Valeria','123'],'test',mock)).intent,null);
 });

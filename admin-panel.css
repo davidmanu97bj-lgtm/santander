@@ -1,0 +1,563 @@
+/*!
+Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+@font-face{font-family:PanelManrope;src:url('./assets/manrope-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:PanelManrope;src:url('./assets/manrope-600.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:PanelManrope;src:url('./assets/manrope-700.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:PanelManrope;src:url('./assets/manrope-800.woff2') format('woff2');font-weight:800;font-display:swap}
+#adminHub{--ink:#122923;--dim:#5f706c;--edge:#e2e9e6;--teal:#00775a;--green:#0a342d;--soft:#e0f6ed;--mint:#80ebbf;--rail:232px;--gap:22px;--pad:25px;font-family:PanelManrope,Arial,sans-serif;color:var(--ink);background:#f4f7f6;--muted:#5f706c;--pine:#00775a;--line:#e2e9e6;font-synthesis:none;font-weight:500;line-height:1.5}
+#adminHub .pa button{margin:0;box-shadow:none;width:auto;height:auto;min-height:0;border:0;border-radius:0;text-shadow:none;text-transform:none;letter-spacing:normal;transform:none}
+#adminHub .pa *{box-sizing:border-box}
+#adminHub .pa h2,#adminHub .pa h3,#adminHub .pa p{margin:0}
+#adminHub .pa p{margin:14px 0;line-height:1.62}
+#adminHub .pa button,#adminHub .pa input,#adminHub .pa select,#adminHub .pa textarea{font:inherit;color:inherit}
+#adminHub .pa button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:none;background:none;padding:0;transition:background .16s,color .16s;text-align:left;font-weight:700;font-size:.9rem;line-height:1.35;-webkit-tap-highlight-color:transparent}
+#adminHub .pa button:focus-visible,#adminHub .pa select:focus-visible,#adminHub .pa input:focus-visible,#adminHub .pa textarea:focus-visible{outline:3px solid #16b897;outline-offset:2px}
+#adminHub .pa svg{flex:none;display:block}
+#adminHub .pa button:active{opacity:.76}
+#adminHub .pa b,#adminHub .pa strong{font-weight:780}
+#adminHub .pa small{display:block;font-size:.83rem;color:var(--dim);font-weight:550;margin-top:4px}
+#adminHub .pa h2{font-size:1.18rem;font-weight:790;display:flex;align-items:center;gap:10px;letter-spacing:-.033em}
+#adminHub .pa h3{font-size:1.02rem;letter-spacing:-.02em;margin:22px 0 10px}
+#adminHub .pa em{display:inline-grid;place-items:center;height:23px;min-width:23px;border-radius:7px;font:750 .83rem Manrope;background:#edf3f0;color:#465e54;letter-spacing:0}
+#adminHub .pa .person,#adminHub .pa .ai-heading,#adminHub .pa .actions,#adminHub .pa .balance,#adminHub .pa .eff{display:flex;align-items:center;gap:12px}
+#adminHub .pa .avatar,#adminHub .pa .tile,#adminHub .pa .paint{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:50%;font-size:.83rem;font-weight:790;background:#d0ede3;color:#075743;letter-spacing:-.015em}
+#adminHub .pa .v1{background:#ede9fe;color:#6745a9}
+#adminHub .pa .v2{background:#ffedd6;color:#894f20}
+#adminHub .pa .v3{background:#d9ebff;color:#305d8f}
+#adminHub .pa .v4{background:#dfeaff;color:#305da0}
+#adminHub .pa .v5{background:#fbe2eb;color:#99385e}
+#adminHub .pa .sectiontitle,#adminHub .pa .line,#adminHub .pa .review{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#adminHub .pa .home{display:grid;gap:var(--gap);min-width:0}
+#adminHub .pa .home{grid-template-columns:minmax(0,1.63fr) minmax(355px,1fr)}
+#adminHub .pa .card,#adminHub .pa .wallet{min-width:0;border:1px solid var(--edge);background:#fff;padding:var(--pad);border-radius:21px;box-shadow:0 2px 4px #153c2904,0 7px 20px #153c2903}
+#adminHub .pa .sectiontitle{margin-bottom:17px}
+#adminHub .pa .sectiontitle:has(>.txt){margin-top:-3px}
+#adminHub .pa .sectiontitle .person{font-size:1rem}
+#adminHub .pa .wallet{position:relative;grid-area:wallet;color:white;border:none;overflow:hidden;background:radial-gradient(ellipse at 90% -30%,#16ac80 0,transparent 61%),linear-gradient(120deg,#053e34,#00634e);padding:29px 32px}
+#adminHub .pa .waves{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+#adminHub .pa .walletcontent{position:relative;display:flex;height:100%;flex-direction:column}
+#adminHub .pa .balance{color:#e7fff6;font-weight:620;font-size:1rem}
+#adminHub .pa .eye{color:#cae8dd;padding:5px}
+#adminHub .pa .eye:hover{color:white}
+#adminHub .pa .big{font-size:clamp(2.75rem,3.8vw,4.3rem);letter-spacing:-.05em;font-weight:780;line-height:1.2;margin:5px 0 25px}
+#adminHub .pa .split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d3fff63d;padding-top:19px;margin-top:auto}
+#adminHub .pa .split button{justify-content:start}
+#adminHub .pa .split button+button{padding-left:12%;border-left:1px solid #d3fff63d}
+#adminHub .pa .metric small{font-size:.88rem;margin:0 0 5px}
+#adminHub .pa .metric strong{display:block;font-size:clamp(1rem,1.52vw,1.48rem);letter-spacing:-.03em;line-height:1.3}
+#adminHub .pa .split small{color:#d5f1e8}
+#adminHub .pa .split button:hover strong{color:#a7f5ce}
+#adminHub .pa .insights{grid-area:ai;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(135deg,#f1fdf8,#fff 72%);border-color:#d2e9df}
+#adminHub .pa .orb{height:44px;width:44px}
+#adminHub .pa .ai-heading .tag{margin-left:auto}
+#adminHub .pa .ai-heading{gap:10px}
+#adminHub .pa .insights p{margin:12px 0 18px;font-size:1rem;color:#344d45;line-height:1.55}
+#adminHub .pa .actions{justify-content:space-between;flex-wrap:wrap}
+#adminHub .pa .soft,#adminHub .pa .mainbtn,#adminHub .pa .txt,#adminHub .pa .link{font-weight:760;font-size:.89rem;color:var(--teal);min-height:36px}
+#adminHub .pa .soft,#adminHub .pa .mainbtn{border-radius:11px;background:var(--soft);padding:11px 16px;min-height:43px}
+#adminHub .pa .mainbtn{background:var(--teal);color:white}
+#adminHub .pa .soft:hover{background:#c6f3e1}
+#adminHub .pa .mainbtn:hover{background:#045a47}
+#adminHub .pa .txt:hover,#adminHub .pa .review:hover .link{text-decoration:underline;text-underline-offset:4px}
+#adminHub .pa .link{min-height:0;font-size:.86rem}
+#adminHub .pa .tag{font-size:.8rem;color:#00634f;display:inline-flex;align-items:center;white-space:nowrap;background:#def8ed;border-radius:8px;padding:5px 10px;font-weight:720}
+#adminHub .pa .muted{background:#eff4f2;color:#52655e}
+#adminHub .pa .yellow,#adminHub .pa .closures em{background:#fff1d9;color:#965908}
+#adminHub .pa .violet{background:#ece8ff;color:#6c49ac}
+#adminHub .pa .mint{background:#dcf7ef;color:#03785f}
+#adminHub .pa .tablecard{grid-area:table;display:flex;flex-direction:column}
+#adminHub .pa .closures{grid-area:closures}
+#adminHub .pa .alerts{grid-area:alerts}
+#adminHub .pa .sumcard{grid-area:sum}
+#adminHub .pa .table{display:flex;flex-direction:column;flex:1}
+#adminHub .pa .tr{display:grid;width:100%;grid-template-columns:1.52fr 1fr 1fr 1fr;gap:10px;align-items:center;border-bottom:1px solid #edf1f0;min-height:74px;font-weight:600;flex:1}
+#adminHub .pa .tr>*:last-child{text-align:right}
+#adminHub .pa .th{font-size:.82rem;color:var(--dim);font-weight:650;min-height:36px;flex:none;padding-bottom:10px}
+#adminHub .pa .person{min-width:0;line-height:1.35}
+#adminHub .pa .person small,#adminHub .pa .review small,#adminHub .pa .alert small{margin-top:3px;font-size:.82rem}
+#adminHub .pa .eff{gap:8px;color:var(--teal);font-weight:770;font-size:.88rem}
+#adminHub .pa .eff.warn{color:#a35b00}
+#adminHub .pa .bar,#adminHub .pa .track{display:block;background:#e9efed;height:6px;width:clamp(34px,3.85vw,72px);border-radius:6px;overflow:hidden}
+#adminHub .pa .bar span,#adminHub .pa .track span{display:block;height:100%;background:#12b585;border-radius:6px}
+#adminHub .pa .warn .bar span{background:#eea940}
+#adminHub .pa .tfoot{padding-top:11px}
+#adminHub .pa .tfoot .line{font-weight:680}
+#adminHub .pa .tfoot b{color:var(--teal);font-size:1.06rem}
+#adminHub .pa .line{min-height:38px;font-size:.93rem}
+#adminHub .pa .line>span{color:var(--dim)}
+#adminHub .pa .line>b{text-align:right}
+#adminHub .pa .right{text-align:right}
+#adminHub .pa .review,#adminHub .pa .alert{width:100%;padding:14px 0;min-height:71px}
+#adminHub .pa .review+.review,#adminHub .pa .alert+.alert{border-top:1px solid #ecf1ef}
+#adminHub .pa .review:last-child,#adminHub .pa .alert:last-child{padding-bottom:4px;min-height:60px}
+#adminHub .pa .alert,#adminHub .pa .review,#adminHub .pa .tr:not(.th){position:relative}
+#adminHub .pa .alert:hover,#adminHub .pa .review:hover,#adminHub .pa .tr:not(.th):hover{background:#f5faf8}
+#adminHub .pa .alert{justify-content:flex-start;gap:13px}
+#adminHub .pa .tile,#adminHub .pa .paint{border-radius:12px}
+#adminHub .pa .paint{background:#edf4f1;color:#497769}
+#adminHub .pa .metrics{display:grid;grid-template-columns:repeat(3,1fr)}
+#adminHub .pa .duo{grid-template-columns:1fr 1fr;margin:22px 0}
+#adminHub .pa .metrics .metric+.metric{border-left:1px solid var(--edge);padding-left:14%}
+#adminHub .pa .metrics .metric:last-child strong{color:var(--teal)}
+#adminHub .pa .below{margin-top:20px}
+#adminHub .pa .empty{display:grid;justify-items:center;text-align:center;gap:12px;padding:26px 10px;color:var(--dim)}
+#adminHub .pa .empty svg{color:var(--teal)}
+#adminHub .pa label{font-size:.9rem;font-weight:710;display:block}
+#adminHub .pa input,#adminHub .pa select,#adminHub .pa textarea{margin-top:7px;border:1px solid #d5e0dd;border-radius:12px;width:100%;padding:12px 14px;font-weight:520;min-width:0;font-size:1rem;background:white}
+#adminHub .pa textarea{resize:vertical;min-height:110px}
+#adminHub .pa select{appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='19' fill='none' stroke='%23203c37' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:40px}
+#adminHub .pa .caritem{padding:15px 10px!important;border-radius:10px}
+#adminHub .pa .caritem.on{background:#ddf6eb}
+#adminHub .pa .caritem.on .paint{color:#fff;background:var(--teal)}
+#adminHub .pa .caritem>svg{margin-left:auto;color:#b47d19}
+#adminHub .pa .center{text-align:center}
+#adminHub .pa .center>svg{margin:auto}
+#adminHub .pa .track{width:100%;margin:6px 0 15px;height:8px}
+#adminHub .pa .chart .track{margin-top:0}
+#adminHub .pa .chart .line{font-size:.87rem}
+#adminHub .pa .query,#adminHub .pa .note{white-space:pre-wrap;overflow-wrap:anywhere}
+#adminHub .pa .note{font-size:.91rem;color:#51625e;line-height:1.55}
+#adminHub dialog.pa{border:0;border-radius:23px;padding:0;width:min(480px,95vw);max-width:100%;color:inherit;max-height:91dvh;box-shadow:0 25px 90px #072d273d;overscroll-behavior:contain}
+#adminHub dialog.pa::backdrop{background:#071f1c7a;backdrop-filter:blur(4px)}
+body:has(.pa-dialog[open]){overflow:hidden}
+#adminHub .pa .dialogtitle{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:white;border-bottom:1px solid var(--edge);position:sticky;top:0;z-index:2}
+#adminHub .pa .dialogbody{padding:20px 25px 26px}
+#adminHub .pa .dialogbody>p:first-child{margin-top:0}
+#adminHub .pa .dialogbody>.person{margin-bottom:17px}
+#adminHub .pa .dialogbody .actions{margin-top:20px}
+#adminHub .pa .x{width:38px;height:38px;border-radius:50%;background:#f1f5f3}
+#adminHub .pa .dialogbody .nav{color:var(--ink)}
+#adminHub .pa .dialogbody .nav:hover{background:var(--soft)}
+#adminHub .pa form{display:grid;gap:15px}
+#adminHub .pa form p{margin:0}
+#adminHub .pa .total{border-top:1px solid var(--edge);margin-top:10px;padding-top:8px;color:var(--teal)}
+#adminHub dialog.pa.chat{margin:0 0 0 auto;width:min(480px,100%);height:100dvh;max-height:100dvh;border-radius:22px 0 0 22px}
+#adminHub dialog.pa.chat .dialogtitle svg{color:var(--teal)}
+#adminHub .pa .conversation{padding:18px;background:#f1f7f4;border-radius:15px}
+#adminHub .pa .conversation p{margin:0}
+#adminHub .pa .conversation .soft{margin-top:12px}
+#adminHub .pa .query{background:var(--teal);color:white;padding:12px 14px;border-radius:14px 14px 2px 14px;margin:0 0 15px auto;width:fit-content}
+#adminHub .pa .suggestions{display:flex;flex-wrap:wrap;gap:9px}
+#adminHub .pa .suggestions button{border:1px solid var(--edge);border-radius:13px;padding:10px 12px;color:var(--teal)}
+#adminHub .pa .suggestions button:hover{background:var(--soft)}
+#adminHub .pa .ask{display:flex;align-items:center;gap:8px;border:1px solid #c8dad4;border-radius:16px;margin-top:24px;padding:6px}
+#adminHub .pa .ask input{padding:8px;margin:0;border:0}
+#adminHub .pa .ask .mainbtn{padding:10px}
+@media(min-width:751px){
+#adminHub .pa .home{grid-template-areas:"wallet ai" "left right";grid-template-rows:auto auto}
+#adminHub .pa .leftcol,#adminHub .pa .rightcol{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+#adminHub .pa .leftcol{grid-area:left}
+#adminHub .pa .rightcol{grid-area:right}
+#adminHub .pa .tablecard,#adminHub .pa .alerts{flex:1}
+#adminHub .pa .alerts{display:flex;flex-direction:column}
+#adminHub .pa .alerts .alert{flex:1}
+}
+@media(max-width:1230px){
+#adminHub{--gap:16px;--pad:20px}
+#adminHub .pa .home{grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr)}
+#adminHub .pa .wallet{padding:25px}
+#adminHub .pa .person{gap:9px}
+#adminHub .pa .tr{grid-template-columns:1.52fr .96fr 1fr .95fr;gap:6px}
+#adminHub .pa .avatar{width:36px;height:36px}
+#adminHub .pa .bar{width:32px}
+#adminHub .pa .tr .eff{gap:5px}
+#adminHub .pa .tablecard .person{font-size:.86rem}
+#adminHub .pa .insights p{font-size:.96rem}
+#adminHub .pa .tag{padding:4px 8px}
+#adminHub .pa .metrics .metric+.metric{padding-left:10%}
+}
+@media(max-width:1090px){
+#adminHub .pa .home{grid-template-columns:minmax(0,1.37fr) minmax(300px,1fr)}
+#adminHub .pa .tr{grid-template-columns:1.6fr 1fr 1fr}
+#adminHub .pa .tr>:nth-child(2){display:none}
+#adminHub .pa .split button+button{padding-left:8%}
+#adminHub .pa .wallet{padding:22px}
+#adminHub .pa .split small{font-size:.82rem}
+#adminHub .pa h2{font-size:1.09rem;gap:7px}
+#adminHub .pa .card .soft,#adminHub .pa .card .mainbtn{padding:10px 12px}
+#adminHub .pa .sectiontitle{gap:6px}
+#adminHub .pa .metric small{font-size:.81rem}
+#adminHub .pa .metric strong{font-size:1rem}
+#adminHub .pa .avatar{height:34px;width:34px;font-size:.75rem}
+#adminHub .pa .ai-heading{gap:8px}
+#adminHub .pa .orb{width:38px;height:38px}
+}
+@media(max-width:750px){
+#adminHub{--gap:15px;--pad:19px}
+#adminHub .pa .home{grid-template-columns:minmax(0,1fr)}
+#adminHub .pa .home{grid-template-areas:"wallet" "closures" "ai" "alerts" "table" "sum";grid-template-rows:auto}
+#adminHub .pa .card,#adminHub .pa .wallet{border-radius:18px}
+#adminHub .pa .wallet{padding:20px 21px}
+#adminHub .pa .balance{font-size:.92rem}
+#adminHub .pa .big{font-size:2.5rem;margin:2px 0 16px}
+#adminHub .pa .split{padding-top:15px}
+#adminHub .pa .split small{font-size:.79rem}
+#adminHub .pa .split strong{font-size:1.14rem}
+#adminHub .pa .waves{width:114%;left:-5%}
+#adminHub .pa .sectiontitle{margin-bottom:9px}
+#adminHub .pa .review{min-height:67px;padding:12px 0}
+#adminHub .pa .review:last-child{min-height:57px}
+#adminHub .pa .avatar{width:38px;height:38px}
+#adminHub .pa .insights p{font-size:1rem;margin:12px 0}
+#adminHub .pa .person{gap:10px}
+#adminHub .pa .card .soft{padding:11px 14px}
+#adminHub .pa .sectiontitle .txt{white-space:nowrap}
+#adminHub .pa .tr{min-height:68px;grid-template-columns:1.5fr .85fr .95fr}
+#adminHub .pa .th{min-height:35px}
+#adminHub .pa .tr .bar{display:none}
+#adminHub .pa .sumcard .metric strong{font-size:.98rem}
+#adminHub .pa .metrics .metric+.metric{padding-left:8%}
+#adminHub dialog.pa{width:100%;margin:auto auto 0;border-radius:23px 23px 0 0}
+#adminHub dialog.pa.chat{border-radius:0}
+#adminHub .pa .dialogbody{padding:18px 20px calc(22px + env(safe-area-inset-bottom))}
+#adminHub .pa .dialogtitle{padding:14px 20px}
+#adminHub .pa .leftcol,#adminHub .pa .rightcol{display:contents}
+}
+@media(max-width:390px){
+#adminHub{--pad:15px}
+#adminHub .pa .wallet{padding:18px 16px}
+#adminHub .pa .split small{font-size:.76rem}
+#adminHub .pa .split button+button{padding-left:6%}
+#adminHub .pa .line{font-size:.86rem}
+#adminHub .pa .tr{grid-template-columns:1.55fr .9fr .97fr}
+#adminHub .pa .tr .person{gap:7px}
+#adminHub .pa .th{font-size:.75rem}
+#adminHub .pa .tr .avatar{width:30px;height:30px}
+#adminHub .pa .tr b{font-size:.82rem}
+#adminHub .pa .metrics .metric+.metric{padding-left:6%}
+#adminHub .pa .sumcard .metric strong{font-size:.89rem}
+#adminHub .pa h2{font-size:1.02rem}
+#adminHub .pa .actions{gap:8px}
+#adminHub .pa .actions button{font-size:.85rem;padding:10px}
+}
+@media(max-width:359px){
+#adminHub .pa .split small{font-size:.75rem}
+#adminHub .pa .split strong{font-size:1rem}
+#adminHub .pa .tr .avatar{display:none}
+#adminHub .pa .sumcard .metrics{grid-template-columns:1fr;gap:14px}
+#adminHub .pa .metrics .metric+.metric{padding-left:0;border:0}
+#adminHub .pa .duo{gap:10px}
+#adminHub .pa .sectiontitle{flex-wrap:wrap}
+}
+
+#adminHub :is(.pa,.pa *)[hidden],#adminHub [data-admin-panel][hidden],#adminHub :is(#hubBoxes,#hubInbox)[hidden]{display:none!important}
+#adminHub .pa{font-size:16px}
+#adminHub .pa button{white-space:normal}
+#adminHub .pa .home{align-items:stretch}
+#adminHub .pa .home>.leftcol,#adminHub .pa .home>.rightcol{align-self:start}
+#adminHub .pa .wallet,#adminHub .pa .card{margin:0;width:100%;display:block;text-align:left;color:var(--ink);position:relative}
+#adminHub .pa .wallet{color:white}
+#adminHub .pa .insights{display:flex}
+#adminHub .pa .sectiontitle h2,#adminHub .pa .ai-heading h2{font-weight:790;line-height:1.4}
+#adminHub .pa .sectiontitle .person{font-size:1rem;letter-spacing:normal}
+#adminHub .pa .balance button{width:30px;height:30px}
+#adminHub .pa .wallet .balance{gap:7px}
+#adminHub .pa .split button{min-width:0;overflow-wrap:anywhere}
+#adminHub .pa .big,#adminHub .pa .metric,#adminHub .pa .person,#adminHub .pa .tr>*{min-width:0;overflow-wrap:anywhere}
+#adminHub .pa .th{white-space:normal}
+#adminHub .pa .metric{border:0;background:none;padding:0;display:block;text-align:left;box-shadow:none;min-height:0;margin:0}
+#adminHub .pa .split small,#adminHub .pa .split strong{color:#f5fffc}
+#adminHub .pa .pa-main{color:white;background:var(--teal);padding:12px 16px;border-radius:11px}
+#adminHub #hubHome:not([hidden]){display:block;width:100%;margin:0}
+#adminHub #hubMode,#adminHub[data-page="home"] .ah-header-tools #hubDate{display:none}
+#adminHub .ah-sidebar button[aria-current="page"]:hover{background:#98f3d1;color:#08392d}
+#adminHub .pa .empty{border:0;background:none;color:var(--muted);font-size:.9rem;line-height:1.5}
+#adminHub .admin-workspace{padding:36px clamp(24px,3.1vw,56px) 52px}
+#adminHub .admin-workspace-heading h1{font-weight:800;font-size:clamp(1.7rem,2.5vw,2.45rem);letter-spacing:-.047em;margin:0;line-height:1.25}
+#adminHub .ah-sidebar{background:linear-gradient(160deg,#0b332e,#082624 85%);color:white;padding:24px 17px;border:0}
+#adminHub .ah-wordmark{max-width:150px;margin:0 auto 34px}
+#adminHub .ah-wordmark img{filter:brightness(0) invert(1);mix-blend-mode:normal}
+#adminHub .ah-group-name{color:#a7c1bb;font-size:12px;letter-spacing:.13em}
+#adminHub .ah-group-name:not(:first-child){border-color:#ffffff20;padding-top:18px;margin-top:10px}
+#adminHub .ah-sidebar :is(button,summary){font-size:15px;color:#d0e2dc;min-height:47px;font-weight:650}
+#adminHub .ah-sidebar button[aria-current=page]{background:var(--mint);box-shadow:none;color:#08392d;font-weight:780}
+#adminHub .ah-sidebar :is(button,summary):hover,#adminHub .ah-sidebar details[open] summary{background:#ffffff15;color:#fff}
+#adminHub .ah-sidebar [data-hub-count]{margin-left:auto;color:white;background:#27564c}
+#adminHub .ah-sidebar [data-panel=ai] svg{color:var(--mint)}
+#adminDashboard:not(.compact-cashboxes) #adminHub #adminNoticeBtn{display:none}
+#adminHub #adminLogoutBtn,#adminHub #hubAlerts summary{box-shadow:none;border:1px solid var(--edge);border-radius:100px}
+#adminDashboard.hub-demo [data-panel=notices]{display:none}
+#adminDashboard.hub-demo #adminHub #hubMode{display:block}
+#adminHub .pa .pa-tools{display:flex;align-items:stretch;gap:12px;margin-bottom:20px}
+#adminHub .pa .pa-tools :is(input,select){margin:0;height:auto;min-height:46px;max-width:100%}
+#adminHub .pa .pa-tools select{width:225px}
+#adminHub .pa .pa-tools input{flex:1}
+#adminHub #paDrivers{display:grid;gap:var(--gap);grid-template-columns:repeat(2,minmax(0,1fr))}
+#adminHub #paDrivers .actions{padding-top:16px;margin-top:12px;border-top:1px solid var(--edge)}
+#adminHub #hubFleet{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:var(--gap);align-items:start}
+#adminHub .pa-show{background:linear-gradient(170deg,#fff,#e3efea);border:1px solid var(--edge);padding:var(--pad);border-radius:21px;margin-bottom:var(--gap)}
+#adminHub .pa :is(.pa-car,#paCars,.pa-show){min-width:0}
+#adminHub #hubGarage{position:relative;inset:auto;width:100%;display:block}
+#adminHub #hubGarage::before{display:none}
+#adminHub #hubGarage #hubStage{height:clamp(230px,22vw,365px);max-height:none;width:100%;position:relative;touch-action:pan-y;display:block;padding:0}
+#adminHub #hubGarage #hubStage canvas{height:100%;top:0}
+#adminHub #hubGarage .ah-car-strip,#adminHub #hubGarage .ah-car-strip button{color:var(--teal)}
+#adminHub #hubGarage .ah-car-strip button{background:white;border-radius:50%;width:40px;height:40px}
+#adminHub #hubGarage #hubCarName{font-weight:750;color:var(--green);font-size:.92rem}
+#adminHub #hubAssign:not([hidden]){display:flex;align-items:center;justify-content:center;width:100%;background:var(--soft);box-shadow:none;color:var(--teal);margin-top:15px}
+#adminHub .pa #paCarData .soft{margin-top:20px}
+#adminHub .pa .pa-cost{border-top:1px solid var(--edge);padding-top:15px}
+#adminHub .pa .conversation .person{margin-bottom:16px}
+#adminHub .pa .conversation .soft{margin-top:14px}
+#adminHub dialog.pa{background:white;color:var(--ink);text-align:left}
+#adminHub dialog.pa .ask input{flex:1;margin:0;background:white;color:var(--ink);height:42px}
+#adminHub dialog.pa .ask .mainbtn{flex:none;min-width:42px}
+#adminHub dialog.pa .x{flex-shrink:0;min-height:38px}
+#adminHub dialog.pa .dialogtitle h2{color:var(--ink);font-size:1.15rem}
+#adminHub .pa .tr{grid-template-columns:1.45fr 1fr 1fr 1fr}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock [data-panel=ai] svg{color:#fff}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading #adminWorkspaceSubtitle:not(:empty){display:block}
+@media(max-width:1300px){
+  #adminHub{--rail:200px;--pad:19px;--gap:17px}
+  #adminHub .ah-sidebar{padding:18px 10px}
+  #adminHub .ah-sidebar :is(button,summary){padding:10px 11px;gap:10px}
+  #adminHub .admin-workspace{padding:26px 22px}
+}
+@media(max-width:1150px){
+  #adminHub .pa .tr{grid-template-columns:1.45fr 1fr 1fr}
+  #adminHub .pa .tr>:nth-child(2){display:none}
+  #adminHub .pa .tr .bar{display:none}
+  #adminHub .pa .home{grid-template-columns:minmax(0,1.45fr) minmax(310px,1fr)}
+  #adminHub .pa .metrics .metric strong{font-size:1rem}
+}
+@media(min-width:741px) and (max-width:984px){
+  #adminHub .ah-sidebar{width:100%;height:auto;position:static;padding:10px 13px}
+  #adminHub .ah-group-name,#adminHub .ah-wordmark{display:none}
+  #adminHub .ah-sidebar .admin-primary-actions{flex-wrap:wrap;justify-content:center;gap:4px}
+  #adminHub .ah-sidebar :is(button,summary){padding:7px 10px;min-height:38px;font-size:13px}
+  #adminHub .ah-tools[open] button{color:var(--ink)}
+  #adminHub .ah-tools[open] button:hover{background:var(--green)}
+  #adminHub .admin-workspace{padding:20px 15px}
+  #adminHub .pa .home{grid-template-columns:minmax(0,1.32fr) minmax(307px,1fr)}
+}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock{padding:7px 5px calc(7px + env(safe-area-inset-bottom));gap:2px;justify-content:space-evenly}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock button{display:flex;flex-direction:column;color:#60766f;min-height:55px;padding:0;gap:4px;font-size:12px;position:relative;font-weight:680}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock button[aria-current]{color:var(--teal);background:none;box-shadow:none;font-weight:800}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock b{position:absolute;left:calc(50% + 6px);top:0;min-width:18px;min-height:18px;height:18px;padding:0;background:var(--teal);color:white;border-radius:50%;font-size:12px}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock [data-panel=ai]{flex:none;width:50px;height:50px;min-height:50px;border-radius:50%;background:linear-gradient(140deg,#11b585,#045a47);color:#fff;box-shadow:0 4px 12px #02a87536}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock [data-panel=ai]>span:last-child{display:none}
+#adminDashboard.compact-cashboxes #adminHub .ah-dock [data-panel=ai] svg{width:24px;height:24px}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading h1{font-size:clamp(20px,5.3vw,26px)}
+#adminDashboard.compact-cashboxes #adminHub .admin-workspace-heading{gap:6px;align-items:flex-start;position:relative}
+#adminDashboard.compact-cashboxes #adminHub #adminWorkspaceSubtitle{font-size:12px;max-width:100%;line-height:1.4}
+#adminDashboard.compact-cashboxes #adminHub .ah-header-tools{gap:5px}
+#adminDashboard.compact-cashboxes #adminHub #adminNoticeBtn{display:none}
+#adminDashboard.compact-cashboxes #adminHub .ah-header-tools #adminLogoutBtn{font-size:12px;padding:5px 10px;min-height:35px}
+#adminDashboard.compact-cashboxes #adminHub #hubAlerts summary{width:35px;min-height:35px;padding:5px}
+@media(max-width:750px){
+  #adminHub .pa .home,#adminHub #hubFleet,#adminHub #paDrivers{grid-template-columns:minmax(0,1fr)}
+  #adminHub .pa .tr{grid-template-columns:1.55fr .86fr .98fr}
+  #adminHub .pa .tr .eff{justify-content:center}
+  #adminHub .pa .tr.th{font-size:.75rem}
+  #adminHub .pa .pa-tools{flex-wrap:wrap}
+  #adminHub .pa .pa-tools input{flex-basis:100%}
+  #adminHub .pa .pa-tools select{flex:1}
+  #adminHub .pa .pa-tools .pa-main{padding:10px;font-size:13px}
+  #adminHub #paCars{grid-row:1}
+  #adminHub #paCars .carlist{display:flex;align-items:stretch;overflow-x:auto;position:relative;padding:10px;gap:8px;scroll-snap-type:x mandatory}
+  #adminHub #paCars .carlist .sectiontitle{margin:0;display:block;padding:8px;min-width:94px}
+  #adminHub #paCars .carlist .sectiontitle h2{font-size:13px;white-space:nowrap;gap:6px}
+  #adminHub #paCars .caritem{min-width:172px;border:0;scroll-snap-align:start;padding:10px!important}
+  #adminHub .pa-show{padding:17px}
+  #adminHub .pa .split small{font-size:12px}
+  #adminHub .pa .split strong{font-size:clamp(15px,4.5vw,19px)}
+  #adminHub .pa .big{font-size:clamp(27px,8.6vw,39px)}
+  #adminHub .pa .insights p{font-size:15px}
+  #adminHub .pa .sectiontitle h2{font-size:16px}
+  #adminHub .pa .sectiontitle button{white-space:nowrap}
+  #adminHub .pa .sectiontitle{flex-wrap:wrap}
+}
+@media(max-width:390px){
+  #adminHub .pa .metrics .metric strong{font-size:.86rem}
+  #adminHub .pa .metric small{font-size:.75rem}
+  #adminHub .pa .metrics .metric+.metric{padding-left:6%}
+  #adminHub .pa .tr b{font-size:.79rem}
+}
+
+/* Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/

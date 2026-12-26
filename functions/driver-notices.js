@@ -3,7 +3,7 @@ const {HttpsError}=require('firebase-functions/v2/https');
 const {randomUUID}=require('node:crypto');
 const {isTrialDriver}=require('./trial-driver');
 const {readDriver,adminPaidExpenses}=require('./driver-cashbox');
-const {initial,settings,calendar,firstName,choose,manualText,why,needsActivity}=require('./notice-policy');
+const {allocation,initial,settings,calendar,firstName,choose,manualText,why,needsActivity}=require('./notice-policy');
 const {writeNotice}=require('./notice-writer');
 
 function fail(code,message){throw new HttpsError(code,message);}
@@ -42,13 +42,15 @@ function example(kind,charge){
   }
   return {kind,title:{payment:'Registro de cobros',limit:'Último día para el canon',review:'Revisar cobros'}[kind]};
 }
-async function readSituation({db,driver,box,config,manual,history,now}) {
+async function readSituation({db,driver,box,config,manual,history,now,planning=false}) {
   const {uid,id,name}=driver;
   if((box.driverUid&&box.driverUid!==uid)||(box.driverProfileId&&box.driverProfileId!==id)||box.nonFiscalTrial)deny();
   const t=calendar(now);
   const paid=box.expenseMonth===t.month?{...box.monthlyExpenses}:{};
-  const missing=['canon','patente'].filter(c=>!paid[c]&&config.charges.some(item=>item.id===c&&item.day<=t.day));
+  const missing=['canon','patente'].filter(c=>!paid[c]&&config.charges.some(item=>item.id===c&&(planning||item.day<=t.day)));
   if(missing.length)Object.assign(paid,await adminPaidExpenses(reader,db,uid,id,t.month,missing));
+  if(planning)return Object.fromEntries(allocation(config,box,paid).map(({charge,settled,ready})=>
+    [charge.id,settled?'paid':ready?'covered':'pending']));
   const args={now,config,history,manual:manual.filter(m=>m.target==='all'||m.target===id),name,box,paid};
   const selected=choose(args);
   if(needsActivity(args,selected)){
@@ -73,6 +75,18 @@ async function notices({db,request,assertAdmin,isEligibleDriver,key,now=Date.now
   const t=calendar(now);
   const {config,manual,version}=readSettings(await control.get());
   if(!admin&&!config.live)return {live:false,items:[]};
+  if(action==='question')return require('./admin-question').interpret(input.words,key);
+  if(action==='coverage'){
+    const people=(await profiles.get()).docs.map(d=>person(d,isEligibleDriver)).filter(Boolean);
+    const rows=await Promise.all(people.map(async driver=>{
+      const box=profileData(await db.collection('driver_cashboxes').doc(driver.uid).get());
+      try {
+        const result=await readSituation({db,driver,box,config,now,planning:true});
+        return {id:driver.id,result};
+      } catch(error){if(error.code==='permission-denied')return null;throw error;}
+    }));
+    return {rows:rows.filter(Boolean),month:t.month};
+  }
   if(action==='panel'){
     const people=(await profiles.get()).docs.map(d=>person(d,isEligibleDriver)).filter(Boolean);
     const drivers=await Promise.all(people.map(async d=>{

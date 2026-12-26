@@ -234,8 +234,8 @@
   },
   "protectedFiles": {
     "service-worker.js": {
-      "hash": "da064aa7affe3773eb13cae58d809159751c9daf39d0b01d57850fe9517cd52b",
-      "reason": "Renueva la caché para que la campana pueda reemplazar un registro anterior con confirmación del titular. Conserva la prueba y los avisos de movimientos."
+      "hash": "cff948e04de6dee1144e7afd32dc09b5187413b4360111f1b6dbce806894cffe",
+      "reason": "Renueva la caché para el panel de administración y sus fuentes locales. Conserva la vinculación del iPhone con confirmación del titular y el envío de prueba."
     },
     "firestore.indexes.json": {
       "hash": "539ca82570de2ee41b133aa92dac7ba8093e2b92bcc46130dfc13da33eba465c",

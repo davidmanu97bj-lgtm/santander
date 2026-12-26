@@ -40,11 +40,11 @@ function firstName(raw) {
   return word.slice(0,1).toUpperCase()+word.slice(1).toLowerCase();
 }
 
-// The driver receives every fare (cash and digital). Deduct only their expenses
-// and remittances. Settlement shares are not a second source of funds.
+// Fund obligations from the entire net, before settlement shares. Money already
+// remitted is no longer available, even if it belonged to the current cycle.
 function usable(box) {
   const incoming=box.revenueCents;
-  const outgoing=box.driverExpensesCents??box.expensesCents;
+  const outgoing=box.expensesCents??0;
   const sent=box.remittedCents??0;
   if(![incoming,outgoing,sent].every(n=>Number.isSafeInteger(n)&&n>=0))return 0;
   return Math.max(0,incoming-outgoing-sent);
@@ -53,8 +53,8 @@ function usable(box) {
 // Mirror the open-cashbox summary. Keep figures and profiles inside Firebase.
 function financialState(box) {
   const gross=box.revenueCents??0,spent=box.expensesCents??0;
-  const valid=[gross,spent,box.driverExpensesCents??spent,box.remittedCents??0]
-    .every(n=>Number.isSafeInteger(n)&&n>=0) && (box.driverExpensesCents??spent)<=spent;
+  const valid=[gross,spent,box.remittedCents??0]
+    .every(n=>Number.isSafeInteger(n)&&n>=0);
   const moving=gross>0||spent>0;
   if(!valid||!moving)return {net:'empty',available:0};
   const net=gross-spent;
@@ -102,6 +102,17 @@ function needsActivity({history,box,now},selected){
     (!selected&&(canRemind(history,now)||history.some(r=>r.kind==='payment'&&current(r))));
 }
 
+// Reserve each unpaid concept only once, in order. For planning, admin can
+// also see upcoming concepts without changing when the notices are shown.
+function allocation(config,box,paid,through=31){
+  let free=financialState(box).available;
+  return config.charges.filter(c=>c.day<=through).sort((a,b)=>a.day-b.day).map(c=>{
+    const settled=Boolean(paid[c.id]);
+    const ready=!settled&&free>=c.amount*100;
+    if(!settled)free=Math.max(0,free-c.amount*100);
+    return {charge:c,settled,ready};
+  });
+}
 function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name}) {
   if(!name)return null;
   const t=calendar(now);
@@ -116,13 +127,9 @@ function choose({now,config,box={},paid={},expenses=[],history=[],manual=[],name
   const recent=history.filter(r=>r.kind!=='close'&&recently(r,now,48*hour));
   const allowed=e=>unseen(e)&&(!recent.length||recent.some(r=>r.id===e.id));
   const state=financialState(box);
-  const pending=config.charges.filter(c=>!paid[c.id]&&t.day>=c.day&&!(c.id==='canon'&&t.last))
-    .sort((a,b)=>a.day-b.day);
-  let free=state.available,first=null;
-  // Reserve older charges first, but show a new due date before an older reminder.
-  for(const c of pending) {
-    const ready=free>=c.amount*100;
-    free=Math.max(0,free-c.amount*100);
+  let first=null;
+  for(const {charge:c,ready,settled} of allocation(config,box,paid,t.day)) {
+    if(settled||(c.id==='canon'&&t.last))continue;
     const kind=ready?'ready':'pending';
     const e={id:[kind,c.id,t.month].join('-'),kind,charge:c.id,title:c.label,date:t.date,net:state.net,covered:ready};
     const coveredBefore=history.some(r=>r.id==='ready-'+c.id+'-'+t.month);
@@ -192,4 +199,4 @@ function manualText(text) {
   if(!body.includes('{nombre}'))return '{nombre}, '+body;
   return body.split('{nombre}').length===2?body:'';
 }
-module.exports={needsActivity,financialState,why,initial,settings,calendar,firstName,usable,choose,variants,localText,manualText,forbidden,articles};
+module.exports={allocation,needsActivity,financialState,why,initial,settings,calendar,firstName,usable,choose,variants,localText,manualText,forbidden,articles};
