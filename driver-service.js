@@ -1,4 +1,4 @@
-import {carStage} from './vehicle-editor.js?v=20261214-ayuda';
+import {modelOf,validPlate} from './fleet.js?v=20261214-tablero';
 
 // The dialog hosts the same driver controls as before. Closing it keeps a draft
 // intact. Only a committed (or locally queued) trip clears it in cashbox-ui.
@@ -11,7 +11,13 @@ export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco
   const controller = new AbortController();
   const {signal} = controller;
   const listen = (el, type, fn) => el.addEventListener(type, fn, {signal});
-  const stage = $('#cbCarSpin');
+  const caption = $('.cb-car-caption');
+  const plate = $('.cb-car-plate');
+  function setVehicle(value) {
+    const model = modelOf(value?.model);
+    plate.textContent = validPlate(value?.plate) ? value.plate : '';
+    caption.textContent = model?.name || (plate.textContent ? '' : 'Sin auto asignado');
+  }
   const efficiency = $('#cbEfficiency');
   const help = $('#cbEfficiencyHelp');
   listen(efficiency, 'click', () => {
@@ -26,15 +32,6 @@ export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco
         event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
   });
   onBackdrop(help, () => help.close());
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const update = () => {
-    const hidden = document.hidden || Boolean(root.querySelector('dialog[open]'));
-    car?.setSuspended(hidden);
-  };
-  const car=carStage(stage,reduced,update);
-  const observer = new MutationObserver(update);
-  observer.observe(root, {subtree:true, attributes:true, attributeFilter:['open']});
-  listen(document, 'visibilitychange', update);
   function close() {
     if (modal.open) modal.close();
     open.setAttribute('aria-expanded', 'false');
@@ -54,13 +51,10 @@ export function mountDriverService(root,vehicle={model:'cruze-ltz',color:'blanco
   onBackdrop(modal, close);
   listen(root, 'cb-service-saved', close);
   listen(root, 'cb-mode-changed', close);
-  // Rendering the car must never delay login or the first cashbox request.
-  car.show(vehicle);
-  return {setVehicle:car.show,dispose() {
+  setVehicle(vehicle);
+  return {setVehicle,dispose() {
     if (help.open) help.close();
     close();
-    observer.disconnect();
     controller.abort();
-    car.dispose();
   }};
 }

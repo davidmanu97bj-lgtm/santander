@@ -17,7 +17,7 @@ import { assignedVehicle } from "./admin-cashbox-mobile.js?v=20261214-panel";
 import { mountUberFleet } from "./uber-fleet-ui.js?v=20260929-fleet-shadow";
 import { mountDriverCashbox } from "./driver-cashbox-ui.js?v=20261225-panel-ia";
 import { mountNotices } from "./driver-notices.js?v=20261225-panel-ia";
-import { mountDriverService } from "./driver-service.js?v=20261214-ayuda";
+import { mountDriverService } from "./driver-service.js?v=20261226-cartel";
 import { startDriverSession, rememberDriverSession, clearDriverSession } from "./driver-session.js?v=20261212-offline";
 import { mountAdminUberLiquidation, isPendingAdminUberConfirmation, driverUberConfirmationMarkup } from "./admin-uber-liquidation-ui.js?v=20261211-avisos";
 import { monthlyChargeMonth, monthlyChargesForDriver } from './admin-monthly-charges.js?v=20261211-mensuales';
@@ -97,7 +97,7 @@ const periodClose = mountPeriodClose({
 const AUTH_READY_TIMEOUT_MS = 2500;
 
 const $ = id => document.getElementById(id);
-const workerURL = new URL("./service-worker.js?v=20261225-panel-ia",import.meta.url).href;
+const workerURL = new URL("./service-worker.js?v=20261226-cartel",import.meta.url).href;
 let adminWorkspace = null;
 let alertsView,alertsRequest,closureTarget=location.hash.match(/^#cierre=([\da-f-]{36})$/i)?.[1];
 function showAdminClosures(){

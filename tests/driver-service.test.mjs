@@ -16,11 +16,15 @@ test('la caja y sus diálogos conservan el tema claro incluso en teléfonos con 
   assert.match(css,/\.cb-secondary\[data-paid\]\s*\{[^}]+var\(--cb-sub\)/);
 });
 
-test('la cabecera del chofer y el pie del Cruze prescinden de la pausa y del indicador de giro',()=>{
+test('el aviso de mejoras reemplaza el auto solo en la cabecera del chofer',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const css=readFileSync(new URL('../driver-service.css',import.meta.url),'utf8');
-  assert.doesNotMatch(html,/id="cbCarMotion"|class="cb-rotate"/);
-  assert.match(html,/<span class="cb-car-caption">\s*Cruze AB893QO\s*<\/span>/);
+  const header=html.match(/<section class="cb-showroom"[^]*?<\/section>/)[0];
+  assert.doesNotMatch(header,/cbCarMotion|cb-rotate|cbCarSpin|<canvas/);
+  assert.match(header,/id="cbOpenService"[^]*?class="cb-roadwork"[^]*?Estamos mejorando <b>EXPLORA<\/b>/);
+  assert.match(header,/más información para facilitar tu trabajo y ayudarte a tomar mejores decisiones cada día\./);
+  assert.match(header,/class="cb-car-caption"[^]*?class="cb-car-plate"/);
+  assert.match(html,/id="fleetEditor"[^]*?data-fleet="stage"[^]*?<canvas/);
   assert.doesNotMatch(css,/#cbCarMotion|\.cb-rotate/);
   assert.match(css,/\.cb-car-caption\s*\{[^}]+text-align:center;/);
 });
@@ -59,12 +63,11 @@ test('el Cruze tiene una malla finita con índices de 16 bits y matrícula visib
   assert.match(model,/'REPUBLICA ARGENTINA'/);
   assert.doesNotMatch(model,/Pausar movimiento|Activar movimiento|cbCarMotion/);
   const page=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.match(page,/class="cb-car-caption">Cruze AB893QO/);
   assert.equal(page.match(/data-cb="serviceForm"/g).length,1);
   assert.match(page,/<dialog id="cbTripDialog"[\s\S]*?data-cb="serviceForm"[\s\S]*?data-cb="charge"[\s\S]*?<\/dialog>/);
 });
 
-test('el servicio funciona antes de descargar la animación y conserva el borrador al volver',t=>{
+test('el servicio mantiene vehículo, patente y borrador sin cargar la animación',()=>{
   class Element extends EventTarget {
     classList={remove(){},add(){}};
     attributes={};
@@ -81,16 +84,15 @@ test('el servicio funciona antes de descargar la animación y conserva el borrad
     return fields.get(key);
   };
   root.querySelector=get;
-  let frameCanceled=false;
-  const globals={document:new Element(),matchMedia:()=>({matches:true}),
-    MutationObserver:class {observe(){} disconnect(){}},
-    requestAnimationFrame:()=>42,cancelAnimationFrame:id=>{frameCanceled=id===42;}};
-  for(const [key,value] of Object.entries(globals)){
-    const original=Object.getOwnPropertyDescriptor(globalThis,key);
-    Object.defineProperty(globalThis,key,{configurable:true,value});
-    t.after(()=>{if(original) Object.defineProperty(globalThis,key,original); else delete globalThis[key];});
-  }
   const service=mountDriverService(root);
+  assert.equal(get('.cb-car-caption').textContent,'Cruze 1.4');
+  assert.equal(get('.cb-car-plate').textContent,'AB893QO');
+  service.setVehicle({model:'spin-lt',plate:'AAA111'});
+  assert.equal(get('.cb-car-caption').textContent,'Spin');
+  assert.equal(get('.cb-car-plate').textContent,'AAA111');
+  service.setVehicle(null);
+  assert.equal(get('.cb-car-caption').textContent,'Sin auto asignado');
+  assert.equal(get('.cb-car-plate').textContent,'');
   const dialog=get('#cbTripDialog'),open=get('#cbOpenService'),origin=get('#cb-origin');
   const tap=el=>el.dispatchEvent(new Event('click'));
   tap(open);
@@ -107,7 +109,7 @@ test('el servicio funciona antes de descargar la animación y conserva el borrad
   service.dispose();
   tap(open);
   assert.equal(dialog.open,false);
-  assert.equal(frameCanceled,true);
+  assert.equal(fields.has('#cbCarSpin'),false);
 });
 
 test('El teclado móvil se ajusta al terminar la animación y solo desplaza el diálogo del chofer',t=>{

@@ -31,7 +31,7 @@
   </script>
   <script type="module" src="./mobile-viewport.js?v=20261213-teclado-destino"></script>
   <script defer src="./pwa-install.js?v=20261215-instalar"></script>
-  <link rel="modulepreload" href="./app.js?v=20261225-panel-ia" />
+  <link rel="modulepreload" href="./app.js?v=20261226-cartel" />
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -148,8 +148,8 @@
   <link rel="stylesheet" href="./admin-uber-liquidation-ui.css?v=20261002-uber-admin" />
   <link rel="stylesheet" href="./driver-cashbox-ui.css?v=20261212-liviana" />
   <link rel="stylesheet" href="./driver-studio.css?v=20261212-liviana" />
-  <link rel="stylesheet" href="./driver-service.css?v=20261214-ayuda" />
-  <link rel="stylesheet" href="./driver-remittance.css?v=20261225-panel-ia" />
+  <link rel="stylesheet" href="./driver-service.css?v=20261226-cartel" />
+  <link rel="stylesheet" href="./driver-remittance.css?v=20261226-cartel" />
   <link rel="stylesheet" href="./admin-cashbox-mobile.css?v=20261215-avisos" />
   <link rel="stylesheet" href="./closure-alerts.css?v=20261212-rendiciones" />
   <link rel="stylesheet" href="./admin-hub.css?v=20261225-panel-ia" />
@@ -362,11 +362,27 @@
           <span>Nuevo<br>servicio</span><span class="cb-plus" aria-hidden="true"></span>
         </button></h1>
         <div class="cb-car-stage">
-          <button type="button" id="cbCarSpin" aria-label="Girar el Chevrolet Cruze AB893QO en 3D">
-            <canvas id="cbCruze" aria-hidden="true"></canvas>
-          </button>
+          <div class="cb-update">
+            <strong class="cb-update-heading">
+              <svg class="cb-roadwork" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                <g transform="rotate(45 32 32)">
+                  <rect x="9.8" y="9.8" width="44.4" height="44.4" rx="4.5" fill="#ffca3d" stroke="#ffe190" stroke-width="1.2"/>
+                  <rect x="12.2" y="12.2" width="39.6" height="39.6" rx="2.5" fill="none" stroke="#20241c" stroke-width="1.7"/>
+                </g>
+                <g fill="#18221c" stroke="none">
+                  <circle cx="34.5" cy="20" r="3.5"/>
+                  <path d="M30 18a4.6 4.6 0 0 1 9 1l1.8 1-1 1-10.2-1.9Z"/>
+                  <path d="M20 30 22.5 24 30 22.8Q34 23 34 27L35 31 39 34 37 36 32 33 30.5 28 27 33 31.5 36 32 44H28L27.4 38.5 24 36 21 42H17L21.5 32 26 26.5 24 27 22 31Z"/>
+                  <path d="M35 43 40 38 43 37 45 35 50 40 47 43Z"/>
+                </g>
+                <path d="m16 28.5 27 10.7" fill="none" stroke="#18221c" stroke-width="2.2"/>
+              </svg>
+              <span>Estamos mejorando <b>EXPLORA</b></span>
+            </strong>
+            <p>Muy pronto vas a contar con más información para facilitar tu trabajo y ayudarte a tomar mejores decisiones cada día.</p>
+          </div>
           <span class="cb-car-details">
-            <span class="cb-car-caption">Cruze AB893QO</span>
+            <span class="cb-car-caption"></span>
             <span class="cb-car-plate"></span>
             <button type="button" id="cbEfficiency" data-cb="efficiency" aria-haspopup="dialog" aria-controls="cbEfficiencyHelp"></button>
           </span>
@@ -1162,7 +1178,7 @@
 <script type="module">
   if (isRentalPractice) {
     try {
-      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261225-panel-ia");
+      const {openRentalPractice} = await import("./driver-rental-entry.js?v=20261226-cartel");
       openRentalPractice();
     } catch {
       const error = document.createElement('p');
@@ -1176,7 +1192,7 @@
     const {openAdminPractice} = await import("./admin-cashbox-practice.js?v=20261225-panel-ia");
     openAdminPractice();
   } else {
-    import("./app.js?v=20261225-panel-ia");
+    import("./app.js?v=20261226-cartel");
   }
 </script>
 </body>

@@ -1,6 +1,6 @@
 import {createRentalPractice} from './driver-rental-practice.js?v=20261214-tablero';
 import {mountDriverCashbox} from './driver-cashbox-ui.js?v=20261214-caja';
-import {mountDriverService} from './driver-service.js?v=20261214-ayuda';
+import {mountDriverService} from './driver-service.js?v=20261226-cartel';
 import {cashboxStore} from './driver-cashbox-offline.js?v=20261214-tablero';
 
 // Use the published driver view and its offline queue without starting a real
@@ -51,5 +51,5 @@ export function openRentalPractice() {
       await drafts.update(box=>{box.entries=[];box.snapshot=null;box.monthly=null;});
     } finally { location.reload(); }
   };
-  navigator.serviceWorker?.register('./service-worker.js?v=20261225-panel-ia').catch(()=>{});
+  navigator.serviceWorker?.register('./service-worker.js?v=20261226-cartel').catch(()=>{});
 }

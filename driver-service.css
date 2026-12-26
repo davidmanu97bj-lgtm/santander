@@ -1,18 +1,13 @@
 #driverCashbox .cb-showroom {
   --h:clamp(139px,41vw,180px);
   display:flex; align-items:stretch; position:relative; isolation:isolate; overflow:hidden;
-  height:var(--h); margin:0 0 var(--cb-gap,12px); border-radius:17px; color:white;
+  min-height:var(--h); margin:0 0 var(--cb-gap,12px); border-radius:17px; color:white;
   background:radial-gradient(ellipse 53% 92% at 78% 8%,#7fa99d80,transparent 98%),
-    radial-gradient(ellipse 52% 48% at 73% 70%,#40816d85,transparent 98%),
     linear-gradient(118deg,#0a2e2c 2%,#12483e 50%,#0c322f 100%);
   box-shadow:inset 0 1px 1px #bce6cf5c,0 2px 0 -1px #062f28,0 6px 14px -5px #05262144;
 }
-#driverCashbox .cb-showroom::before {
-  content:""; position:absolute; right:6%; width:56%; bottom:20%; height:20%;
-  background:#001d19c4; border-radius:50%; filter:blur(7px); z-index:-1;
-}
 #driverCashbox #cbServiceTitle {margin:0; width:34%; color:white; flex:none;}
-#driverCashbox :is(#cbOpenService,#cbCarSpin,#cbTripDismiss,#cbEfficiency) {
+#driverCashbox :is(#cbOpenService,#cbTripDismiss,#cbEfficiency) {
   appearance:none; -webkit-appearance:none; display:flex; padding:0; min-height:0; border:none;
   color:inherit; background:none; box-shadow:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
 }
@@ -34,15 +29,29 @@
 }
 #driverCashbox .cb-plus::after {transform:translate(-50%,-50%) rotate(90deg)}
 #driverCashbox #cbOpenService:active .cb-plus {transform:translateY(2px); box-shadow:inset 0 1px 4px #234c4833,0 1px #a9bfb8}
-#driverCashbox .cb-car-stage {position:relative; width:65%; height:100%; min-width:0}
-#driverCashbox #cbCarSpin {
-  position:relative; width:100%; height:100%; touch-action:pan-y; cursor:grab;
-  align-items:center; justify-content:center; line-height:1.1; text-transform:none;
+#driverCashbox .cb-car-stage {
+  position:relative; flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center;
+  padding:12px clamp(10px,3.3vw,15px) 9px; gap:8px;
 }
-#driverCashbox #cbCarSpin:active {cursor:grabbing}
-#driverCashbox #cbCruze {display:block; position:absolute; inset:-7% 0 auto; width:100%; height:100%; pointer-events:none}
+#driverCashbox .cb-car-stage::before {
+  content:""; position:absolute; inset:10% auto 10% 0; width:1px; background:#dfefea42;
+}
+#driverCashbox .cb-update-heading {
+  display:flex; align-items:center; gap:8px; font-size:clamp(13px,3.75vw,16px);
+  font-weight:650; line-height:1.17; letter-spacing:-.2px; color:#fff;
+}
+#driverCashbox .cb-update-heading b {
+  display:block; font-weight:800; font-size:1.08em; letter-spacing:.055em; color:#ffda75;
+}
+#driverCashbox .cb-roadwork {
+  width:clamp(35px,10.5vw,46px); height:auto; filter:drop-shadow(0 2px 2px #061e1a66);
+}
+#driverCashbox .cb-update p {
+  margin:6px 0 0; font-size:clamp(12px,3.36vw,14px); color:#f1faf6;
+  font-weight:400; line-height:1.32; letter-spacing:normal; text-wrap:pretty;
+}
 #driverCashbox .cb-car-details {
-  position:absolute; inset-inline:-4% 1%; bottom:4%; display:flex; justify-content:center;
+  display:flex; justify-content:flex-start;
   gap:clamp(4px,1.4vw,7px); align-items:center; white-space:nowrap; pointer-events:none;
   color:#e0eeeb; font-size:clamp(10px,3vw,12px); font-weight:550; line-height:1.1; letter-spacing:.08px;
 }
@@ -51,17 +60,14 @@
 #driverCashbox .cb-car-plate:empty, #driverCashbox .cb-car-caption:empty {display:none}
 #driverCashbox .cb-car-caption:not(:empty)+.cb-car-plate:not(:empty)::before {content:"·"; margin-right:5px; color:#bdd6cb}
 #driverCashbox #cbEfficiency {
-  position:relative; pointer-events:auto; cursor:pointer; flex-shrink:0; letter-spacing:0;
+  position:relative; pointer-events:auto; cursor:pointer; flex-shrink:0; letter-spacing:0; margin-left:auto;
   align-items:center; justify-content:center; min-width:44px; width:auto; border-radius:12px;
 }
 #driverCashbox #cbEfficiency::before {content:""; position:absolute; inset:-18px -3px -6px}
 #driverCashbox .cb-showroom #cbEfficiency:focus-visible {outline-offset:2px}
 #driverCashbox #cbEfficiency .mc-efficiency>span {font-size:clamp(10px,2.9vw,12px); gap:3px; padding:2px 6px}
 #driverCashbox #cbEfficiency svg {width:14px; height:14px; stroke-width:1.9}
-#driverCashbox #cbCarSpin.cb-model-unavailable + .cb-car-details {inset-inline:0; bottom:50%; transform:translateY(50%)}
-#driverCashbox #cbCarSpin.cb-model-unavailable canvas,.fleet-stage.cb-model-unavailable canvas{visibility:hidden}
-#driverCashbox #cbCarSpin.cb-model-unavailable{opacity:1}
-#driverCashbox #cbCarSpin.cb-model-unavailable + .cb-car-details .cb-car-caption{white-space:normal}
+.fleet-stage.cb-model-unavailable canvas{visibility:hidden}
 #driverManagerModal .admin-manager-switch{grid-template-columns:repeat(3,minmax(0,1fr))}
 #driverManagerModal .admin-manager-switch button{min-width:0;padding:9px 3px;font-size:13px}
 #driverManagerModal .admin-manager-switch [data-driver-manager-mode="delete"].selected{color:#a23936}
@@ -189,9 +195,13 @@
 @media (max-height:760px) {#driverCashbox .cb-showroom {--h:135px}}
 @media (max-height:690px) {#driverCashbox .cb-showroom {--h:112px}}
 @media (max-height:620px) {#driverCashbox .cb-showroom {--h:94px}}
+@media (max-height:690px) and (max-width:449px) {
+  #driverCashbox .cb-car-stage {padding-block:6px; gap:4px}
+  #driverCashbox .cb-update-heading {font-size:13px}
+  #driverCashbox .cb-roadwork {width:32px}
+  #driverCashbox .cb-update p {margin-top:3px; font-size:12px; line-height:1.22}
+}
 @media (max-height:690px) {
-  #driverCashbox #cbCruze {height:89%;top:-6%}
-  #driverCashbox .cb-car-details {bottom:3%}
   #driverCashbox #cbOpenService {gap:6px;font-size:20px}
   #driverCashbox .cb-plus {border-radius:8px}
 }

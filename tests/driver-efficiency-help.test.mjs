@@ -27,12 +27,12 @@ test('La ayuda explica el mismo rendimiento que la patente, aun sin ingresos o c
   assert.doesNotMatch(driverMeaning({revenue:5000}),/Gastaste más|no registraste/);
 });
 
-test('El porcentaje abre su propia ayuda y no forma parte del botón para girar el auto',()=>{
+test('El porcentaje abre su propia ayuda y no forma parte del aviso de mejoras',()=>{
   const page=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  const spin=page.match(/<button\b[^>]*id="cbCarSpin"[^>]*>[^]*?<\/button>/)?.[0];
+  const update=page.match(/<div class="cb-update">[^]*?<\/div>/)?.[0];
   const trigger=page.match(/<button\b[^>]*id="cbEfficiency"[^>]*>/)?.[0];
-  assert.ok(spin && trigger);
-  assert.doesNotMatch(spin,/id="cbEfficiency"/);
+  assert.ok(update && trigger);
+  assert.doesNotMatch(update,/id="cbEfficiency"|<button/);
   for(const attr of ['type="button"','data-cb="efficiency"','aria-haspopup="dialog"','aria-controls="cbEfficiencyHelp"'])
     assert.ok(trigger.includes(attr),attr);
   const dialog=page.match(/<dialog\b[^>]*id="cbEfficiencyHelp"[^>]*>[^]*?<\/dialog>/)?.[0];
